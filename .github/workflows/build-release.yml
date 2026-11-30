@@ -70,7 +70,7 @@ jobs:
       - name: Assert Lockfile Baselines
         shell: powershell
         run: |
-          $expectedPkgLockBlob = "ef7eb39c03313bcd312206f0c3d7950f22f5c644"
+          $expectedPkgLockBlob = "d925b4dd4d71b5d5872413a311a47194cc973bad"
           $pkgBlobRaw = & git rev-parse HEAD:package-lock.json
           $pkgBlobExit = $LASTEXITCODE
           if ($pkgBlobExit -ne 0) {
@@ -83,7 +83,7 @@ jobs:
             exit 1
           }
 
-          $expectedCargoLockBlob = "c82f33453d53eee0adc2471612969a18f62e3e4f"
+          $expectedCargoLockBlob = "104697fd8c8a64da50e8a544ab5914fb44836ff2"
           $cargoBlobRaw = & git rev-parse HEAD:src-tauri/Cargo.lock
           $cargoBlobExit = $LASTEXITCODE
           if ($cargoBlobExit -ne 0) {
