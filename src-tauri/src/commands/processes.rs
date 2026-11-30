@@ -89,6 +89,7 @@ mod tests {
                 created_at: Some("2026-11-03T12:00:00.000Z".to_string()),
                 working_set_bytes: Some(10485760),
                 cpu_time_ms: Some(250),
+                cpu_percent_tenths: None,
                 session_id: Some(1),
                 status: ProcessQueryStatus::Full,
             }],

@@ -16,6 +16,7 @@ import {
 import { applyAppearance } from '../lib/appearance';
 import type { SettingsDto } from '../lib/ipc';
 import { filterApplications } from '../components/ApplicationCatalog';
+import { countLaunches } from '../components/appSearch';
 import { getAvailabilityLabel } from '../components/ApplicationCard';
 import { AppIcon } from '../components/AppIcon';
 import { canLaunchWithClick, canLaunchWithKeyboard } from '../components/launchPolicy';
@@ -53,7 +54,8 @@ export interface LauncherGroup {
 /**
  * Builds the result groups shown in the launcher.
  * - Empty query: recent apps that are still installed, then the DeskPilot actions.
- * - With a query: matching apps (same ranking as the Apps view, missing apps excluded),
+ * - With a query: matching apps (same ranking as the Apps view, plus a tie-break on how
+ *   often each app was launched; missing apps excluded),
  *   then matching actions.
  */
 export function buildLauncherGroups(
@@ -76,7 +78,7 @@ export function buildLauncherGroups(
   }
 
   const launchable = apps.filter((a) => a.availability !== 'MissingTarget');
-  const matches = filterApplications(launchable, q).slice(0, MAX_APP_RESULTS);
+  const matches = filterApplications(launchable, q, countLaunches(history)).slice(0, MAX_APP_RESULTS);
   if (matches.length) groups.push({ label: 'Apps', items: matches.map((app) => ({ kind: 'app', app })) });
 
   const actions = LAUNCHER_ACTIONS.filter((a) =>

@@ -24,6 +24,9 @@ pub struct ProcessDto {
     pub working_set_bytes: Option<u64>,
     /// Cumulative CPU execution time in milliseconds (kernel + user) if accessible.
     pub cpu_time_ms: Option<u64>,
+    /// Current CPU usage since the previous snapshot, in tenths of a percent of all logical
+    /// processors (0..=1000). `None` on a process's first snapshot or when unreadable.
+    pub cpu_percent_tenths: Option<u16>,
     /// Terminal Services session identifier if accessible.
     pub session_id: Option<u32>,
     /// Factual query status returned by the operating system.
@@ -41,6 +44,7 @@ impl From<ProcessRecord> for ProcessDto {
             created_at: record.created_at,
             working_set_bytes: record.working_set_bytes,
             cpu_time_ms: record.cpu_time_ms,
+            cpu_percent_tenths: None,
             session_id: record.session_id,
             status: record.status,
         }
@@ -76,6 +80,7 @@ mod tests {
             created_at: Some("2026-11-03T12:00:00.000Z".to_string()),
             working_set_bytes: Some(10485760),
             cpu_time_ms: Some(250),
+            cpu_percent_tenths: None,
             session_id: Some(1),
             status: ProcessQueryStatus::Full,
         };
