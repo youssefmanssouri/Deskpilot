@@ -1,0 +1,55 @@
+# T3 throwaway: builds and smoke-runs the packaged-app discovery spike.
+# Lives only on the experimental branch; never merge into main.
+name: T3 packaged-app spike
+
+on:
+  push:
+    branches: [claude/sharp-newton-fvhrf1]
+    paths:
+      - 'experiments/packaged-apps-spike/**'
+      - '.github/workflows/spike.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    name: Build and run spike (Windows)
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: experiments/packaged-apps-spike
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: '1.99.1'
+          targets: x86_64-pc-windows-msvc
+
+      - name: Unit tests
+        run: cargo test --locked
+
+      - name: Build release exe
+        run: cargo build --release --locked
+
+      - name: Run discovery only (no launches)
+        # CI runners are Windows Server and usually elevated: data is indicative only.
+        continue-on-error: true
+        run: |
+          .\target\release\packaged-apps-spike.exe --iterations 5
+          if (Test-Path spike-report.json) { Get-Content spike-report.json }
+          (Get-Item .\target\release\packaged-apps-spike.exe).Length
+
+      - name: Upload exe and CI report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packaged-apps-spike-windows-x64
+          path: |
+            experiments/packaged-apps-spike/target/release/packaged-apps-spike.exe
+            experiments/packaged-apps-spike/spike-report.json
+            experiments/packaged-apps-spike/spike-apps.tsv
+          if-no-files-found: warn
+          retention-days: 14
