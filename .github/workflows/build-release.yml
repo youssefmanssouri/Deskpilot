@@ -407,7 +407,7 @@ jobs:
           }
 
           $postPkgLockSha = (Get-FileHash -Path "package-lock.json" -Algorithm SHA256).Hash
-          if ($postPkgLockSha -ne "221A3120B03941BC57A73336E4536F5BA6AF8221B02D7D8841D2BA272CE0D16B") {
+          if ($postPkgLockSha -ne "116AA88122B4329F84E9F24C074DC6CFA650A5A8D1C8C22C28187CCE3C3A4CC0") {
             Write-Error "CRITICAL: package-lock.json SHA-256 changed during npm ci! Got $postPkgLockSha"
             exit 1
           }
