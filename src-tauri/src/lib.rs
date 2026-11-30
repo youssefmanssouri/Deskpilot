@@ -142,6 +142,7 @@ pub fn run() {
             commands::settings::set_launcher_shortcut,
             commands::settings::set_start_with_windows,
             commands::settings::set_glass_effect,
+            commands::settings::set_store_apps,
             commands::processes::list_processes,
             commands::system::get_system_metrics
         ])

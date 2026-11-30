@@ -119,6 +119,15 @@ fn icon_to_rgba(icon: HICON, size: u32) -> Option<Vec<u8>> {
     Some(bgra)
 }
 
+/// Reads a caller-owned `size` x `size` bitmap (e.g. a shell thumbnail) as top-down BGRA.
+/// `None` when the bitmap has another size. The caller keeps ownership of both handles.
+pub(crate) fn read_hbitmap_bgra(dc: HDC, bitmap: HBITMAP, size: u32) -> Option<Vec<u8>> {
+    if bitmap.is_null() || bitmap_size(bitmap)? != (size, size) {
+        return None;
+    }
+    read_bitmap_32bpp(dc, bitmap, size)
+}
+
 fn bitmap_size(bitmap: HBITMAP) -> Option<(u32, u32)> {
     let mut bm = BITMAP {
         bmType: 0,

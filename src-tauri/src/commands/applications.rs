@@ -1,6 +1,10 @@
-use crate::core::{ApplicationLauncherService, LaunchHistoryStore};
+use crate::core::settings::SettingsStore;
+use crate::core::{
+    ApplicationDiscoveryService, ApplicationLauncherService, DiscoveryResult, LaunchHistoryStore,
+};
+use crate::error::DomainError;
 use crate::error::IpcErrorDto;
-use crate::models::{ApplicationDto, DiscoveryResultDto, LaunchResultDto};
+use crate::models::{ApplicationDto, DiscoveryResultDto, LaunchResultDto, RawPackagedEntry};
 use crate::security::InputGuard;
 use crate::state::AppState;
 use tauri::State;
@@ -13,10 +17,10 @@ use tauri::State;
 #[tauri::command]
 pub fn discover_applications(
     state: State<'_, AppState>,
+    settings: State<'_, SettingsStore>,
 ) -> Result<DiscoveryResultDto, IpcErrorDto> {
-    let result = state
-        .execute_serialized_discovery()
-        .map_err(IpcErrorDto::from)?;
+    let include_packaged = settings.get().map(|s| s.store_apps).unwrap_or(false);
+    let result = run_discovery(&state, include_packaged).map_err(IpcErrorDto::from)?;
 
     let app_dtos: Vec<ApplicationDto> = result
         .applications
@@ -32,6 +36,26 @@ pub fn discover_applications(
         partialFailures: result.partial_failures,
         totalDiscovered: total,
     })
+}
+
+/// Runs serialized discovery, adding packaged apps when `include_packaged` is true.
+pub fn run_discovery(
+    state: &AppState,
+    include_packaged: bool,
+) -> Result<DiscoveryResult, DomainError> {
+    state.execute_serialized_discovery_with(|| {
+        ApplicationDiscoveryService::discover_all_with_packaged(include_packaged, scan_packaged)
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn scan_packaged() -> Result<Vec<RawPackagedEntry>, String> {
+    crate::platform::enumerate_packaged_apps()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn scan_packaged() -> Result<Vec<RawPackagedEntry>, String> {
+    Err("Packaged apps are only available on Windows.".to_string())
 }
 
 /// Thin Tauri command controller for launching an application by its catalog ID.
@@ -126,6 +150,7 @@ mod tests {
             target_path: target,
             availability,
             discovered_at: 1000,
+            package_aumid: None,
         }
     }
 

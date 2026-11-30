@@ -7,6 +7,7 @@ use crate::core::settings::{
 };
 use crate::error::IpcErrorDto;
 use crate::platform;
+use crate::state::AppState;
 use serde::Serialize;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -67,6 +68,8 @@ pub struct SettingsDto {
     pub glass_supported: bool,
     /// True if the glass effect is on in this session.
     pub glass_active: bool,
+    /// Experimental: packaged (Microsoft Store / MSIX) apps are listed when true.
+    pub store_apps: bool,
 }
 
 fn map_startup_status(
@@ -239,6 +242,7 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         glass_effect: settings.glass_effect,
         glass_supported: glass.supported.load(Ordering::Relaxed),
         glass_active: glass.active.load(Ordering::Relaxed),
+        store_apps: settings.store_apps,
     })
 }
 
@@ -367,6 +371,21 @@ pub fn set_glass_effect<R: Runtime>(
     notify(&app)
 }
 
+/// Turns the experimental packaged-app source on or off, then rebuilds the in-memory
+/// catalog so the launcher reflects the change at once. A failed rescan keeps the saved
+/// preference; the next Refresh applies it.
+#[tauri::command]
+pub fn set_store_apps<R: Runtime>(
+    app: AppHandle<R>,
+    enabled: bool,
+) -> Result<SettingsDto, IpcErrorDto> {
+    app.state::<SettingsStore>()
+        .update(|s| s.store_apps = enabled)
+        .map_err(IpcErrorDto::from)?;
+    let _ = crate::commands::applications::run_discovery(&app.state::<AppState>(), enabled);
+    notify(&app)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -452,6 +471,7 @@ mod tests {
             glass_effect: false,
             glass_supported: true,
             glass_active: false,
+            store_apps: false,
         };
         serde_json::to_value(&dto).unwrap()
     }

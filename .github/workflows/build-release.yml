@@ -83,7 +83,7 @@ jobs:
             exit 1
           }
 
-          $expectedCargoLockBlob = "104697fd8c8a64da50e8a544ab5914fb44836ff2"
+          $expectedCargoLockBlob = "e45b706079a115896412802f41641e09ebffeb63"
           $cargoBlobRaw = & git rev-parse HEAD:src-tauri/Cargo.lock
           $cargoBlobExit = $LASTEXITCODE
           if ($cargoBlobExit -ne 0) {

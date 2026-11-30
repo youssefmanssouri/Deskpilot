@@ -148,6 +148,11 @@ export const deskpilotApi = {
   setGlassEffect(enabled: boolean): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_glass_effect', { enabled });
   },
+
+  /** Saves the preference and rebuilds the app catalog with or without Store apps. */
+  setStoreApps(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_store_apps', { enabled });
+  },
 };
 
 /**

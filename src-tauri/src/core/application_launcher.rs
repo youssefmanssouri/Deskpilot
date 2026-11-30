@@ -190,8 +190,56 @@ impl ApplicationLauncherService {
     /// 5. Derives working directory strictly from canonical executable parent.
     /// 6. Spawns child process directly via `execute_target`.
     pub fn launch(state: &AppState, application_id: &str) -> Result<LaunchResult, DomainError> {
+        InputGuard::validate_application_id(application_id)?;
+        if let Some(aumid) = Self::resolve_packaged(state, application_id)? {
+            return Self::activate_packaged(application_id, &aumid);
+        }
         let target = Self::resolve_and_validate(state, application_id)?;
         Self::execute_target(&target)
+    }
+
+    /// Returns the validated AppUserModelID when the catalog entry is a packaged app, or
+    /// `None` for Win32 apps (which continue through `resolve_and_validate`).
+    ///
+    /// The AUMID always comes from the in-memory catalog, never from the caller, and is
+    /// re-validated so a corrupted record can only fail closed.
+    pub fn resolve_packaged(
+        state: &AppState,
+        application_id: &str,
+    ) -> Result<Option<String>, DomainError> {
+        let Some(app) = state.get_application(application_id)? else {
+            return Ok(None); // resolve_and_validate reports NotFound consistently.
+        };
+        let Some(aumid) = app.package_aumid else {
+            return Ok(None);
+        };
+        if app.availability != AvailabilityState::Available {
+            return Err(DomainError::Unavailable(
+                "Application is not in an available state.".to_string(),
+            ));
+        }
+        InputGuard::validate_packaged_aumid(&aumid)?;
+        Ok(Some(aumid))
+    }
+
+    /// Starts a packaged app through Windows' activation manager (no shell, no subprocess).
+    fn activate_packaged(application_id: &str, aumid: &str) -> Result<LaunchResult, DomainError> {
+        #[cfg(target_os = "windows")]
+        {
+            let process_id =
+                crate::platform::activate_packaged_app(aumid).map_err(DomainError::Unavailable)?;
+            Ok(LaunchResult {
+                application_id: application_id.to_string(),
+                process_id,
+            })
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (application_id, aumid);
+            Err(DomainError::Unavailable(
+                "Packaged apps can only be started on Windows.".to_string(),
+            ))
+        }
     }
 
     /// Native child process execution directly via `std::process::Command`.
@@ -609,6 +657,7 @@ mod tests {
             target_path: target,
             availability,
             discovered_at: 1000,
+            package_aumid: None,
         }
     }
 
@@ -1291,5 +1340,98 @@ mod tests {
 
         assert_eq!(result.application_id, target.application_id);
         assert!(result.process_id > 0);
+    }
+
+    fn make_packaged_app(
+        id: &str,
+        aumid: &str,
+        availability: AvailabilityState,
+    ) -> DiscoveredApplication {
+        DiscoveredApplication {
+            package_aumid: Some(aumid.to_string()),
+            sources: vec![DiscoverySource::PackagedApps],
+            ..make_app_with_target(id, None, availability)
+        }
+    }
+
+    #[test]
+    fn packaged_app_resolves_to_its_catalog_aumid() {
+        let id = "app_0123456789abcdef0123456789abcdef";
+        let state = AppState::new("DeskPilot", "0.1.0");
+        state
+            .update_catalog(vec![make_packaged_app(
+                id,
+                "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+                AvailabilityState::Available,
+            )])
+            .unwrap();
+        assert_eq!(
+            ApplicationLauncherService::resolve_packaged(&state, id)
+                .unwrap()
+                .as_deref(),
+            Some("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")
+        );
+    }
+
+    #[test]
+    fn win32_apps_do_not_take_the_packaged_path() {
+        let id = "app_0123456789abcdef0123456789abcdef";
+        let state = AppState::new("DeskPilot", "0.1.0");
+        state
+            .update_catalog(vec![make_app_with_target(
+                id,
+                None,
+                AvailabilityState::Available,
+            )])
+            .unwrap();
+        assert_eq!(
+            ApplicationLauncherService::resolve_packaged(&state, id).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn corrupted_or_unavailable_packaged_records_fail_closed_before_activation() {
+        let id = "app_0123456789abcdef0123456789abcdef";
+        let state = AppState::new("DeskPilot", "0.1.0");
+        state
+            .update_catalog(vec![make_packaged_app(
+                id,
+                r"C:\Windows\System32\cmd.exe",
+                AvailabilityState::Available,
+            )])
+            .unwrap();
+        assert!(ApplicationLauncherService::launch(&state, id).is_err());
+
+        state
+            .update_catalog(vec![make_packaged_app(
+                id,
+                "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+                AvailabilityState::MissingTarget,
+            )])
+            .unwrap();
+        let err = ApplicationLauncherService::launch(&state, id).unwrap_err();
+        assert!(matches!(err, DomainError::Unavailable(_)));
+    }
+
+    #[test]
+    fn missing_packaged_app_reports_a_clean_error() {
+        // Well-formed AUMID of a package that is not installed: activation must fail with a
+        // sanitized message, not crash or fall back to another launch mechanism.
+        let id = "app_0123456789abcdef0123456789abcdef";
+        let state = AppState::new("DeskPilot", "0.1.0");
+        state
+            .update_catalog(vec![make_packaged_app(
+                id,
+                "DeskPilot.NotInstalled_0000000000000!App",
+                AvailabilityState::Available,
+            )])
+            .unwrap();
+        let err = ApplicationLauncherService::launch(&state, id).unwrap_err();
+        let msg = format!("{err:?}");
+        assert!(
+            msg.contains("no longer installed") || msg.contains("could not start"),
+            "{msg}"
+        );
     }
 }
