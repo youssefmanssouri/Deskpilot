@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { rankApplications } from './appSearch';
 import {
   deskpilotApi,
   type ApplicationDto,
@@ -98,62 +99,20 @@ export function matchesSourceFilter(app: ApplicationDto, filter: SourceFilterId)
 }
 
 /**
- * Pure, deterministic search filter and ranker for applications.
- *
- * Ranking precedence:
- * 1. Exact display-name match
- * 2. Display-name prefix match
- * 3. Other display-name substring match
- * 4. Publisher or secondary metadata match
+ * Pure, deterministic search filter and ranker for applications. See `rankApplications`
+ * for the ranking rules (exact, prefix, word prefix, acronym, substring, publisher, fuzzy).
  *
  * Does not invoke backend IPC, filesystem queries, or privileged APIs.
  */
 export function filterApplications(
   applications: ApplicationDto[],
-  searchQuery: string
+  searchQuery: string,
+  launchCounts?: ReadonlyMap<string, number>
 ): ApplicationDto[] {
   if (!searchQuery || !searchQuery.trim()) {
     return applications;
   }
-  const q = searchQuery.trim().toLowerCase();
-
-  type RankedApp = {
-    app: ApplicationDto;
-    rank: number;
-    originalIndex: number;
-  };
-
-  const ranked: RankedApp[] = [];
-
-  for (let i = 0; i < applications.length; i++) {
-    const app = applications[i];
-    const nameLower = app.displayName.toLowerCase();
-    const pubLower = app.publisher ? app.publisher.toLowerCase() : '';
-
-    let rank = -1;
-    if (nameLower === q) {
-      rank = 1;
-    } else if (nameLower.startsWith(q)) {
-      rank = 2;
-    } else if (nameLower.includes(q)) {
-      rank = 3;
-    } else if (pubLower.includes(q)) {
-      rank = 4;
-    }
-
-    if (rank !== -1) {
-      ranked.push({ app, rank, originalIndex: i });
-    }
-  }
-
-  ranked.sort((a, b) => {
-    if (a.rank !== b.rank) {
-      return a.rank - b.rank;
-    }
-    return a.originalIndex - b.originalIndex;
-  });
-
-  return ranked.map((r) => r.app);
+  return rankApplications(applications, searchQuery, launchCounts);
 }
 
 /**

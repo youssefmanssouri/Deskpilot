@@ -32,6 +32,23 @@ impl PartialOrd for BoundedCandidate {
     }
 }
 
+/// Logical processor count for CPU % (read once; it does not change while running).
+fn logical_processors() -> u32 {
+    static COUNT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *COUNT.get_or_init(|| {
+        crate::platform::windows::WindowsSystemProvider::query_cpu_info()
+            .map(|(_, cores, _)| cores)
+            .ok()
+            .filter(|&c| c > 0)
+            .or_else(|| {
+                std::thread::available_parallelism()
+                    .ok()
+                    .and_then(|n| u32::try_from(n.get()).ok())
+            })
+            .unwrap_or(1)
+    })
+}
+
 /// Core domain service for Process Intelligence.
 ///
 /// Orchestrates bounded Toolhelp32 process enumeration, deterministic Top-K selection,
@@ -84,6 +101,9 @@ impl ProcessService {
             let record = WindowsProcessProvider::extract_candidate_detail(&candidate, snapshot_seq);
             processes.push(ProcessDto::from(record));
         }
+        state
+            .process_cpu()
+            .annotate_now(&mut processes, logical_processors());
 
         Ok(ProcessListResultDto {
             processes,

@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import type { ProcessDto } from '../lib/ipc';
 import {
   formatWorkingSet,
+  formatCpuPercent,
   formatCpuTime,
   formatCreatedAt,
   getStatusBadge,
@@ -200,6 +201,18 @@ export function ProcessInspector({
                 {process.workingSetBytes !== null && process.workingSetBytes !== undefined
                   ? `${process.workingSetBytes.toLocaleString()} bytes`
                   : 'Not reported by OS'}
+              </span>
+            </div>
+
+            <div className="process-metric-tile">
+              <span className="process-metric-tile-label">CPU now</span>
+              <span className="process-metric-tile-value" data-testid="inspector-cpu-now">
+                {formatCpuPercent(process.cpuPercentTenths)}
+              </span>
+              <span className="process-metric-tile-detail">
+                {process.cpuPercentTenths === null || process.cpuPercentTenths === undefined
+                  ? 'Measured from the next refresh'
+                  : 'Of all processors, since the last refresh'}
               </span>
             </div>
 

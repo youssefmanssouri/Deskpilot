@@ -40,6 +40,7 @@ pub struct AppState {
     catalog: RwLock<CatalogState>,
     discovery_lock: Mutex<()>,
     cpu_coordinator: Mutex<Option<CpuCoordinatorState>>,
+    process_cpu: crate::core::ProcessCpuSampler,
 }
 
 impl AppState {
@@ -55,6 +56,7 @@ impl AppState {
             catalog: RwLock::new(CatalogState::default()),
             discovery_lock: Mutex::new(()),
             cpu_coordinator: Mutex::new(None),
+            process_cpu: crate::core::ProcessCpuSampler::new(),
         }
     }
 
@@ -122,6 +124,11 @@ impl AppState {
                 Err(actual) => current = actual,
             }
         }
+    }
+
+    /// Per-process CPU sampler used to derive current CPU % between snapshots.
+    pub fn process_cpu(&self) -> &crate::core::ProcessCpuSampler {
+        &self.process_cpu
     }
 
     /// Sets the process snapshot sequence number. Provided for deterministic boundary and overflow testing.
