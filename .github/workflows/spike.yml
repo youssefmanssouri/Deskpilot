@@ -43,22 +43,7 @@ jobs:
           if (Test-Path spike-report.json) { Get-Content spike-report.json }
           (Get-Item .\target\release\packaged-apps-spike.exe).Length
 
-      # --- Automated launch test (test-machine setup only; DeskPilot never does this) ---
-      - name: Install Windows Terminal package (test fixture)
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $rel = Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } https://api.github.com/repos/microsoft/terminal/releases/latest
-          $asset = $rel.assets | Where-Object { $_.name -like '*PreinstallKit.zip' } | Select-Object -First 1
-          Write-Output "Terminal release: $($rel.tag_name) asset: $($asset.name)"
-          Invoke-WebRequest $asset.browser_download_url -OutFile "$env:RUNNER_TEMP\wt.zip"
-          Expand-Archive "$env:RUNNER_TEMP\wt.zip" "$env:RUNNER_TEMP\wt" -Force
-          Get-ChildItem "$env:RUNNER_TEMP\wt" -Filter '*x64*.appx' | ForEach-Object { Write-Output "dep: $($_.Name)"; Add-AppxPackage $_.FullName -ErrorAction Continue }
-          $bundle = Get-ChildItem "$env:RUNNER_TEMP\wt" -Filter '*.msixbundle' | Select-Object -First 1
-          Add-AppxPackage $bundle.FullName
-          Get-AppxPackage Microsoft.WindowsTerminal | Format-List Name, Version, PackageFamilyName
-
+      # --- Automated launch test (windows-2025 image ships Settings + Windows Terminal) ---
       - name: Run with launches
         continue-on-error: true
         run: |
