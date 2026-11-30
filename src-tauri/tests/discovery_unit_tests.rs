@@ -14,6 +14,12 @@ pub mod models {
     pub mod application_dto;
 }
 
+pub mod security {
+    #[path = "../../src/security/input_guard.rs"]
+    pub mod input_guard;
+    pub use input_guard::InputGuard;
+}
+
 pub mod platform {
     #[path = "../../src/platform/windows/application_discovery.rs"]
     pub mod windows;

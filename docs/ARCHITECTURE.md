@@ -163,5 +163,5 @@ When an application is discovered from multiple sources:
 - **Partial Failure Transparency:** If an individual hive or directory is inaccessible (e.g. permission restriction), it is recorded in `partialFailures` rather than failing open or silently swallowing errors.
 
 ### 4.6 Known Limitations & Next Steps
-- Packaged MSIX / modern UWP apps from the Microsoft Store are not enumerated in this phase (desktop Win32 installed apps and Start Menu shortcuts are supported).
+- Packaged MSIX / UWP apps are enumerated only when the experimental *Microsoft Store apps* setting is on (default off). Source: Shell `AppsFolder` (`IShellItem2` + `PKEY_AppUserModel_ID`), filtered to AUMIDs of the form `Family_PublisherId!AppId` and validated by `InputGuard::validate_packaged_aumid`. Packaged apps get IDs from a separate `pkg:` seed namespace, never merge with Win32 entries, launch only via `IApplicationActivationManager::ActivateApplication` with an AUMID read from the in-memory catalog, and take icons from `IShellItemImageFactory`. COM work runs on dedicated threads with their own apartment. A scan failure is reported in `partialFailures` and never discards Win32 results.
 - Application launching and persistence in SQLite are deferred to subsequent phases.

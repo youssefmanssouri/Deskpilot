@@ -30,8 +30,12 @@ pub async fn get_application_icon(
             return Ok(Response::new(Vec::new()));
         };
         let target = application.target_path;
+        let aumid = application.package_aumid;
 
         let pixels = cache.get_or_load(&application_id, || {
+            if let Some(aumid) = aumid.as_deref() {
+                return crate::platform::extract_packaged_icon_rgba(aumid, ICON_SIZE);
+            }
             let source = resolve_icon_source(target.as_deref()?)?;
             crate::platform::extract_icon_rgba(&source, ICON_SIZE)
         });

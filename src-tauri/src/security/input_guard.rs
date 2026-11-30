@@ -79,6 +79,36 @@ impl InputGuard {
 
         Ok(())
     }
+
+    /// Validates a packaged-app AppUserModelID: `<PackageName>_<PublisherId>!<AppId>`.
+    ///
+    /// - PackageName: 3..=50 characters of `[A-Za-z0-9.-]`
+    /// - PublisherId: exactly 13 ASCII alphanumerics
+    /// - AppId: 1..=64 characters of `[A-Za-z0-9._-]`
+    ///
+    /// Rejects Win32 AUMIDs, paths, URIs and anything containing spaces, quotes or shell
+    /// metacharacters, so the value can only ever name a packaged app.
+    pub fn validate_packaged_aumid(aumid: &str) -> Result<(), DomainError> {
+        let invalid =
+            || DomainError::InvalidInput("Invalid packaged application identifier.".to_string());
+        let (family, app_id) = aumid.split_once('!').ok_or_else(invalid)?;
+        let app_id_ok = (1..=64).contains(&app_id.len())
+            && app_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+        let (name, publisher_id) = family.rsplit_once('_').ok_or_else(invalid)?;
+        let name_ok = (3..=50).contains(&name.len())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
+        let publisher_ok =
+            publisher_id.len() == 13 && publisher_id.chars().all(|c| c.is_ascii_alphanumeric());
+        if app_id_ok && name_ok && publisher_ok {
+            Ok(())
+        } else {
+            Err(invalid())
+        }
+    }
 }
 
 #[cfg(test)]
@@ -163,5 +193,38 @@ mod tests {
         assert!(
             InputGuard::validate_application_id("app_0123456789abcdef0123456789abc\\ef").is_err()
         );
+    }
+
+    #[test]
+    fn packaged_aumid_accepts_inbox_apps() {
+        for a in [
+            "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+            "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+            "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
+            "Microsoft.Windows.Photos_8wekyb3d8bbwe!App",
+        ] {
+            assert!(InputGuard::validate_packaged_aumid(a).is_ok(), "{a}");
+        }
+    }
+
+    #[test]
+    fn packaged_aumid_rejects_win32_paths_and_injection() {
+        for a in [
+            "",
+            "!App",
+            "Microsoft.Office.WINWORD.EXE.15",
+            "{6D809377-6AF0-444B-8957-A3773F02200E}\\x.exe",
+            "C:\\Windows\\notepad.exe",
+            "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+            "Name_8wekyb3d8bbwe!",
+            "Name_short!App",
+            "ab_8wekyb3d8bbwe!App",
+            "Bad Name_8wekyb3d8bbwe!App",
+            "Name_8wekyb3d8bbwe!App;calc",
+            "Name_8wekyb3d8bbwe!App\"",
+            "Name_8wekyb3d8bbwe!A!B",
+        ] {
+            assert!(InputGuard::validate_packaged_aumid(a).is_err(), "{a}");
+        }
     }
 }

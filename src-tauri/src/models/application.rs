@@ -8,6 +8,8 @@ pub enum DiscoverySource {
     RegistryHkcu,
     StartMenuUser,
     StartMenuCommon,
+    /// Packaged (Microsoft Store / MSIX) apps listed in the Shell `AppsFolder`.
+    PackagedApps,
     TestFixture,
 }
 
@@ -19,6 +21,7 @@ impl DiscoverySource {
             DiscoverySource::RegistryHkcu => "Registry (HKCU User)",
             DiscoverySource::StartMenuUser => "Start Menu (User)",
             DiscoverySource::StartMenuCommon => "Start Menu (Common)",
+            DiscoverySource::PackagedApps => "Packaged apps",
             DiscoverySource::TestFixture => "Test Fixture",
         }
     }
@@ -64,4 +67,16 @@ pub struct DiscoveredApplication {
     pub target_path: Option<String>,
     pub availability: AvailabilityState,
     pub discovered_at: u64,
+    /// AppUserModelID of a packaged (MSIX / Store) app, e.g.
+    /// `Microsoft.WindowsCalculator_8wekyb3d8bbwe!App`. `None` for Win32 apps.
+    /// Packaged apps are launched by activation, never by executable path.
+    #[serde(default)]
+    pub package_aumid: Option<String>,
+}
+
+/// A packaged app as reported by the platform scanner, before normalization.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawPackagedEntry {
+    pub display_name: String,
+    pub aumid: String,
 }

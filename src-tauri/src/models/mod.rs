@@ -7,7 +7,9 @@ pub mod status;
 pub mod system;
 pub mod system_dto;
 
-pub use application::{AvailabilityState, DiscoveredApplication, DiscoverySource};
+pub use application::{
+    AvailabilityState, DiscoveredApplication, DiscoverySource, RawPackagedEntry,
+};
 pub use application_dto::{
     ApplicationDto, AvailabilityStateDto, DiscoveryResultDto, LaunchResultDto,
 };

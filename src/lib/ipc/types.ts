@@ -264,4 +264,6 @@ export interface SettingsDto {
   glassSupported: boolean;
   /** True if glass is on in this session. */
   glassActive: boolean;
+  /** Experimental, off by default: list packaged (Microsoft Store / MSIX) apps. */
+  storeApps: boolean;
 }

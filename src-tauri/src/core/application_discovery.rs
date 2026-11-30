@@ -1,7 +1,10 @@
 use crate::core::application_identity::ApplicationIdentity;
 use crate::error::DomainError;
-use crate::models::application::{AvailabilityState, DiscoveredApplication, DiscoverySource};
+use crate::models::application::{
+    AvailabilityState, DiscoveredApplication, DiscoverySource, RawPackagedEntry,
+};
 use crate::platform::RawDiscoveredEntry;
+use crate::security::InputGuard;
 use std::path::Path;
 
 /// Aggregated discovery result from all scanned system sources.
@@ -125,6 +128,96 @@ impl ApplicationDiscoveryService {
 
     /// Executes full application discovery across Windows registry hives and Start Menu directories.
     pub fn discover_all() -> Result<DiscoveryResult, DomainError> {
+        Self::discover_win32()
+    }
+
+    /// Like `discover_all`, optionally adding packaged (Microsoft Store / MSIX) apps returned
+    /// by `scan_packaged` (the Shell `AppsFolder` scanner in production). A failure of that
+    /// source is reported as a partial failure and never discards the Win32 results.
+    pub fn discover_all_with_packaged<F>(
+        include_packaged: bool,
+        scan_packaged: F,
+    ) -> Result<DiscoveryResult, DomainError>
+    where
+        F: FnOnce() -> Result<Vec<RawPackagedEntry>, String>,
+    {
+        let mut result = Self::discover_win32()?;
+        Self::add_packaged_source(&mut result, include_packaged, scan_packaged);
+        Ok(result)
+    }
+
+    /// Appends the packaged source to a finished Win32 discovery result.
+    pub fn add_packaged_source<F>(result: &mut DiscoveryResult, include_packaged: bool, scan: F)
+    where
+        F: FnOnce() -> Result<Vec<RawPackagedEntry>, String>,
+    {
+        if !include_packaged {
+            return;
+        }
+        let label = DiscoverySource::PackagedApps.display_label();
+        result.scanned_sources.push(label.to_string());
+        match scan() {
+            Ok(entries) => Self::merge_packaged_entries(&mut result.applications, entries),
+            Err(err) => result
+                .partial_failures
+                .push(Self::format_sanitized_failure(label, &err)),
+        }
+    }
+
+    /// Adds packaged apps to a Win32 catalog.
+    ///
+    /// - Entries with an invalid AUMID or an empty name are dropped.
+    /// - Duplicate AUMIDs (case-insensitive) collapse into one entry.
+    /// - Packaged apps never merge with Win32 apps, even with the same display name: they are
+    ///   different installations with different launch mechanisms.
+    /// - The catalog keeps its deterministic name-then-ID order.
+    pub fn merge_packaged_entries(
+        apps: &mut Vec<DiscoveredApplication>,
+        entries: Vec<RawPackagedEntry>,
+    ) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut seen: std::collections::HashSet<String> = apps
+            .iter()
+            .filter_map(|a| a.package_aumid.as_ref().map(|x| x.to_ascii_lowercase()))
+            .collect();
+
+        for entry in entries {
+            let name = entry.display_name.trim();
+            let aumid = entry.aumid.trim();
+            if name.is_empty() || InputGuard::validate_packaged_aumid(aumid).is_err() {
+                continue;
+            }
+            if !seen.insert(aumid.to_ascii_lowercase()) {
+                continue;
+            }
+            apps.push(DiscoveredApplication {
+                id: ApplicationIdentity::generate_packaged_id(aumid),
+                display_name: name.to_string(),
+                publisher: None,
+                version: None,
+                sources: vec![DiscoverySource::PackagedApps],
+                install_location: None,
+                target_path: None,
+                // Listed by the shell for this user, so it is installed and registered.
+                availability: AvailabilityState::Available,
+                discovered_at: now,
+                package_aumid: Some(aumid.to_string()),
+            });
+        }
+
+        apps.sort_by(|a, b| {
+            a.display_name
+                .to_lowercase()
+                .cmp(&b.display_name.to_lowercase())
+                .then_with(|| a.id.cmp(&b.id))
+        });
+    }
+
+    /// Registry and Start Menu discovery of Win32 applications.
+    fn discover_win32() -> Result<DiscoveryResult, DomainError> {
         let mut raw_entries = Vec::new();
         let mut scanned_sources = Vec::new();
         let mut partial_failures = Vec::new();
@@ -376,6 +469,7 @@ impl ApplicationDiscoveryService {
                     target_path,
                     availability,
                     discovered_at: now,
+                    package_aumid: None,
                 });
             }
         }
@@ -728,6 +822,150 @@ mod tests {
                 AvailabilityState::MissingTarget
             ),
             AvailabilityState::IncompleteMetadata
+        );
+    }
+
+    fn pkg(name: &str, aumid: &str) -> RawPackagedEntry {
+        RawPackagedEntry {
+            display_name: name.to_string(),
+            aumid: aumid.to_string(),
+        }
+    }
+
+    fn win32(name: &str) -> DiscoveredApplication {
+        DiscoveredApplication {
+            id: ApplicationIdentity::generate_id(name, None, Some(r"C:\Program Files\X\x.exe")),
+            display_name: name.to_string(),
+            publisher: None,
+            version: None,
+            sources: vec![DiscoverySource::StartMenuCommon],
+            install_location: None,
+            target_path: Some(r"C:\Program Files\X\x.exe".to_string()),
+            availability: AvailabilityState::Available,
+            discovered_at: 1,
+            package_aumid: None,
+        }
+    }
+
+    const CALC: &str = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
+    const TERMINAL: &str = "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App";
+
+    #[test]
+    fn packaged_entries_are_added_as_available_with_their_aumid() {
+        let mut apps = vec![];
+        ApplicationDiscoveryService::merge_packaged_entries(
+            &mut apps,
+            vec![pkg("Calculator", CALC)],
+        );
+        assert_eq!(apps.len(), 1);
+        let app = &apps[0];
+        assert_eq!(app.package_aumid.as_deref(), Some(CALC));
+        assert_eq!(app.availability, AvailabilityState::Available);
+        assert_eq!(app.sources, vec![DiscoverySource::PackagedApps]);
+        assert!(app.target_path.is_none());
+        assert_eq!(app.id, ApplicationIdentity::generate_packaged_id(CALC));
+    }
+
+    #[test]
+    fn duplicate_aumids_collapse_case_insensitively() {
+        let mut apps = vec![];
+        ApplicationDiscoveryService::merge_packaged_entries(
+            &mut apps,
+            vec![
+                pkg("Calculator", CALC),
+                pkg("Calculator", &CALC.to_lowercase()),
+            ],
+        );
+        assert_eq!(apps.len(), 1);
+        // A second scan merged into an existing catalog adds nothing new either.
+        ApplicationDiscoveryService::merge_packaged_entries(
+            &mut apps,
+            vec![pkg("Calculator", CALC)],
+        );
+        assert_eq!(apps.len(), 1);
+    }
+
+    #[test]
+    fn invalid_or_nameless_packaged_entries_are_dropped() {
+        let mut apps = vec![];
+        ApplicationDiscoveryService::merge_packaged_entries(
+            &mut apps,
+            vec![
+                pkg("   ", CALC),
+                pkg("Notepad", r"C:\Windows\notepad.exe"),
+                pkg("Word", "Microsoft.Office.WINWORD.EXE.15"),
+                pkg("Evil", "Name_8wekyb3d8bbwe!App;calc"),
+            ],
+        );
+        assert!(apps.is_empty());
+    }
+
+    #[test]
+    fn packaged_apps_never_merge_with_same_named_win32_apps() {
+        let mut apps = vec![win32("Calculator")];
+        ApplicationDiscoveryService::merge_packaged_entries(
+            &mut apps,
+            vec![pkg("Calculator", CALC)],
+        );
+        assert_eq!(apps.len(), 2);
+        assert_ne!(apps[0].id, apps[1].id);
+        assert_eq!(apps.iter().filter(|a| a.package_aumid.is_some()).count(), 1);
+    }
+
+    #[test]
+    fn merged_catalog_stays_sorted_by_name() {
+        let mut apps = vec![win32("Zoom"), win32("Firefox")];
+        apps.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+        ApplicationDiscoveryService::merge_packaged_entries(
+            &mut apps,
+            vec![pkg("Terminal", TERMINAL), pkg("Calculator", CALC)],
+        );
+        let names: Vec<_> = apps.iter().map(|a| a.display_name.as_str()).collect();
+        assert_eq!(names, vec!["Calculator", "Firefox", "Terminal", "Zoom"]);
+    }
+
+    #[test]
+    fn packaged_source_is_opt_in_and_failures_are_partial() {
+        let base = || DiscoveryResult {
+            applications: vec![win32("Firefox")],
+            scanned_sources: vec![],
+            partial_failures: vec![],
+        };
+
+        let mut off = base();
+        ApplicationDiscoveryService::add_packaged_source(&mut off, false, || {
+            panic!("scanner must not run when the setting is off")
+        });
+        assert_eq!(off, base());
+
+        let mut on = base();
+        ApplicationDiscoveryService::add_packaged_source(&mut on, true, || {
+            Ok(vec![pkg("Calculator", CALC)])
+        });
+        assert_eq!(on.applications.len(), 2);
+        assert_eq!(on.scanned_sources, vec!["Packaged apps".to_string()]);
+
+        let mut failed = base();
+        ApplicationDiscoveryService::add_packaged_source(&mut failed, true, || {
+            Err("AppsFolder unavailable (0x80004005).".to_string())
+        });
+        assert_eq!(failed.applications.len(), 1, "Win32 results must survive");
+        assert_eq!(failed.partial_failures.len(), 1);
+    }
+
+    #[test]
+    fn packaged_ids_are_stable_and_distinct_from_win32_ids() {
+        let a = ApplicationIdentity::generate_packaged_id(CALC);
+        assert_eq!(
+            a,
+            ApplicationIdentity::generate_packaged_id(&CALC.to_uppercase())
+        );
+        assert_eq!(a.len(), 36);
+        assert!(a.starts_with("app_"));
+        assert_ne!(a, ApplicationIdentity::generate_packaged_id(TERMINAL));
+        assert_ne!(
+            a,
+            ApplicationIdentity::generate_id("Calculator", None, None)
         );
     }
 }

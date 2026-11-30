@@ -46,7 +46,7 @@ const THEMES: { id: ThemePreference; label: string }[] = [
   { id: 'dark', label: 'Dark' },
 ];
 
-type Section = 'appearance' | 'launcher' | 'startup' | 'privacy';
+type Section = 'appearance' | 'apps' | 'launcher' | 'startup' | 'privacy';
 
 interface StartupNotice {
   kind: 'warning' | 'error';
@@ -119,7 +119,7 @@ export interface SettingsViewProps {
 }
 
 /**
- * Settings: theme, glass effect, launcher shortcut, start with Windows, launch history.
+ * Settings: theme, glass effect, Store apps, launcher shortcut, start with Windows, launch history.
  * Every change is saved by the backend immediately; errors are shown next to the setting.
  */
 export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
@@ -294,6 +294,39 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
         {errors.appearance && (
           <p className="settings-error" role="alert">
             {errors.appearance}
+          </p>
+        )}
+      </section>
+
+      {/* Apps */}
+      <section className="settings-card" aria-labelledby="settings-apps">
+        <h2 id="settings-apps" className="settings-card-title">
+          Apps
+        </h2>
+
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-store-apps-label">
+              Microsoft Store apps (experimental)
+            </span>
+            <span className="settings-row-help">
+              Also list apps such as Calculator, Settings and Terminal. Not yet validated on every Windows
+              version. Use Refresh in Apps to update an open list.
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-switch"
+            aria-checked={settings.storeApps}
+            aria-labelledby="settings-store-apps-label"
+            disabled={busy === 'apps'}
+            onClick={() => run('apps', () => deskpilotApi.setStoreApps(!settings.storeApps))}
+          />
+        </div>
+        {errors.apps && (
+          <p className="settings-error" role="alert">
+            {errors.apps}
           </p>
         )}
       </section>

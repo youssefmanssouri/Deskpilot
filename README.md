@@ -115,6 +115,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - Optional "Start with Windows" per-user startup entry (`HKCU\...\Run`).
 - Recent apps history toggle (clearing history deletes `launch-history.json`).
 - Windows 11 Mica glass effect toggle (`supports_glass` guards against non-Windows 11 hosts).
+- **Microsoft Store apps (experimental, off by default):** when turned on, packaged apps listed in Start (for example Settings and Terminal) are added from the Shell `AppsFolder` and started through Windows' app activation manager — no shell commands, no subprocesses, no administrator rights. See [Known limitations](#known-limitations) for what has and has not been validated.
 
 ### Desktop Integration
 
@@ -135,7 +136,7 @@ To set accurate expectations for this preview:
 
 - **No process termination**, suspension, or priority changes. DeskPilot is strictly a monitor, not a task killer.
 - **No cloud accounts, sync, or telemetry** — all state is local; settings and launch history live in `%APPDATA%\com.deskpilot.app` (`settings.json` and `launch-history.json`) and can be disabled or deleted anytime.
-- **No Microsoft Store manifest parsing** — packaged execution aliases display clean two-letter monogram cards rather than extracting Appx manifests.
+- **No Microsoft Store manifest parsing** — the optional Store-app source reads names and icons from the Windows shell, not from Appx manifests.
 - **No launch arguments**, no "run as administrator", no launching from Downloads or temp folders.
 - **No auto-update mechanism.**
 - **No ARM64 build.**
@@ -476,7 +477,7 @@ docs/                    Architecture notes and screenshots
 - **Third-party app launching** from the catalog was verified on the physical **Windows 11 Pro 25H2** host (`About Java` in Phase 16.38), but was blocked in **Windows 11 Enterprise Build 26100 Windows Sandbox** by container WDAC.
 - **v0.1.0 → downgrade risk** — do not run the v0.1.0 MSI over v0.1.1.
 - **Leftover data and startup entry after uninstall** — uninstalling does not remove `%APPDATA%\com.deskpilot.app\settings.json`, `%APPDATA%\com.deskpilot.app\launch-history.json`, `%LOCALAPPDATA%\com.deskpilot.app\EBWebView\`, or an enabled `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` value; disable **Start with Windows** in DeskPilot Settings before uninstalling.
-- **Store/MSIX apps not discovered.**
+- **Store/MSIX apps are off by default.** The experimental *Microsoft Store apps* setting adds them. Automated Windows CI has verified discovery and icons for the packaged Settings app (Windows Server 2022 and 2025) and activation of Settings and Windows Terminal (Windows Server 2025, build 26100, elevated runner). It has **not** been validated on a physical Windows 11 or Windows 10 desktop, for apps such as Calculator or Photos, or from a standard (non-administrator) account. A packaged app's returned process ID can belong to an already-running instance.
 - **Availability is a scan-time snapshot**; use **Refresh** after installing or removing software.
 - **Process CPU column shows cumulative CPU time**, not current CPU usage.
 - **No third-party security audit** and no long-duration stability testing.

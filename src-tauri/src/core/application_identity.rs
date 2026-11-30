@@ -58,6 +58,19 @@ impl ApplicationIdentity {
         format!("app_{}", hex_id)
     }
 
+    /// Stable ID for a packaged app, derived only from its AppUserModelID (case-insensitive).
+    ///
+    /// Uses its own `pkg:` seed namespace, so it can never collide with a Win32 app's ID
+    /// even when both share a display name.
+    pub fn generate_packaged_id(aumid: &str) -> String {
+        let seed = format!("pkg:{}", aumid.trim().to_ascii_lowercase());
+        let mut hasher = Sha256::new();
+        hasher.update(seed.as_bytes());
+        let hash = hasher.finalize();
+        let hex_id: String = hash[..16].iter().map(|b| format!("{:02x}", b)).collect();
+        format!("app_{}", hex_id)
+    }
+
     /// Normalizes display name by trimming, lowercasing, and collapsing whitespace.
     pub fn normalize_display_name(name: &str) -> String {
         name.split_whitespace()
