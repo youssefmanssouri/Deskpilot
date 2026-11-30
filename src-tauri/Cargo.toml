@@ -5,7 +5,7 @@ description = "DeskPilot Desktop Command Center"
 authors = ["DeskPilot Contributors"]
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/youssefmanssouri/deskpilot-"
+repository = "https://github.com/youssefmanssouri/deskpilot"
 homepage = "https://deskpilot.youssefmanssouri.site"
 readme = "../README.md"
 
