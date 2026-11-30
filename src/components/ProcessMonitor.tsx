@@ -10,7 +10,7 @@ import { ProcessInspector } from './ProcessInspector';
 import { shortenPathMiddle } from './formatPath';
 import './ProcessMonitor.css';
 
-export type SortField = 'name' | 'pid' | 'memory' | 'cpu' | 'status';
+export type SortField = 'name' | 'pid' | 'memory' | 'cpuNow' | 'cpu' | 'status';
 export type SortDirection = 'asc' | 'desc';
 export type QuickFilter = 'all' | 'highMemory' | 'restricted';
 
@@ -48,6 +48,17 @@ export function formatWorkingSet(bytes: number | null | undefined): string {
   }
   const gb = mb / 1024;
   return `${gb.toFixed(2)} GB`;
+}
+
+/**
+ * Formats current CPU usage given in tenths of a percent ("0.1 %", "12.5 %").
+ * Returns '—' while no value is known yet (first snapshot) or when unreadable.
+ */
+export function formatCpuPercent(tenths: number | null | undefined): string {
+  if (tenths === null || tenths === undefined || !Number.isFinite(tenths)) {
+    return '—';
+  }
+  return `${(Math.max(0, Math.min(1000, tenths)) / 10).toFixed(1)} %`;
 }
 
 /**
@@ -149,6 +160,10 @@ export function sortProcesses(
         const memA = a.workingSetBytes ?? -1;
         const memB = b.workingSetBytes ?? -1;
         cmp = memA - memB;
+        break;
+      }
+      case 'cpuNow': {
+        cmp = (a.cpuPercentTenths ?? -1) - (b.cpuPercentTenths ?? -1);
         break;
       }
       case 'cpu': {
@@ -608,6 +623,19 @@ export function ProcessMonitor({
                     </th>
                     <th
                       className="sortable align-right"
+                      onClick={() => handleSort('cpuNow')}
+                      onKeyDown={(e) => e.key === 'Enter' && handleSort('cpuNow')}
+                      tabIndex={0}
+                      role="columnheader"
+                      title="Share of all processors since the previous refresh"
+                      aria-sort={
+                        sortField === 'cpuNow' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
+                      }
+                    >
+                      CPU {getSortIndicator('cpuNow')}
+                    </th>
+                    <th
+                      className="sortable align-right"
                       onClick={() => handleSort('cpu')}
                       onKeyDown={(e) => e.key === 'Enter' && handleSort('cpu')}
                       tabIndex={0}
@@ -651,6 +679,9 @@ export function ProcessMonitor({
                         </td>
                         <td className="process-mono-cell align-right">
                           {formatWorkingSet(proc.workingSetBytes)}
+                        </td>
+                        <td className="process-mono-cell align-right" data-testid={`process-cpu-now-${proc.id}`}>
+                          {formatCpuPercent(proc.cpuPercentTenths)}
                         </td>
                         <td className="process-mono-cell align-right">
                           {formatCpuTime(proc.cpuTimeMs)}
