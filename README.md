@@ -98,7 +98,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 
 ### Processes: strictly read-only monitor
 - Enumerates running processes with a Toolhelp32 snapshot on a dedicated background worker pool.
-- Shows PID, parent PID, name, executable path, start time, working-set memory, session ID, and cumulative CPU time.
+- Shows PID, parent PID, name, executable path, start time, working-set memory, session ID, current CPU % (measured between refreshes from the same `GetProcessTimes` data, no extra access rights), and cumulative CPU time.
 - Queries each process with `PROCESS_QUERY_LIMITED_INFORMATION` only.
 - **Strictly read-only:** DeskPilot cannot end, suspend, or modify processes; zero process termination or modification code exists in the application.
 
@@ -479,7 +479,7 @@ docs/                    Architecture notes and screenshots
 - **Leftover data and startup entry after uninstall** — uninstalling does not remove `%APPDATA%\com.deskpilot.app\settings.json`, `%APPDATA%\com.deskpilot.app\launch-history.json`, `%LOCALAPPDATA%\com.deskpilot.app\EBWebView\`, or an enabled `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` value; disable **Start with Windows** in DeskPilot Settings before uninstalling.
 - **Store/MSIX apps are off by default.** The experimental *Microsoft Store apps* setting adds them. Automated Windows CI has verified discovery and icons for the packaged Settings app (Windows Server 2022 and 2025) and activation of Settings and Windows Terminal (Windows Server 2025, build 26100, elevated runner). It has **not** been validated on a physical Windows 11 or Windows 10 desktop, for apps such as Calculator or Photos, or from a standard (non-administrator) account. A packaged app's returned process ID can belong to an already-running instance.
 - **Availability is a scan-time snapshot**; use **Refresh** after installing or removing software.
-- **Process CPU column shows cumulative CPU time**, not current CPU usage.
+- **Process CPU %** is measured between refreshes (share of all logical processors, same definition as Task Manager). A process shows `—` until its second refresh; processes whose CPU time Windows does not report show `—` permanently. On machines with more than 64 logical processors the percentage may be understated (only the first processor group is counted). The separate *Total CPU time* column remains cumulative.
 - **No third-party security audit** and no long-duration stability testing.
 
 ---

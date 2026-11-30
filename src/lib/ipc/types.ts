@@ -113,6 +113,11 @@ export interface ProcessDto {
   workingSetBytes: number | null;
   /** Cumulative CPU execution time in milliseconds (kernel + user) if accessible, otherwise null. */
   cpuTimeMs: number | null;
+  /**
+   * Current CPU usage since the previous snapshot, in tenths of a percent of all logical
+   * processors (0..1000). Null on a process's first snapshot or when unreadable.
+   */
+  cpuPercentTenths?: number | null;
   /** Terminal Services session identifier if accessible, otherwise null. */
   sessionId: number | null;
   /** Factual query status returned by the operating system. */
