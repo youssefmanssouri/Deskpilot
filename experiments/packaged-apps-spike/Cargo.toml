@@ -1,0 +1,26 @@
+[package]
+name = "packaged-apps-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "T3 throwaway prototype: AppsFolder discovery + packaged-app activation. Not part of DeskPilot."
+
+# Standalone: not a member of any workspace, never built by DeskPilot CI.
+[workspace]
+
+[target.'cfg(windows)'.dependencies]
+# Same version DeskPilot already pulls in transitively via tauri/wry/webview2-com (Cargo.lock).
+windows = { version = "=0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",                 # CoInitializeEx, CoCreateInstance, CoTaskMemFree
+    "Win32_UI_Shell",                   # SHGetKnownFolderItem, IShellItem, IEnumShellItems, IApplicationActivationManager, IShellItemImageFactory
+    "Win32_Graphics_Gdi",               # HBITMAP inspection / DeleteObject
+    "Win32_Security",                   # token elevation check
+    "Win32_System_Threading",           # OpenProcessToken
+    "Win32_System_Registry",            # OS version strings
+    # Alternative API used only for the comparison run:
+    "Management_Deployment",
+    "ApplicationModel",
+    "ApplicationModel_Core",
+    "Foundation_Collections",
+] }
