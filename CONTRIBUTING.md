@@ -8,7 +8,7 @@ DeskPilot is currently in **Developer Preview** (v0.1.1). At this stage, the pri
 
 ## 1. Project Status & Supported Environments
 
-- **Current Milestone:** `v0.1.1` Developer Preview (Revision 3, tag [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/deskpilot-/releases/tag/v0.1.1-preview.3)).
+- **Current Milestone:** `v0.1.1` Developer Preview (Revision 3, tag [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/deskpilot/releases/tag/v0.1.1-preview.3)).
 - **Intended Scope:** Targets 64-bit Windows (`x86_64`). Windows on ARM64 is not built or supported, and Windows 7, 8, and 8.1 are outside the intended support scope.
 - **Validated Desktop Environment:** **Windows 11 Pro 25H2** (physical desktop validation completed in Phase 16.38).
 - **Installer Lifecycle Container:** **Windows 11 Enterprise Build 26100 Windows Sandbox** (Phase 16.29 MSI lifecycle tested; execution of the unsigned application was blocked by container WDAC).
@@ -24,7 +24,7 @@ DeskPilot is currently in **Developer Preview** (v0.1.1). At this stage, the pri
 
 ## 2. Obtaining & Verifying the Official Installer
 
-Official releases are distributed exclusively through the [DeskPilot GitHub Releases page](https://github.com/youssefmanssouri/deskpilot-/releases).
+Official releases are distributed exclusively through the [DeskPilot GitHub Releases page](https://github.com/youssefmanssouri/deskpilot/releases).
 
 Before installing, verify the integrity of the downloaded MSI using PowerShell:
 
@@ -83,7 +83,7 @@ We encourage community testers to exercise the following core capabilities:
 
 ## 5. Submitting Feedback & Bug Reports
 
-All feedback is tracked via the [GitHub Issue Tracker](https://github.com/youssefmanssouri/deskpilot-/issues).
+All feedback is tracked via the [GitHub Issue Tracker](https://github.com/youssefmanssouri/deskpilot/issues).
 
 ### Submitting a Bug Report
 When opening a bug report using our [Bug Report Template](.github/ISSUE_TEMPLATE/bug_report.md), please include:
