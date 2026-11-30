@@ -86,7 +86,7 @@ We encourage community testers to exercise the following core capabilities:
 All feedback is tracked via the [GitHub Issue Tracker](https://github.com/youssefmanssouri/deskpilot/issues).
 
 ### Submitting a Bug Report
-When opening a bug report using our [Bug Report Template](.github/ISSUE_TEMPLATE/bug_report.md), please include:
+When opening a bug report with the [bug report form](https://github.com/youssefmanssouri/Deskpilot/issues/new?template=bug_report.yml), please include:
 - Exact Windows edition, version, and build number (run `winver` in Windows).
 - System hardware details (CPU architecture, RAM, multi-monitor configuration).
 - Clear, step-by-step reproduction instructions.
@@ -101,21 +101,51 @@ To protect your privacy and security, **never submit**:
 - Unsanitized logs containing machine network identities or proprietary directory trees.
 
 ### Submitting Feature Proposals
-Feature requests may be submitted using our [Feature Request Template](.github/ISSUE_TEMPLATE/feature_request.md). Please explain the underlying use case, anticipated workflow benefits, and any privacy/permission implications. Submitting a proposal or pull request does not imply automatic acceptance or merging.
+Feature requests may be submitted with the [feature request form](https://github.com/youssefmanssouri/Deskpilot/issues/new?template=feature_request.yml). Please explain the underlying use case, anticipated workflow benefits, and any privacy/permission implications. Submitting a proposal or pull request does not imply automatic acceptance or merging.
 
 ---
 
-## 6. Development & Source Contributions
+## 6. Your First Code Contribution
 
-To contribute code or build DeskPilot locally from source:
-1. Review the [Architecture Documentation](docs/ARCHITECTURE.md).
-2. Follow the [Building from Source instructions](README.md#building-from-source).
-3. Ensure all automated tests pass before opening a Pull Request:
-   ```bash
-   npm test
-   cd src-tauri && cargo test --locked
+New contributors are welcome. Issues labelled [`good first issue`](https://github.com/youssefmanssouri/Deskpilot/labels/good%20first%20issue) are small, self-contained and describe what "done" looks like. Comment on an issue before starting so work is not duplicated.
+
+### Set up
+1. Install the [prerequisites](README.md#prerequisites) (Windows x64, Node.js, Rust MSVC toolchain, Visual Studio Build Tools, WebView2).
+2. Clone and run the app with hot reload:
+   ```powershell
+   git clone https://github.com/youssefmanssouri/Deskpilot.git
+   cd Deskpilot
+   npm ci
+   npm run tauri dev
    ```
-4. Adhere to the core architectural principles defined in [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
+
+### Where things live
+| Area | Frontend (`src/`) | Backend (`src-tauri/src/`) |
+| :--- | :--- | :--- |
+| Apps list, search | `components/ApplicationCatalog.tsx`, `components/appSearch.ts` | `core/application_discovery.rs`, `platform/windows/application_discovery.rs` |
+| Microsoft Store apps | — | `platform/windows/packaged_apps.rs` |
+| Launching | `components/useApplicationLauncher.ts` | `core/application_launcher.rs`, `security/input_guard.rs` |
+| Quick launcher | `launcher/LauncherApp.tsx` | `commands/launcher.rs`, `core/launcher.rs` |
+| Processes | `components/ProcessMonitor.tsx` | `core/process_service.rs`, `core/process_cpu.rs` |
+| Settings | `components/SettingsView.tsx` | `core/settings.rs`, `commands/settings.rs` |
+| IPC types | `lib/ipc/` | `models/`, `commands/` |
+
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture.
+
+### Before opening a pull request
+```powershell
+npm test
+npx tsc --noEmit
+cd src-tauri
+cargo fmt --check
+cargo test --locked
+```
+CI runs the Windows tests, an install/run/uninstall smoke test, CodeQL, Semgrep, OSV-Scanner and Gitleaks on every pull request. The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) lists the privacy and security checks every change must keep:
+- no telemetry, network calls or accounts;
+- process monitoring stays read-only;
+- no shell commands; the backend never trusts frontend input.
+
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 > [!NOTE]
 > Contributors must only build and execute DeskPilot where their local or organizational environment explicitly permits running unsigned binaries. Locally built binaries are unsigned and are not automatically trusted or exempt from Smart App Control, WDAC, or organizational security policies.
