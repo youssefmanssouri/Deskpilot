@@ -1,9 +1,9 @@
 use deskpilot_lib::core::{ApplicationLauncherService, DiscoveryResult, StatusService};
 use deskpilot_lib::error::DomainError;
-use deskpilot_lib::models::{AppStatusDto, ApplicationDto};
 use deskpilot_lib::models::application::{
     AvailabilityState, DiscoveredApplication, DiscoverySource,
 };
+use deskpilot_lib::models::{AppStatusDto, ApplicationDto};
 use deskpilot_lib::state::AppState;
 use std::fs::File;
 use std::io::Write;
@@ -76,6 +76,7 @@ fn make_discovered_app(
         target_path: target,
         availability,
         discovered_at: 12345,
+        package_aumid: None,
     }
 }
 
@@ -558,8 +559,7 @@ fn test_app_state_and_status_service_version_synchronization() {
     assert_eq!(state.version(), "0.1.1");
 
     // 2. StatusService query returns 0.1.1
-    let status = StatusService::get_status(&state)
-        .expect("StatusService::get_status must succeed");
+    let status = StatusService::get_status(&state).expect("StatusService::get_status must succeed");
     assert_eq!(status.version, "0.1.1");
     assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
 

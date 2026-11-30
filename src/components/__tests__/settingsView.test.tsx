@@ -22,6 +22,7 @@ const base: SettingsDto = {
   glassEffect: false,
   glassSupported: true,
   glassActive: false,
+  storeApps: false,
 };
 
 const calls = (cmd: string) => vi.mocked(tauriCore.invoke).mock.calls.filter(([c]) => c === cmd);
@@ -61,6 +62,9 @@ function backend(
       }
       case 'set_glass_effect':
         state = { ...state, glassEffect: a.enabled as boolean };
+        return state;
+      case 'set_store_apps':
+        state = { ...state, storeApps: a.enabled as boolean };
         return state;
       default:
         return undefined;
@@ -487,6 +491,28 @@ describe('SettingsView', () => {
     });
     expect(calls('set_glass_effect')[0][1]).toEqual({ enabled: true });
     expect(screen.getByRole('status').textContent).toContain('Restart DeskPilot to turn on the glass effect');
+  });
+
+  it('store apps: off by default and toggled through the backend', async () => {
+    backend();
+    render(<SettingsView />);
+    const toggle = await screen.findByRole('switch', { name: 'Microsoft Store apps (experimental)' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(calls('set_store_apps')[0][1]).toEqual({ enabled: true });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('store apps: shows the backend error when the change cannot be saved', async () => {
+    backend({}, { set_store_apps: 'Settings could not be saved' });
+    render(<SettingsView />);
+    const toggle = await screen.findByRole('switch', { name: 'Microsoft Store apps (experimental)' });
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect((await screen.findByRole('alert')).textContent).toContain('Settings could not be saved');
   });
 
   it('shows a load error instead of an empty page', async () => {

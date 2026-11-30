@@ -46,6 +46,8 @@ pub struct Settings {
     pub launcher_shortcut: String,
     /// User preference; only takes effect on Windows 11, after a restart.
     pub glass_effect: bool,
+    /// Experimental, off by default: also list packaged (Microsoft Store / MSIX) apps.
+    pub store_apps: bool,
 }
 
 impl Default for Settings {
@@ -55,6 +57,7 @@ impl Default for Settings {
             history_enabled: true,
             launcher_shortcut: DEFAULT_SHORTCUT.to_string(),
             glass_effect: false,
+            store_apps: false,
         }
     }
 }
@@ -84,6 +87,9 @@ pub fn settings_from_json(value: &Value) -> Settings {
     }
     if let Some(b) = obj.get("glassEffect").and_then(Value::as_bool) {
         s.glass_effect = b;
+    }
+    if let Some(b) = obj.get("storeApps").and_then(Value::as_bool) {
+        s.store_apps = b;
     }
     s
 }
@@ -733,6 +739,17 @@ mod tests {
         assert!(!s.history_enabled);
         assert_eq!(s.launcher_shortcut, DEFAULT_SHORTCUT);
         assert!(s.glass_effect);
+    }
+
+    #[test]
+    fn store_apps_is_off_by_default_and_read_from_json() {
+        assert!(!Settings::default().store_apps);
+        let missing = settings_from_json(&json!({ "settings": { "theme": "dark" } }));
+        assert!(!missing.store_apps);
+        let invalid = settings_from_json(&json!({ "settings": { "storeApps": "yes" } }));
+        assert!(!invalid.store_apps);
+        let on = settings_from_json(&json!({ "settings": { "storeApps": true } }));
+        assert!(on.store_apps);
     }
 
     #[test]
