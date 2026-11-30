@@ -442,6 +442,7 @@ mod tests {
             target_path: target.map(|t| t.to_string()),
             availability: AvailabilityState::Available,
             discovered_at: 1000,
+            package_aumid: None,
         }
     }
 
