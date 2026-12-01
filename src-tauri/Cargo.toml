@@ -1,6 +1,6 @@
 [package]
 name = "deskpilot"
-version = "0.1.1"
+version = "0.2.0"
 description = "DeskPilot Desktop Command Center"
 authors = ["DeskPilot Contributors"]
 edition = "2024"
