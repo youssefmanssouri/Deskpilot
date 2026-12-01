@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an improvement to DeskPilot.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        DeskPilot is a small, private, local-first Windows launcher with a system overview. Ideas that need accounts, cloud services, telemetry, or that let DeskPilot change or end other processes are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How would it work in DeskPilot (Home, Apps, Quick launcher, Processes, System, Settings)?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This works fully offline and adds no telemetry or accounts.
+          required: true
