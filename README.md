@@ -5,27 +5,47 @@
 <h1 align="center">DeskPilot</h1>
 
 <p align="center">
-  <strong>A local-first Windows desktop command center: find and launch installed applications, inspect running processes, and monitor system resources — without accounts, cloud services, or telemetry.</strong>
+  <strong>A lightweight, private command center for Windows.</strong><br>
+  Search and launch your apps, see what is running, and understand your system resources from one small, local-first desktop app. No account, no cloud, no telemetry.
 </p>
 
 <p align="center">
+  <a href="https://github.com/youssefmanssouri/Deskpilot/actions/workflows/ci.yml"><img src="https://github.com/youssefmanssouri/Deskpilot/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="License: MIT">
-  <img src="https://img.shields.io/badge/Status-Developer%20Preview-orange" alt="Status: Developer Preview">
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-0078D6?logo=windows&amp;logoColor=white" alt="Platform: Windows x64">
+  <img src="https://img.shields.io/badge/Status-Developer%20Preview-orange" alt="Status: Developer Preview">
 </p>
 
-> [!IMPORTANT]
-> **v0.1.1 is a developer preview release.** Release binaries are **unsigned**, and source/release evaluation is intended for technical evaluation and developer testing on Windows 11 Pro 25H2. **Download:** the verified build (`effdb09971edf4746e0388fe714564ce477ee6a5`, GitHub Actions run `45693205561`) is published as the GitHub pre-release [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/deskpilot/releases/tag/v0.1.1-preview.3) and offered on the [DeskPilot website](https://deskpilot.youssefmanssouri.site/#download); verify the SHA-256 before installing. DeskPilot has **not been tested on physical or virtual Windows 10 desktop hardware** (the exact minimum supported Windows 10 build is undetermined). Users may encounter *Unknown publisher* or SmartScreen warnings, and warning-free installation is not promised. If your policy requires signed binaries or blocks unsigned code, consult your system administrator. See [Known limitations](#known-limitations) before use.
+<!-- TODO(T12): replace with docs/media/launcher-demo.gif once recorded on a real Windows PC. -->
+<p align="center">
+  <img src="docs/screenshots/redesign_launcher.png" width="640" alt="DeskPilot quick launcher: type a few letters, press Enter to open the app">
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.1.1-preview.3"><strong>Download v0.1.1-preview.3 (MSI, Windows x64)</strong></a>
+  ·
+  <a href="https://deskpilot.youssefmanssouri.site">Website</a>
+  ·
+  <a href="#building-from-source">Build from source</a>
+</p>
+
+> [!NOTE]
+> Developer preview, **unsigned**: Windows may show an *Unknown publisher* / SmartScreen warning. Verify the SHA-256 first and read [Release status](#release-status) and [Unsigned binaries](#unsigned-binaries-smartscreen-and-application-control) before installing.
+
+## Why DeskPilot
+
+- **Small and quick.** A ~4.3 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
+- **Private by design.** No accounts, no telemetry, no network calls. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Settings and launch history are two local JSON files you can delete.
+- **Auditable.** MIT licensed. 570 automated tests on `main` (299 Rust + 271 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
 
-- [Status at a glance](#status-at-a-glance)
-- [Visual preview](#visual-preview)
+- [Why DeskPilot](#why-deskpilot)
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [What DeskPilot does not do](#what-deskpilot-does-not-do)
 - [System requirements](#system-requirements)
+- [Release status](#release-status)
 - [Installation](#installation)
 - [Public preview testing](#public-preview-testing)
 - [Privacy and network behavior](#privacy-and-network-behavior)
@@ -39,23 +59,7 @@
 
 ---
 
-## Status at a glance
-
-| Area | Status |
-| :--- | :--- |
-| Version | `0.1.1` unsigned developer preview (commit `effdb09971edf4746e0388fe714564ce477ee6a5`) |
-| Code signing | Not signed. Unsigned Developer Preview; SHA-256 checksums and build provenance (`build-manifest.json`) are provided for integrity verification. |
-| Public download | [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/deskpilot/releases/tag/v0.1.1-preview.3) (GitHub pre-release built from `effdb099`, run `45693205561`), also offered on the [DeskPilot website](https://deskpilot.youssefmanssouri.site/#download). MSI SHA-256 `b6e4001f44a9c05d7577e33ba0fab6ffa99b68e9e099b3a56d56d337e5dfd29f`. |
-| Windows 11 x64 | **Physical desktop runtime acceptance validated** on Windows 11 Pro 25H2 (build `26200.9974`, Phase 18.4). All 15 permitted functional acceptance checks passed, including elevated MSI upgrade with preserved settings/history, 137 apps discovered, safe Win32 launch (`About Java`), Process Monitor, System Intelligence, `--autostart` tray launch, single-instance mutex, guarded startup states (`Disabled`, `Enabled`, `Stale`, `OtherInstall`, `Unrecognized`), and a 31-minute runtime observation without crashes or unexpected resource growth (`26.24 -> 23.48 MB` working set). (In isolated Windows 11 Enterprise Build 26100 Windows Sandbox testing, execution was blocked by container hypervisor WDAC policy `VerifiedAndReputableDesktop`). |
-| Windows 10 x64 | **Untested on physical or virtual desktop hardware.** Exact minimum supported Windows 10 build is undetermined; empirical validation pending. (Windows 7, 8, and 8.1 are outside the intended support scope). |
-| Windows Server 2022 (`windows-2022`) | Automated CI smoke test only (`installer-smoke-test.yml`, run `45692834602`: silent MSI install, 20-second process launch check, uninstall). Provides CI installer smoke-test evidence only, not desktop Windows compatibility evidence. |
-| Windows on ARM64 | Not built, not tested. |
-| Clean-machine install lifecycle | Elevated MSI upgrade, public shortcut placement (`%PUBLIC%\Desktop` and `%PROGRAMDATA%\...`), and retention of existing user data outside the MSI removal scope observed on physical Windows 11 Pro 25H2 (Phase 18.4); silent install/20s-run/uninstall smoke-tested on CI Windows Server 2022 (`45692834602`). Windows 10 physical or virtual desktop validation remains pending. |
-| Automated tests | 511 total (260 Rust + 251 frontend) headless unit/integration tests; CI (`45692834705`), Installer Smoke Test (`45692834602`), CodeQL (`45692835764`), and Release Build (`45693205561`) passed. See [Testing and validation](#testing-and-validation). |
-
----
-
-## Visual Preview
+## Screenshots
 
 The captures below are real Windows screenshots of DeskPilot, with installed applications and real icons, captured on Windows via the [Real screenshots](.github/workflows/screenshots.yml) workflow.
 
@@ -151,6 +155,27 @@ To set accurate expectations for this preview:
 | WebView2 Runtime | Microsoft Edge WebView2 (Evergreen). Included by default on Windows 11; if missing on a target system, the installer runs the embedded bootstrapper — see below. |
 | Install permissions | Administrator rights (the MSI installs per-machine). |
 | Security policy | Your system must permit running **unsigned** software. Hosts enforcing Smart App Control or App Control for Business may block DeskPilot. |
+
+---
+
+## Release status
+
+> [!IMPORTANT]
+> **v0.1.1 is a developer preview release.** Release binaries are **unsigned**, and source/release evaluation is intended for technical evaluation and developer testing on Windows 11 Pro 25H2. **Download:** the verified build (`effdb09971edf4746e0388fe714564ce477ee6a5`, GitHub Actions run `45693205561`) is published as the GitHub pre-release [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/deskpilot/releases/tag/v0.1.1-preview.3) and offered on the [DeskPilot website](https://deskpilot.youssefmanssouri.site/#download); verify the SHA-256 before installing. DeskPilot has **not been tested on physical or virtual Windows 10 desktop hardware** (the exact minimum supported Windows 10 build is undetermined). Users may encounter *Unknown publisher* or SmartScreen warnings, and warning-free installation is not promised. If your policy requires signed binaries or blocks unsigned code, consult your system administrator. See [Known limitations](#known-limitations) before use.
+
+| Area | Status |
+| :--- | :--- |
+| Version | `0.1.1` unsigned developer preview (commit `effdb09971edf4746e0388fe714564ce477ee6a5`) |
+| Code signing | Not signed. Unsigned Developer Preview; SHA-256 checksums and build provenance (`build-manifest.json`) are provided for integrity verification. |
+| Public download | [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/deskpilot/releases/tag/v0.1.1-preview.3) (GitHub pre-release built from `effdb099`, run `45693205561`), also offered on the [DeskPilot website](https://deskpilot.youssefmanssouri.site/#download). MSI SHA-256 `b6e4001f44a9c05d7577e33ba0fab6ffa99b68e9e099b3a56d56d337e5dfd29f`. |
+| Windows 11 x64 | **Physical desktop runtime acceptance validated** on Windows 11 Pro 25H2 (build `26200.9974`, Phase 18.4). All 15 permitted functional acceptance checks passed, including elevated MSI upgrade with preserved settings/history, 137 apps discovered, safe Win32 launch (`About Java`), Process Monitor, System Intelligence, `--autostart` tray launch, single-instance mutex, guarded startup states (`Disabled`, `Enabled`, `Stale`, `OtherInstall`, `Unrecognized`), and a 31-minute runtime observation without crashes or unexpected resource growth (`26.24 -> 23.48 MB` working set). (In isolated Windows 11 Enterprise Build 26100 Windows Sandbox testing, execution was blocked by container hypervisor WDAC policy `VerifiedAndReputableDesktop`). |
+| Windows 10 x64 | **Untested on physical or virtual desktop hardware.** Exact minimum supported Windows 10 build is undetermined; empirical validation pending. (Windows 7, 8, and 8.1 are outside the intended support scope). |
+| Windows Server 2022 (`windows-2022`) | Automated CI smoke test only (`installer-smoke-test.yml`, run `45692834602`: silent MSI install, 20-second process launch check, uninstall). Provides CI installer smoke-test evidence only, not desktop Windows compatibility evidence. |
+| Windows on ARM64 | Not built, not tested. |
+| Clean-machine install lifecycle | Elevated MSI upgrade, public shortcut placement (`%PUBLIC%\Desktop` and `%PROGRAMDATA%\...`), and retention of existing user data outside the MSI removal scope observed on physical Windows 11 Pro 25H2 (Phase 18.4); silent install/20s-run/uninstall smoke-tested on CI Windows Server 2022 (`45692834602`). Windows 10 physical or virtual desktop validation remains pending. |
+| Automated tests | 511 total (260 Rust + 251 frontend) headless unit/integration tests; CI (`45692834705`), Installer Smoke Test (`45692834602`), CodeQL (`45692835764`), and Release Build (`45693205561`) passed. See [Testing and validation](#testing-and-validation). |
+
+The table describes the published `v0.1.1-preview.3` build. Since then `main` has added an experimental *Microsoft Store apps* setting, better search ranking and a current CPU % column; these are **not in a release yet**.
 
 ---
 
@@ -368,11 +393,11 @@ DeskPilot distinguishes **automated tests** (logic verified without a real deskt
 
 | Suite | Runner | Test cases defined | Where |
 | :--- | :--- | ---: | :--- |
-| Frontend components, launcher, and IPC contracts | Vitest (jsdom) | 251 in 22 files | `src/components/__tests__`, `src/launcher/__tests__`, `src/lib/ipc/__tests__` |
-| Backend unit tests | `cargo test` | 195 | `#[cfg(test)]` modules in `src-tauri/src` |
-| Backend integration tests | `cargo test` | 65 in 3 files | `src-tauri/tests` |
+| Frontend components, launcher, search, and IPC contracts | Vitest (jsdom) | 271 in 24 files | `src/components/__tests__`, `src/launcher/__tests__`, `src/lib/ipc/__tests__` |
+| Backend unit tests | `cargo test` | 221 | `#[cfg(test)]` modules in `src-tauri/src` |
+| Backend integration tests | `cargo test` | 78 in 3 files | `src-tauri/tests` (one file also compiles some `src` modules, so their tests run twice) |
 
-Total automated tests passing: **511** (**260** Rust + **251** frontend), verified in CI (`45692834705`) and pre-build release gates (`45693205561`), alongside CodeQL (`45692835764`).
+Total automated tests passing on `main` (commit `7f77950`): **570** (**299** Rust + **271** frontend), counted from the Windows CI log ([run 46476288134](https://github.com/youssefmanssouri/Deskpilot/actions/runs/46476288134)). The `v0.1.1-preview.3` release build passed **511** (**260** Rust + **251** frontend) in CI (`45692834705`) and pre-build release gates (`45693205561`), alongside CodeQL (`45692835764`).
 
 The release workflow ([`build-release.yml`](.github/workflows/build-release.yml)) runs `npm test` and `cargo test --locked` as gates before building the MSI; any failure stops the build. The workflow runs on manual dispatch only — it is not triggered by pushes or pull requests.
 
@@ -488,12 +513,14 @@ docs/                    Architecture notes and screenshots
 
 Planned, **not implemented**:
 
-- Safe local file operations (Recycle Bin–based deletes with rollback)
-- Optional local persistence (SQLite) and an operation audit trail
-- Authenticode code signing
-- Windows 10 and clean-machine validation
+Next, in rough order (no dates committed):
 
-No dates are committed.
+- A new release with the Store-apps setting, search ranking and CPU % column
+- Distribution through **winget** and **Scoop** (hash-verified; the binaries stay unsigned)
+- Windows 11 validation of Store apps and Windows 10 test reports ([help wanted](https://github.com/youssefmanssouri/Deskpilot/labels/needs%20windows%20test))
+- Cleaner uninstall of the startup entry and local data
+
+There are no plans to buy an Authenticode certificate; see [Unsigned binaries](#unsigned-binaries-smartscreen-and-application-control).
 
 ---
 
