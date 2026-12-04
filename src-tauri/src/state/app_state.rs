@@ -458,7 +458,7 @@ mod tests {
         let state = AppState::new("DeskPilot", env!("CARGO_PKG_VERSION"));
         assert_eq!(state.app_name(), "DeskPilot");
         assert_eq!(state.version(), env!("CARGO_PKG_VERSION"));
-        assert_eq!(state.version(), "0.1.1");
+        assert!(!state.version().trim().is_empty());
         assert!(state.is_healthy());
         assert!(!state.is_quitting());
         assert!(!state.is_tray_available());
