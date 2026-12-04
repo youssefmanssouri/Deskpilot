@@ -51,7 +51,7 @@ mod tests {
         let status = StatusService::get_status(&state).expect("Failed to get status");
         assert_eq!(status.app_name, "DeskPilot");
         assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
-        assert_eq!(status.version, "0.1.1");
+        assert!(!status.version.trim().is_empty());
         assert_eq!(status.status, "ready");
         assert_eq!(status.environment, "desktop");
     }
@@ -61,8 +61,8 @@ mod tests {
         let state = AppState::new("DeskPilot", env!("CARGO_PKG_VERSION"));
         let status = StatusService::get_status(&state).expect("Failed to get status");
         let dto: crate::models::AppStatusDto = status.into();
-        assert_eq!(dto.version, "0.1.1");
         assert_eq!(dto.version, env!("CARGO_PKG_VERSION"));
+        assert!(!dto.version.trim().is_empty());
         assert_eq!(dto.app_name, "DeskPilot");
         assert_eq!(dto.status, "ready");
     }
