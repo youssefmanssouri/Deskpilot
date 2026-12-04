@@ -1,0 +1,39 @@
+{
+  "version": "0.1.1-preview.3",
+  "description": "Lightweight local-first Windows desktop command center for application discovery, launching, and read-only system monitoring.",
+  "homepage": "https://deskpilot.youssefmanssouri.site",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/youssefmanssouri/Deskpilot/releases/download/v0.1.1-preview.3/deskpilot.exe",
+      "hash": "c1a15adfb3e9dc4be64182a96331a5691ab63ada8b93e410de1492a018ea5782"
+    }
+  },
+  "bin": "deskpilot.exe",
+  "shortcuts": [
+    [
+      "deskpilot.exe",
+      "DeskPilot"
+    ]
+  ],
+  "notes": [
+    "Developer Preview (unsigned). Verify checksums before running.",
+    "Press Ctrl+Alt+Space to toggle the quick launcher.",
+    "Uninstall anytime with: scoop uninstall deskpilot"
+  ],
+  "checkver": {
+    "url": "https://api.github.com/repos/youssefmanssouri/Deskpilot/releases?per_page=1",
+    "jsonpath": "$[0].tag_name",
+    "regex": "v([\\d.]+(?:-preview\\.\\d+)?)"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/youssefmanssouri/Deskpilot/releases/download/v$version/deskpilot.exe"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS.txt"
+    }
+  }
+}
