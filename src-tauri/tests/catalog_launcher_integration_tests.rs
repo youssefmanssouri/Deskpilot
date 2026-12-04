@@ -556,16 +556,14 @@ fn test_app_state_and_status_service_version_synchronization() {
     let state = AppState::new("DeskPilot", env!("CARGO_PKG_VERSION"));
     assert_eq!(state.app_name(), "DeskPilot");
     assert_eq!(state.version(), env!("CARGO_PKG_VERSION"));
-    assert_eq!(state.version(), "0.1.1");
+    assert!(!state.version().trim().is_empty());
 
-    // 2. StatusService query returns 0.1.1
+    // 2. StatusService query returns the Cargo package version
     let status = StatusService::get_status(&state).expect("StatusService::get_status must succeed");
-    assert_eq!(status.version, "0.1.1");
     assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
 
-    // 3. Application status DTO reports 0.1.1
+    // 3. Application status DTO reports the Cargo package version
     let dto: AppStatusDto = status.into();
-    assert_eq!(dto.version, "0.1.1");
     assert_eq!(dto.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(dto.app_name, "DeskPilot");
     assert_eq!(dto.status, "ready");
