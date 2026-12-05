@@ -16,8 +16,9 @@ ShortDescription: Lightweight local-first Windows desktop command center for app
 Description: >-
   DeskPilot is a local-first Windows desktop utility built with Tauri 2, Rust, and React.
   Press Ctrl+Alt+Space to search and launch installed applications, inspect running processes
-  in a strictly read-only monitor, and check CPU, memory, and disk usage with zero telemetry
-  and zero network requests. Note: Releases are intentionally unsigned (NotSigned).
+  in a strictly read-only monitor, and check CPU, memory, and disk usage. No telemetry, and
+  DeskPilot's own code makes no network requests (the Microsoft Edge WebView2 runtime is a
+  separate component with its own behavior). Note: Releases are intentionally unsigned (NotSigned).
 Moniker: deskpilot
 Tags:
   - launcher
