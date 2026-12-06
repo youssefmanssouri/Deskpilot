@@ -188,6 +188,42 @@ try {
     await launcher.waitForFunction(() => document.querySelectorAll('canvas.app-icon-canvas').length >= 1, null, { timeout: 20_000 });
     await sleep(800);
     await shot(launcher, 'real_launcher.png');
+
+    // Launcher demo frames for the README GIF: type real searches one key at a time and
+    // capture each state at 1x. Only queries that match an app on this runner are used.
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 440, deviceScaleFactor: 1, mobile: false });
+    const DEMO = [
+      ['vsc', 'Visual Studio Code'], // acronym
+      ['shell', 'PowerShell'], // word inside a camelCase name
+      ['chr', 'Chrome'], // prefix of a later word
+      ['fire', 'Firefox'],
+    ];
+    let frame = 0;
+    const grab = async () => {
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
+      writeFileSync(join(outDir, `frame_${String(frame++).padStart(3, '0')}.png`), Buffer.from(data, 'base64'));
+    };
+    let used = 0;
+    for (const [query, expect] of DEMO) {
+      if (used === 3) break;
+      await input.fill(query);
+      await sleep(500);
+      const top = await launcher.locator('[role="option"]').first().textContent().catch(() => '');
+      if (!top?.includes(expect)) {
+        console.log(`demo query "${query}" skipped: top result is ${JSON.stringify(top)}`);
+        continue;
+      }
+      await input.fill('');
+      await sleep(400);
+      await grab();
+      for (let i = 1; i <= query.length; i++) {
+        await input.fill(query.slice(0, i));
+        await sleep(450); // let the results and icons render
+        await grab();
+      }
+      used++;
+    }
+    console.log(`launcher demo: ${used} queries, ${frame} frames`);
   } catch (err) {
     console.log('launcher screenshot skipped:', err.message);
   }

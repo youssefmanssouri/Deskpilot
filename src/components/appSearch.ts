@@ -87,6 +87,9 @@ export function matchApplication(app: ApplicationDto, query: string): SearchMatc
 /**
  * Ranks applications for a search query.
  *
+ * Fuzzy matches are a fallback: they are returned only when nothing matches the name or
+ * publisher directly, so letters scattered across long names never pad real results.
+ *
  * Order: tier (exact, prefix, word prefix, acronym, substring, publisher, fuzzy), then
  * fuzzy span (tighter first), then how often the app was launched (`launchCounts`, local
  * history only), then the input order, which keeps the result stable.
@@ -106,6 +109,12 @@ export function rankApplications(
     const match = matchApplication(app, query);
     if (match) ranked.push({ app, match, launches: launchCounts?.get(app.id) ?? 0, index });
   });
+
+  if (ranked.some((r) => r.match.tier !== MatchTier.Fuzzy)) {
+    for (let i = ranked.length - 1; i >= 0; i--) {
+      if (ranked[i].match.tier === MatchTier.Fuzzy) ranked.splice(i, 1);
+    }
+  }
 
   ranked.sort(
     (a, b) =>
