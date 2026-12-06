@@ -219,12 +219,11 @@ function AppContent() {
               <rect x="23.5" y="44" width="13" height="50" rx="6.5" />
             </svg>
             <span className="app-brand-title">DeskPilot</span>
-            <span
-              className="app-brand-badge"
-              title={appStatus ? `Core v${appStatus.version} (${appStatus.environment})` : undefined}
-            >
-              {appStatus ? `v${appStatus.version}` : 'v0.1.1'}
-            </span>
+            {appStatus && (
+              <span className="app-brand-badge" title={`Core v${appStatus.version} (${appStatus.environment})`}>
+                {`v${appStatus.version}`}
+              </span>
+            )}
           </div>
 
           <nav className="app-sidebar-nav" aria-label="Views">
