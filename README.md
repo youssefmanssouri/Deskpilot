@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.1.1-preview.3"><strong>Download v0.1.1-preview.3 (MSI, Windows x64)</strong></a>
+  <a href="https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.2.0"><strong>Download v0.2.0 (MSI, Windows x64)</strong></a>
   ·
   <a href="https://deskpilot.youssefmanssouri.site">Website</a>
   ·
@@ -161,6 +161,18 @@ To set accurate expectations for this preview:
 
 ## Release status
 
+**Current release: [`v0.2.0`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.2.0)** (unsigned), built by the release workflow from commit `ff344a9` ([run 47366037154](https://github.com/youssefmanssouri/Deskpilot/actions/runs/47366037154)).
+
+| | v0.2.0 |
+| :--- | :--- |
+| MSI | `deskpilot_0.2.0_x64_en-US.msi`, 4,509,696 bytes, SHA-256 `6975536e65eae4734d7789ed03b8dda9f984e1fc92053c064b46a486c723a206` |
+| Portable executable | `deskpilot.exe`, 5,194,240 bytes, SHA-256 `90a885fbd01c2d5bb4e5ba434eb854e4dadacff4ebdf24dd0c0b58f2083d310f` |
+| New since v0.1.1 | Experimental *Microsoft Store apps* setting (off by default), better search ranking, current CPU % per process |
+| Automated checks | Windows CI, installer smoke test, CodeQL, Semgrep, OSV-Scanner and Gitleaks passed on the release commit |
+| Physical desktop validation | **Not repeated for v0.2.0.** The Windows 11 desktop evidence below was gathered on v0.1.1. Store apps are verified only on Windows Server CI runners ([#48](https://github.com/youssefmanssouri/Deskpilot/issues/48)). |
+
+### v0.1.1 validation record
+
 > [!IMPORTANT]
 > **v0.1.1 is a developer preview release.** Release binaries are **unsigned**, and source/release evaluation is intended for technical evaluation and developer testing on Windows 11 Pro 25H2. **Download:** the verified build (`effdb09971edf4746e0388fe714564ce477ee6a5`, GitHub Actions run `45693205561`) is published as the GitHub pre-release [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/deskpilot/releases/tag/v0.1.1-preview.3) and offered on the [DeskPilot website](https://deskpilot.youssefmanssouri.site/#download); verify the SHA-256 before installing. DeskPilot has **not been tested on physical or virtual Windows 10 desktop hardware** (the exact minimum supported Windows 10 build is undetermined). Users may encounter *Unknown publisher* or SmartScreen warnings, and warning-free installation is not promised. If your policy requires signed binaries or blocks unsigned code, consult your system administrator. See [Known limitations](#known-limitations) before use.
 
@@ -176,14 +188,27 @@ To set accurate expectations for this preview:
 | Clean-machine install lifecycle | Elevated MSI upgrade, public shortcut placement (`%PUBLIC%\Desktop` and `%PROGRAMDATA%\...`), and retention of existing user data outside the MSI removal scope observed on physical Windows 11 Pro 25H2 (Phase 18.4); silent install/20s-run/uninstall smoke-tested on CI Windows Server 2022 (`45692834602`). Windows 10 physical or virtual desktop validation remains pending. |
 | Automated tests | 511 total (260 Rust + 251 frontend) headless unit/integration tests; CI (`45692834705`), Installer Smoke Test (`45692834602`), CodeQL (`45692835764`), and Release Build (`45693205561`) passed. See [Testing and validation](#testing-and-validation). |
 
-The table describes the published `v0.1.1-preview.3` build. Since then `main` has added an experimental *Microsoft Store apps* setting, better search ranking and a current CPU % column; these are **not in a release yet**.
+This table describes the `v0.1.1-preview.3` build; it is kept as the record of the physical Windows 11 validation.
 
 ---
 
 ## Installation
 
+Choose one:
+
+- **MSI installer (recommended):** download `deskpilot_0.2.0_x64_en-US.msi` from [v0.2.0](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.2.0), check its SHA-256 (see [Verifying a download](#verifying-a-download)), then run it.
+- **Scoop** (per-user, no administrator rights, uses the standalone `deskpilot.exe`; Scoop checks the SHA-256):
+  ```powershell
+  scoop install https://raw.githubusercontent.com/youssefmanssouri/Deskpilot/main/distribution/scoop/deskpilot.json
+  ```
+  Scoop remembers this URL, so `scoop update deskpilot` picks up new releases. This install path has not yet been tested on a Windows desktop; please report problems.
+- **winget:** not available yet. A manifest is prepared in [`distribution/winget`](distribution/winget) and has not been submitted.
+- **From source:** see [Building from source](#building-from-source).
+
+All binaries are **unsigned**: Windows may warn before running them (see [Unsigned binaries](#unsigned-binaries-smartscreen-and-application-control)).
+
 > [!NOTE]
-> The verified v0.1.1 build (`effdb099`, run `45693205561`) is published as [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/deskpilot/releases/tag/v0.1.1-preview.3). This section documents the behavior of the v0.1.1 MSI for evaluators and for anyone building the installer from source.
+> The installer details below were validated on the v0.1.1 MSI (`effdb099`, run `45693205561`, [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.1.1-preview.3)). The v0.2.0 MSI uses the same WiX template and upgrade code; only the file name and version differ.
 
 ### Installer behavior
 
