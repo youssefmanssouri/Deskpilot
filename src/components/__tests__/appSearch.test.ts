@@ -89,6 +89,21 @@ describe('rankApplications golden cases', () => {
     expect(ids('vpr')).toEqual([]);
   });
 
+  it('uses fuzzy matches only when nothing matches directly (real runner catalog cases)', () => {
+    const real: ApplicationDto[] = [
+      app('fe', 'File Explorer'),
+      app('ff', 'Firefox'),
+      app('vsto', 'Microsoft Visual Studio 2010 Tools for Office Runtime (x64)', 'Microsoft Corporation'),
+      app('wdf', 'Windows Defender Firewall with Advanced Security'),
+      app('fonts', 'vs_CoreEditorFonts', 'Microsoft Corporation'),
+    ];
+    // "fire": direct matches exist, so the scattered-letter matches are dropped.
+    expect(rankApplications(real, 'fire').map((a) => a.id)).toEqual(['ff', 'wdf']);
+    // "vsc": no direct match on this catalog, so the fuzzy fallback still answers,
+    // tightest span first.
+    expect(rankApplications(real, 'vsc').map((a) => a.id)[0]).toBe('fonts');
+  });
+
   it('never lets a fuzzy match outrank a name match', () => {
     const r = ids('pai');
     expect(r[0]).toBe('paint');
