@@ -16,9 +16,10 @@
   <img src="https://img.shields.io/badge/Status-Developer%20Preview-orange" alt="Status: Developer Preview">
 </p>
 
-<!-- TODO(T12): replace with docs/media/launcher-demo.gif once recorded on a real Windows PC. -->
 <p align="center">
-  <img src="docs/screenshots/redesign_launcher.png" width="640" alt="DeskPilot quick launcher: type a few letters, press Enter to open the app">
+  <img src="docs/media/launcher-demo.gif" width="640" alt="DeskPilot quick launcher: typing 'chr' finds Google Chrome, typing 'fire' finds Firefox">
+  <br>
+  <sub>The real quick launcher, recorded on a GitHub Actions Windows runner with the apps installed there (<a href="scripts/capture-screenshots.mjs">capture script</a>).</sub>
 </p>
 
 <p align="center">
