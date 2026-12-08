@@ -466,10 +466,11 @@ describe('Frontend Component Interaction & Root Integration', () => {
         expect(screen.getByTitle(/Core v0.1.1/)).toBeDefined();
       });
 
-      // Verifies ApplicationCatalog is rendered under App
+      // Verifies ApplicationCatalog is rendered under App. The selected app also appears
+      // in the details panel, so a name can legitimately be on screen more than once.
       await waitFor(() => {
-        expect(screen.getByText('Visual Studio Code')).toBeDefined();
-        expect(screen.getByText('Google Chrome')).toBeDefined();
+        expect(screen.getAllByText('Visual Studio Code').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Google Chrome').length).toBeGreaterThan(0);
       });
 
       // Verifies primary launch button is rendered in inspector for selected application
@@ -626,7 +627,7 @@ describe('Frontend Component Interaction & Root Integration', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Apps' }));
 
       await waitFor(() => {
-        expect(screen.getByText('Visual Studio Code')).toBeDefined();
+        expect(screen.getAllByText('Visual Studio Code').length).toBeGreaterThan(0);
       });
 
       const searchInput = screen.getByRole('searchbox', { name: /search applications/i }) as HTMLInputElement;
@@ -670,7 +671,7 @@ describe('Frontend Component Interaction & Root Integration', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Apps' }));
 
       await waitFor(() => {
-        expect(screen.getByText('Visual Studio Code')).toBeDefined();
+        expect(screen.getAllByText('Visual Studio Code').length).toBeGreaterThan(0);
       });
 
       expect(screen.getAllByRole('searchbox')).toHaveLength(1);
@@ -1274,7 +1275,7 @@ describe('Frontend Component Interaction & Root Integration', () => {
 
       // 1. In Applications view: Ctrl+K focuses #catalog-search-input
       await waitFor(() => {
-        expect(screen.getByText('Visual Studio Code')).toBeDefined();
+        expect(screen.getAllByText('Visual Studio Code').length).toBeGreaterThan(0);
       });
       const catalogSearch = screen.getByRole('searchbox', { name: /search applications/i });
       catalogSearch.blur();
