@@ -211,7 +211,7 @@ pub fn extract_packaged_icon_rgba(aumid: &str, size: u32) -> Option<Vec<u8>> {
         let _ = DeleteObject(HGDIOBJ(bitmap.0));
         pixels.map(|mut bgra| {
             unpremultiply_if_needed(&mut bgra);
-            for px in bgra.chunks_exact_mut(4) {
+            for px in bgra.as_chunks_mut::<4>().0 {
                 px.swap(0, 2); // BGRA -> RGBA
             }
             bgra
@@ -224,12 +224,14 @@ pub fn extract_packaged_icon_rgba(aumid: &str, size: u32) -> Option<Vec<u8>> {
 /// alpha), so straight-alpha bitmaps are left untouched.
 fn unpremultiply_if_needed(bgra: &mut [u8]) {
     let premultiplied = bgra
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .all(|px| px[0] <= px[3] && px[1] <= px[3] && px[2] <= px[3]);
     if !premultiplied {
         return;
     }
-    for px in bgra.chunks_exact_mut(4) {
+    for px in bgra.as_chunks_mut::<4>().0 {
         let a = u32::from(px[3]);
         if a == 0 || a == 255 {
             continue;
@@ -301,7 +303,7 @@ mod tests {
         .expect("Settings icon should resolve");
         assert_eq!(px.len(), 64 * 64 * 4);
         assert!(
-            px.chunks_exact(4).any(|p| p[3] > 0),
+            px.as_chunks::<4>().0.iter().any(|p| p[3] > 0),
             "icon is fully transparent"
         );
     }

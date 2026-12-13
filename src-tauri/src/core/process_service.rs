@@ -82,11 +82,11 @@ impl ProcessService {
 
             if heap.len() < MAX_RETAINED_PROCESSES {
                 heap.push(candidate);
-            } else if let Some(worst) = heap.peek() {
-                if candidate.sort_key < worst.sort_key {
-                    heap.pop();
-                    heap.push(candidate);
-                }
+            } else if let Some(worst) = heap.peek()
+                && candidate.sort_key < worst.sort_key
+            {
+                heap.pop();
+                heap.push(candidate);
             }
             Ok(())
         })?;
@@ -138,11 +138,11 @@ impl ProcessService {
 
             if heap.len() < k {
                 heap.push(candidate);
-            } else if let Some(worst) = heap.peek() {
-                if candidate.sort_key < worst.sort_key {
-                    heap.pop();
-                    heap.push(candidate);
-                }
+            } else if let Some(worst) = heap.peek()
+                && candidate.sort_key < worst.sort_key
+            {
+                heap.pop();
+                heap.push(candidate);
             }
         }
 

@@ -167,7 +167,7 @@ impl AppState {
             MIN_CPU_SAMPLING_INTERVAL_MS,
             DEFAULT_CPU_BASELINE_WAIT_MS,
             crate::platform::windows::WindowsSystemProvider::query_system_times,
-            |dur| std::thread::sleep(dur),
+            std::thread::sleep,
         )
     }
 

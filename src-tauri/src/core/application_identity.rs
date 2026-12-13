@@ -133,8 +133,8 @@ impl ApplicationIdentity {
             matched = false;
             let current = lowered.trim().trim_end_matches([',', '.', ';']).trim();
             for suffix in SUFFIXES {
-                if current.ends_with(suffix) {
-                    lowered = current[..current.len() - suffix.len()].to_string();
+                if let Some(stripped) = current.strip_suffix(suffix) {
+                    lowered = stripped.to_string();
                     matched = true;
                     break;
                 }
@@ -165,10 +165,10 @@ impl ApplicationIdentity {
         }
 
         // 1. Isolate the executable/file path from command line arguments
-        let clean_path = if trimmed.starts_with('"') {
+        let clean_path = if let Some(unquoted) = trimmed.strip_prefix('"') {
             // Find the closing quote
-            if let Some(end_idx) = trimmed[1..].find('"') {
-                &trimmed[1..=end_idx]
+            if let Some(end_idx) = unquoted.find('"') {
+                &unquoted[..end_idx]
             } else {
                 trimmed.trim_matches('"')
             }
@@ -222,9 +222,9 @@ impl ApplicationIdentity {
             return None;
         }
 
-        let clean_path = if trimmed.starts_with('"') {
-            if let Some(end_idx) = trimmed[1..].find('"') {
-                &trimmed[1..=end_idx]
+        let clean_path = if let Some(unquoted) = trimmed.strip_prefix('"') {
+            if let Some(end_idx) = unquoted.find('"') {
+                &unquoted[..end_idx]
             } else {
                 trimmed.trim_matches('"')
             }
