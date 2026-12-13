@@ -13,12 +13,24 @@ use crate::core::launcher::{LAUNCHER_WINDOW_LABEL, LauncherShortcutState};
 use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore, supports_glass};
 use crate::core::{HISTORY_FILE_NAME, LaunchHistoryStore};
 use state::AppState;
+use std::ffi::OsString;
 use std::sync::atomic::Ordering;
 use tauri::window::{Effect, EffectsBuilder};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Argument the "Start with Windows" entry passes, so DeskPilot can start in the tray at login.
 pub const AUTOSTART_ARG: &str = "--autostart";
+
+/// Argument the MSI passes on a full uninstall (see `wix/main.wxs`): DeskPilot removes its own
+/// "Start with Windows" entry and exits without starting the app.
+pub const REMOVE_STARTUP_ENTRY_ARG: &str = "--remove-startup-entry";
+
+/// True only when the arguments after the program name are exactly
+/// [`REMOVE_STARTUP_ENTRY_ARG`]. Any other combination starts the app normally.
+pub fn is_remove_startup_entry_request(args: impl IntoIterator<Item = OsString>) -> bool {
+    let mut args = args.into_iter();
+    matches!((args.next(), args.next()), (Some(arg), None) if arg == REMOVE_STARTUP_ENTRY_ARG)
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -148,4 +160,37 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<OsString> {
+        list.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn remove_startup_entry_flag_must_be_the_only_argument() {
+        assert!(is_remove_startup_entry_request(args(&[
+            "--remove-startup-entry"
+        ])));
+
+        assert!(!is_remove_startup_entry_request(args(&[])));
+        assert!(!is_remove_startup_entry_request(args(&["--autostart"])));
+        assert!(!is_remove_startup_entry_request(args(&[
+            "--remove-startup-entry",
+            "--autostart"
+        ])));
+        assert!(!is_remove_startup_entry_request(args(&[
+            "--autostart",
+            "--remove-startup-entry"
+        ])));
+        assert!(!is_remove_startup_entry_request(args(&[
+            "--REMOVE-STARTUP-ENTRY"
+        ])));
+        assert!(!is_remove_startup_entry_request(args(&[
+            "--remove-startup-entry="
+        ])));
+    }
 }

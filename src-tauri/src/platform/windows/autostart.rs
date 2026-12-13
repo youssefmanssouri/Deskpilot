@@ -166,6 +166,39 @@ pub fn disable_start_with_windows() -> io::Result<()> {
     .map_err(io::Error::from)
 }
 
+/// Exit code of `deskpilot.exe --remove-startup-entry` when no DeskPilot startup value is
+/// left for this executable (it was removed, or there was none).
+pub const UNINSTALL_CLEANUP_DONE: i32 = 0;
+/// Exit code when the startup value was left in place: it belongs to another or a stale
+/// installation, is unrecognized, or could not be read or deleted.
+pub const UNINSTALL_CLEANUP_KEPT: i32 = 1;
+
+fn remove_startup_entry_with(
+    store: &dyn StartupRegistry,
+    current_exe: &Path,
+    path_exists: &dyn Fn(&Path) -> bool,
+) -> i32 {
+    match disable_startup_guarded(store, current_exe, crate::AUTOSTART_ARG, path_exists) {
+        Ok(()) => UNINSTALL_CLEANUP_DONE,
+        Err(_) => UNINSTALL_CLEANUP_KEPT,
+    }
+}
+
+/// Uninstall cleanup, run by the MSI as the uninstalling user before the program files are
+/// removed. Deletes the current user's `DeskPilot` startup value only when it starts this
+/// executable (state `Enabled`), using the same guard as turning the setting off. Values
+/// DeskPilot did not write for this installation are never touched.
+pub fn remove_startup_entry_for_uninstall() -> i32 {
+    let Ok(current_exe) = std::env::current_exe() else {
+        return UNINSTALL_CLEANUP_KEPT;
+    };
+    remove_startup_entry_with(
+        &WindowsRunKeyStore::current_user_run(),
+        &current_exe,
+        &|p: &Path| p.is_file(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -378,5 +411,71 @@ mod tests {
                 .unwrap_err(),
             StartupMutationError::Conflict(StartupState::Stale)
         );
+    }
+
+    #[test]
+    fn windows_uninstall_cleanup_removes_only_this_installs_entry() {
+        let key = ScopedTestKey::new("uninstall-own");
+        let store = key.store();
+        let raw_key = key.create_empty();
+        raw_key.set_value("OtherApp", &"other.exe").unwrap();
+        raw_key
+            .set_value(
+                STARTUP_VALUE_NAME,
+                &startup_command(&fake_exe(), "--autostart"),
+            )
+            .unwrap();
+
+        assert_eq!(
+            remove_startup_entry_with(&store, &fake_exe(), &|_| false),
+            UNINSTALL_CLEANUP_DONE
+        );
+        assert_eq!(store.read_value().unwrap(), None);
+        // Other programs' startup values are never touched.
+        assert_eq!(
+            raw_key.get_value::<String, _>("OtherApp").unwrap(),
+            "other.exe"
+        );
+    }
+
+    #[test]
+    fn windows_uninstall_cleanup_is_a_no_op_without_an_entry() {
+        let key = ScopedTestKey::new("uninstall-absent");
+        assert_eq!(
+            remove_startup_entry_with(&key.store(), &fake_exe(), &|_| false),
+            UNINSTALL_CLEANUP_DONE
+        );
+        key.create_empty();
+        assert_eq!(
+            remove_startup_entry_with(&key.store(), &fake_exe(), &|_| false),
+            UNINSTALL_CLEANUP_DONE
+        );
+    }
+
+    #[test]
+    fn windows_uninstall_cleanup_keeps_entries_it_did_not_write() {
+        let key = ScopedTestKey::new("uninstall-foreign");
+        let store = key.store();
+        let raw_key = key.create_empty();
+        let kept = [
+            // Unrecognized: another program under DeskPilot's value name.
+            r#""C:\Windows\notepad.exe" --autostart"#.to_string(),
+            // Unrecognized: unexpected arguments.
+            format!(r#""{}" --autostart --extra"#, fake_exe().display()),
+            // Stale: DeskPilot's format, but a different (missing) installation.
+            startup_command(Path::new(r"D:\Old\DeskPilot\deskpilot.exe"), "--autostart"),
+        ];
+        for value in kept {
+            raw_key.set_value(STARTUP_VALUE_NAME, &value).unwrap();
+            assert_eq!(
+                remove_startup_entry_with(&store, &fake_exe(), &|_| false),
+                UNINSTALL_CLEANUP_KEPT,
+                "{value}"
+            );
+            assert_eq!(
+                raw_key.get_value::<String, _>(STARTUP_VALUE_NAME).unwrap(),
+                value
+            );
+        }
     }
 }
