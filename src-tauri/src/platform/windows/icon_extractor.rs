@@ -100,20 +100,20 @@ fn icon_to_rgba(icon: HICON, size: u32) -> Option<Vec<u8>> {
 
     // Older icons carry no alpha channel; their transparency is in the mask bitmap, where
     // white means transparent. Read it at 32 bpp so each pixel is black or white.
-    if bgra.chunks_exact(4).all(|px| px[3] == 0) {
+    if bgra.as_chunks::<4>().0.iter().all(|px| px[3] == 0) {
         let mask = if bitmaps.mask.is_null() {
             None
         } else {
             read_bitmap_32bpp(dc.0, bitmaps.mask, size)
         };
-        for (i, px) in bgra.chunks_exact_mut(4).enumerate() {
+        for (i, px) in bgra.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let transparent = mask.as_ref().is_some_and(|m| m[i * 4] != 0);
             px[3] = if transparent { 0 } else { 255 };
         }
     }
 
     // BGRA -> RGBA
-    for px in bgra.chunks_exact_mut(4) {
+    for px in bgra.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
     Some(bgra)
@@ -201,8 +201,8 @@ mod tests {
         let pixels = extract_icon_rgba(&explorer, 64).expect("explorer.exe has an icon");
         assert_eq!(pixels.len(), 64 * 64 * 4);
         // A real icon has both visible and transparent pixels.
-        assert!(pixels.chunks_exact(4).any(|px| px[3] > 0));
-        assert!(pixels.chunks_exact(4).any(|px| px[3] == 0));
+        assert!(pixels.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
+        assert!(pixels.as_chunks::<4>().0.iter().any(|px| px[3] == 0));
     }
 
     #[test]
