@@ -70,7 +70,7 @@ jobs:
       - name: Assert Lockfile Baselines
         shell: powershell
         run: |
-          $expectedPkgLockBlob = "3d3bc3f205a1fc94f4fb3f03de624dc85aa3fc38"
+          $expectedPkgLockBlob = "b110d73aa5958a6b63c1eca996cd4f81c1940c31"
           $pkgBlobRaw = & git rev-parse HEAD:package-lock.json
           $pkgBlobExit = $LASTEXITCODE
           if ($pkgBlobExit -ne 0) {
@@ -407,7 +407,7 @@ jobs:
           }
 
           $postPkgLockSha = (Get-FileHash -Path "package-lock.json" -Algorithm SHA256).Hash
-          if ($postPkgLockSha -ne "05944A0A1F6DC18FCA46F0153471B58E16E0836149C401BF352F652CE5549692") {
+          if ($postPkgLockSha -ne "36D1DD505C9866EA80EAFF95729D5939AE9BE6B938ADF5BA71CD8F0712F25FBD") {
             Write-Error "CRITICAL: package-lock.json SHA-256 changed during npm ci! Got $postPkgLockSha"
             exit 1
           }

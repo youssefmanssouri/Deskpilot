@@ -14,7 +14,9 @@ use tauri::State;
 /// Dispatches serialized discovery through `AppState`, atomically updating the
 /// in-memory catalog with internal domain models, and maps the result into a safe
 /// `DiscoveryResultDto` where sensitive machine paths are omitted.
-#[tauri::command]
+// `async`: runs on a worker thread. Discovery reads the registry, the Start menu and optionally
+// the Shell AppsFolder; on the main thread it would freeze the window while it runs.
+#[tauri::command(async)]
 pub fn discover_applications(
     state: State<'_, AppState>,
     settings: State<'_, SettingsStore>,
@@ -66,7 +68,8 @@ fn scan_packaged() -> Result<Vec<RawPackagedEntry>, String> {
 /// syntax), and spawns the process natively with zero caller arguments and no shell.
 ///
 /// Maps the result into a safe `LaunchResultDto` containing only `applicationId` and `processId`.
-#[tauri::command]
+// `async`: runs on a worker thread. Activating a packaged app can take over a second.
+#[tauri::command(async)]
 pub fn launch_application(
     state: State<'_, AppState>,
     history: State<'_, LaunchHistoryStore>,
