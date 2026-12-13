@@ -89,9 +89,7 @@ impl ApplicationDiscoveryService {
                 (Prefix::Disk(da), Prefix::Disk(db))
                 | (Prefix::VerbatimDisk(da), Prefix::VerbatimDisk(db))
                 | (Prefix::Disk(da), Prefix::VerbatimDisk(db))
-                | (Prefix::VerbatimDisk(da), Prefix::Disk(db)) => {
-                    da.to_ascii_uppercase() == db.to_ascii_uppercase()
-                }
+                | (Prefix::VerbatimDisk(da), Prefix::Disk(db)) => da.eq_ignore_ascii_case(&db),
                 (Prefix::UNC(s_a, sh_a), Prefix::UNC(s_b, sh_b))
                 | (Prefix::VerbatimUNC(s_a, sh_a), Prefix::VerbatimUNC(s_b, sh_b)) => {
                     Self::str_equal_ignore_case(
@@ -386,10 +384,10 @@ impl ApplicationDiscoveryService {
                     .publisher
                     .as_deref()
                     .and_then(ApplicationIdentity::normalize_publisher);
-                if let (Some(ep), Some(np)) = (&norm_exist_pub, &norm_entry_pub) {
-                    if ep != np {
-                        continue; // Different publishers -> distinct software
-                    }
+                if let (Some(ep), Some(np)) = (&norm_exist_pub, &norm_entry_pub)
+                    && ep != np
+                {
+                    continue; // Different publishers -> distinct software
                 }
 
                 // 3. Executable basename compatibility: if both specify an executable/stem, they must match
@@ -399,10 +397,10 @@ impl ApplicationDiscoveryService {
                     .or(existing.install_location.as_deref());
                 let exist_basename =
                     exist_hint.and_then(ApplicationIdentity::extract_target_basename);
-                if let (Some(eb), Some(nb)) = (&exist_basename, &target_basename) {
-                    if eb != nb {
-                        continue; // Different binaries -> distinct software
-                    }
+                if let (Some(eb), Some(nb)) = (&exist_basename, &target_basename)
+                    && eb != nb
+                {
+                    continue; // Different binaries -> distinct software
                 }
 
                 // 4. Distinct install path compatibility: if both have explicit target paths in different directories, do not merge

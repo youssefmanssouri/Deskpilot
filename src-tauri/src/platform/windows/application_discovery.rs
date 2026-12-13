@@ -69,15 +69,15 @@ impl WindowsApplicationScanner {
         for key_name in uninstall_key.enum_keys().filter_map(|r| r.ok()).take(5000) {
             if let Ok(app_key) = uninstall_key.open_subkey_with_flags(&key_name, access_flags) {
                 // Ignore system components and internal updates
-                if let Ok(sys_comp) = app_key.get_value::<u32, _>("SystemComponent") {
-                    if sys_comp == 1 {
-                        continue;
-                    }
+                if let Ok(sys_comp) = app_key.get_value::<u32, _>("SystemComponent")
+                    && sys_comp == 1
+                {
+                    continue;
                 }
-                if let Ok(parent_key) = app_key.get_value::<String, _>("ParentKeyName") {
-                    if !parent_key.trim().is_empty() {
-                        continue;
-                    }
+                if let Ok(parent_key) = app_key.get_value::<String, _>("ParentKeyName")
+                    && !parent_key.trim().is_empty()
+                {
+                    continue;
                 }
 
                 // Read and sanitize DisplayName - if missing or empty, skip entry
@@ -183,14 +183,12 @@ impl WindowsApplicationScanner {
                     source,
                     entries,
                 );
-            } else if path.is_file() {
-                if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-                    if ext.eq_ignore_ascii_case("lnk") {
-                        if let Some(discovered) = Self::inspect_shortcut(&path, source) {
-                            entries.push(discovered);
-                        }
-                    }
-                }
+            } else if path.is_file()
+                && let Some(ext) = path.extension().and_then(|s| s.to_str())
+                && ext.eq_ignore_ascii_case("lnk")
+                && let Some(discovered) = Self::inspect_shortcut(&path, source)
+            {
+                entries.push(discovered);
             }
         }
     }
@@ -303,42 +301,38 @@ impl WindowsApplicationScanner {
         }
 
         // 1. Try reading LocalBasePathOffsetUnicode if header size >= 36 (0x24)
-        if link_info_header_size >= 36 {
-            if let Some(unicode_offset_slice) = buffer.get(offset + 28..offset + 32) {
-                let unicode_offset =
-                    u32::from_le_bytes(unicode_offset_slice.try_into().ok()?) as usize;
-                if unicode_offset > 0 {
-                    if let Some(unicode_start) = offset.checked_add(unicode_offset) {
-                        if unicode_start < link_info_end {
-                            let mut u16_chars = Vec::new();
-                            let mut cur = unicode_start;
-                            while let Some(next_cur) = cur.checked_add(2) {
-                                if next_cur > link_info_end {
-                                    break;
-                                }
-                                if let Some(pair) = buffer.get(cur..next_cur) {
-                                    let code_unit = u16::from_le_bytes([pair[0], pair[1]]);
-                                    if code_unit == 0 {
-                                        break;
-                                    }
-                                    u16_chars.push(code_unit);
-                                    cur = next_cur;
-                                } else {
-                                    break;
-                                }
-                            }
-
-                            if !u16_chars.is_empty() {
-                                if let Ok(unicode_path) = String::from_utf16(&u16_chars) {
-                                    let clean = unicode_path.trim().to_string();
-                                    if !clean.is_empty() {
-                                        if !verify_existence || PathBuf::from(&clean).exists() {
-                                            return Some(clean);
-                                        }
-                                    }
-                                }
-                            }
+        if link_info_header_size >= 36
+            && let Some(unicode_offset_slice) = buffer.get(offset + 28..offset + 32)
+        {
+            let unicode_offset = u32::from_le_bytes(unicode_offset_slice.try_into().ok()?) as usize;
+            if unicode_offset > 0
+                && let Some(unicode_start) = offset.checked_add(unicode_offset)
+                && unicode_start < link_info_end
+            {
+                let mut u16_chars = Vec::new();
+                let mut cur = unicode_start;
+                while let Some(next_cur) = cur.checked_add(2) {
+                    if next_cur > link_info_end {
+                        break;
+                    }
+                    if let Some(pair) = buffer.get(cur..next_cur) {
+                        let code_unit = u16::from_le_bytes([pair[0], pair[1]]);
+                        if code_unit == 0 {
+                            break;
                         }
+                        u16_chars.push(code_unit);
+                        cur = next_cur;
+                    } else {
+                        break;
+                    }
+                }
+
+                if !u16_chars.is_empty()
+                    && let Ok(unicode_path) = String::from_utf16(&u16_chars)
+                {
+                    let clean = unicode_path.trim().to_string();
+                    if !clean.is_empty() && (!verify_existence || PathBuf::from(&clean).exists()) {
+                        return Some(clean);
                     }
                 }
             }
@@ -363,10 +357,8 @@ impl WindowsApplicationScanner {
             if !path_bytes.is_empty() {
                 let path_str = String::from_utf8_lossy(&path_bytes).into_owned();
                 let clean = path_str.trim().to_string();
-                if !clean.is_empty() {
-                    if !verify_existence || PathBuf::from(&clean).exists() {
-                        return Some(clean);
-                    }
+                if !clean.is_empty() && (!verify_existence || PathBuf::from(&clean).exists()) {
+                    return Some(clean);
                 }
             }
         }

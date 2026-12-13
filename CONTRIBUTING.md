@@ -138,6 +138,7 @@ npm test
 npx tsc --noEmit
 cd src-tauri
 cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 CI runs the Windows tests, an install/run/uninstall smoke test, CodeQL, Semgrep, OSV-Scanner and Gitleaks on every pull request. The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) lists the privacy and security checks every change must keep:

@@ -537,16 +537,16 @@ impl ApplicationLauncherService {
 
         // 2. Check %TEMP% and %TMP% environment variables
         for var in &["TEMP", "TMP"] {
-            if let Ok(val) = std::env::var(var) {
-                if let Ok(can) = std::fs::canonicalize(&val) {
-                    let norm = Self::normalize_verbatim_path(can);
-                    if let Some(s) = norm.to_str() {
-                        let s_lower = s.to_lowercase();
-                        if path_str.starts_with(&s_lower) {
-                            return Err(DomainError::PermissionDenied(
+            if let Ok(val) = std::env::var(var)
+                && let Ok(can) = std::fs::canonicalize(&val)
+            {
+                let norm = Self::normalize_verbatim_path(can);
+                if let Some(s) = norm.to_str() {
+                    let s_lower = s.to_lowercase();
+                    if path_str.starts_with(&s_lower) {
+                        return Err(DomainError::PermissionDenied(
                                 "Launching executables from temporary or transient directories is prohibited.".to_string(),
                             ));
-                        }
                     }
                 }
             }
