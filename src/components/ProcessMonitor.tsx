@@ -249,10 +249,19 @@ export function ProcessMonitor({
     };
   }, []);
 
-  const fetchProcesses = useCallback(async () => {
+  const inFlightRef = useRef<boolean>(false);
+
+  /**
+   * Loads the process list. A `background` refresh (automatic polling) leaves the loading
+   * state and any visible error alone, so the table and the Refresh button do not flicker.
+   */
+  const fetchProcesses = useCallback(async (background = false) => {
     const requestId = ++requestIdRef.current;
-    setIsLoading(true);
-    setErrorMsg(null);
+    inFlightRef.current = true;
+    if (!background) {
+      setIsLoading(true);
+      setErrorMsg(null);
+    }
 
     try {
       const result: ProcessListResultDto = await deskpilotApi.listProcesses();
@@ -269,8 +278,9 @@ export function ProcessMonitor({
         setErrorMsg(ipcErr.message || 'Failed to enumerate Windows processes.');
       }
     } finally {
-      if (isMountedRef.current && requestId === requestIdRef.current) {
-        setIsLoading(false);
+      if (requestId === requestIdRef.current) {
+        inFlightRef.current = false;
+        if (isMountedRef.current) setIsLoading(false);
       }
     }
   }, []);
@@ -281,11 +291,14 @@ export function ProcessMonitor({
     }
   }, [autoFetch, initialData, fetchProcesses]);
 
-  // Optional recurring polling interval if configured
+  // Optional recurring polling. Skipped while a request is still running or while the
+  // window is hidden, so polling never stacks requests or runs in the background.
   useEffect(() => {
     if (pollingIntervalMs <= 0) return;
     const timer = setInterval(() => {
-      fetchProcesses();
+      if (inFlightRef.current) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void fetchProcesses(true);
     }, pollingIntervalMs);
     return () => clearInterval(timer);
   }, [pollingIntervalMs, fetchProcesses]);
@@ -448,7 +461,7 @@ export function ProcessMonitor({
           <button
             type="button"
             className="process-refresh-button"
-            onClick={fetchProcesses}
+            onClick={() => void fetchProcesses()}
             disabled={isLoading}
             aria-label="Refresh process list"
           >
@@ -511,7 +524,7 @@ export function ProcessMonitor({
           <button
             type="button"
             className="process-retry-button"
-            onClick={fetchProcesses}
+            onClick={() => void fetchProcesses()}
             aria-label="Retry process enumeration"
           >
             Retry

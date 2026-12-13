@@ -452,7 +452,8 @@ export function ApplicationCatalog({
         </div>
       ) : activeView === 'processes' ? (
         <div id="panel-processes" role="region" aria-label="Processes">
-          <ProcessMonitor />
+          {/* Refreshes every 5 s so the CPU % column (measured between snapshots) fills in. */}
+          <ProcessMonitor pollingIntervalMs={5000} />
         </div>
       ) : (
         <div id="panel-applications" role="region" aria-label="Apps" className="catalog-tab-content">
