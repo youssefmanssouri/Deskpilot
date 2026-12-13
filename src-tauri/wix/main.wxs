@@ -82,6 +82,12 @@
         <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1"/>
         <CustomAction Id="LaunchApplication" Impersonate="yes" FileKey="Path" ExeCommand="[LAUNCHAPPARGS]" Return="asyncNoWait" />
 
+        <!-- Full uninstall only (not upgrades): the installed executable removes the uninstalling
+             user's own "Start with Windows" value (HKCU Run\DeskPilot) before its files are
+             removed. It deletes the value only when it starts this executable, opens no window,
+             and a failure never blocks the uninstall. Other users' values cannot be reached. -->
+        <CustomAction Id="RemoveStartupEntry" Impersonate="yes" Execute="deferred" FileKey="Path" ExeCommand="--remove-startup-entry" Return="ignore" />
+
         <UI>
             <!-- launch app checkbox -->
             <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
@@ -369,6 +375,7 @@
 
         <InstallExecuteSequence>
           <Custom Action="LaunchApplication" After="InstallFinalize">AUTOLAUNCHAPP AND NOT Installed</Custom>
+          <Custom Action="RemoveStartupEntry" Before="RemoveFiles">(REMOVE = "ALL") AND NOT UPGRADINGPRODUCTCODE</Custom>
         </InstallExecuteSequence>
 
         <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLDIR]" After="CostFinalize"/>

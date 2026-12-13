@@ -280,7 +280,7 @@ Digests reflect the verified preview release compiled from commit `effdb09971edf
 
 ### Uninstalling
 
-If you enabled **Start with Windows**, disable it inside DeskPilot Settings **before** uninstalling so the optional startup registry value is removed cleanly. Uninstall from **Settings → Apps → Installed apps**, or:
+Installers newer than v0.2.0 remove the **Start with Windows** entry of the user who uninstalls (see below). With v0.2.0 or older, or if another Windows user turned it on, disable **Start with Windows** in DeskPilot Settings **before** uninstalling. Uninstall from **Settings → Apps → Installed apps**, or:
 
 ```powershell
 msiexec /x deskpilot_0.1.1_x64_en-US.msi
@@ -290,9 +290,13 @@ Uninstallation removes the program binaries (`C:\Program Files\deskpilot`), Star
 
 - **Application JSON data:** `%APPDATA%\com.deskpilot.app\settings.json` and `%APPDATA%\com.deskpilot.app\launch-history.json`
 - **WebView2 profile data:** `%LOCALAPPDATA%\com.deskpilot.app\EBWebView\` (managed by Microsoft Edge WebView2 via Tauri; about 8 MB / 192 files in historical Phase 10.9C testing)
-- **Optional startup registry value:** `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` (present only if *Start with Windows* was enabled), which remains pointing to the removed executable if not disabled in Settings prior to uninstalling
+- **Optional startup registry value:** `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` (present only if *Start with Windows* was enabled). Installers newer than v0.2.0 remove it for the user who uninstalls, and only when it starts the installation being removed; it is kept on upgrades. A per-machine uninstall cannot reach other users' values, and v0.2.0 and older installers never remove it. A leftover value points to the removed executable.
 
-To remove leftover local data after uninstalling, manually delete `%APPDATA%\com.deskpilot.app\` and `%LOCALAPPDATA%\com.deskpilot.app\`.
+To remove leftover local data after uninstalling, delete `%APPDATA%\com.deskpilot.app\` and `%LOCALAPPDATA%\com.deskpilot.app\`, for example in PowerShell as the same user:
+
+```powershell
+Remove-Item -Recurse -Force "$env:APPDATA\com.deskpilot.app", "$env:LOCALAPPDATA\com.deskpilot.app" -ErrorAction SilentlyContinue
+```
 
 ### Reinstalling
 
@@ -528,7 +532,7 @@ docs/                    Architecture notes and screenshots
 - **Windows 10 untested (minimum build undetermined)** — Windows 10 has not been tested on physical or virtual desktop hardware, and Windows 7, 8, 8.1, and ARM64 are outside scope. Physical desktop validation covered **Windows 11 Pro 25H2** (Phase 16.38), **Windows 11 Enterprise Build 26100 Windows Sandbox** (Phase 16.29) tested MSI lifecycle only (execution blocked by container WDAC), and **Windows Server 2022** CI (`installer-smoke-test.yml`) provides automated installer smoke-test evidence only.
 - **Third-party app launching** from the catalog was verified on the physical **Windows 11 Pro 25H2** host (`About Java` in Phase 16.38), but was blocked in **Windows 11 Enterprise Build 26100 Windows Sandbox** by container WDAC.
 - **v0.1.0 → downgrade risk** — do not run the v0.1.0 MSI over v0.1.1.
-- **Leftover data and startup entry after uninstall** — uninstalling does not remove `%APPDATA%\com.deskpilot.app\settings.json`, `%APPDATA%\com.deskpilot.app\launch-history.json`, `%LOCALAPPDATA%\com.deskpilot.app\EBWebView\`, or an enabled `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` value; disable **Start with Windows** in DeskPilot Settings before uninstalling.
+- **Leftover data after uninstall** — uninstalling does not remove `%APPDATA%\com.deskpilot.app\settings.json`, `%APPDATA%\com.deskpilot.app\launch-history.json` or `%LOCALAPPDATA%\com.deskpilot.app\EBWebView\` (see [Uninstalling](#uninstalling)). Installers newer than v0.2.0 remove the uninstalling user's own `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` value; other users' values, and any value with v0.2.0 or older, remain unless **Start with Windows** is turned off first.
 - **Store/MSIX apps are off by default.** The experimental *Microsoft Store apps* setting adds them. Automated Windows CI has verified discovery and icons for the packaged Settings app (Windows Server 2022 and 2025) and activation of Settings and Windows Terminal (Windows Server 2025, build 26100, elevated runner). It has **not** been validated on a physical Windows 11 or Windows 10 desktop, for apps such as Calculator or Photos, or from a standard (non-administrator) account. A packaged app's returned process ID can belong to an already-running instance.
 - **Availability is a scan-time snapshot**; use **Refresh** after installing or removing software.
 - **Process CPU %** is measured between refreshes (share of all logical processors, same definition as Task Manager). The Processes view refreshes every 5 seconds while it is open (paused while the window is hidden), so a process shows `—` for its first few seconds only; processes whose CPU time Windows does not report show `—` permanently. On machines with more than 64 logical processors the percentage may be understated (only the first processor group is counted). The separate *Total CPU time* column remains cumulative.

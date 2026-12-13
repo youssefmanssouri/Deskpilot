@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Installer smoke test: install the DeskPilot MSI silently, start the app, check it keeps
-  running, then uninstall and check nothing is left behind.
+  running, then uninstall and check nothing is left behind, including the startup entry.
 
 .DESCRIPTION
   Meant for a fresh Windows machine (the GitHub Actions runner). It needs administrator
@@ -96,15 +96,32 @@ Get-Process -Name 'deskpilot' -ErrorAction SilentlyContinue | Stop-Process -Forc
 Start-Sleep -Seconds 2
 if (Get-Process -Name 'deskpilot' -ErrorAction SilentlyContinue) { Fail 'DeskPilot could not be stopped before uninstall.' }
 
-# 5. Uninstall and check nothing is left behind
+# 5. Uninstall cleanup of "Start with Windows" (wix/main.wxs, RemoveStartupEntry). The MSI runs
+#    `deskpilot.exe --remove-startup-entry`, which removes the value only if it starts this exe.
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if (-not (Test-Path -LiteralPath $runKey)) { New-Item -Path $runKey -Force | Out-Null }
+if ((Get-Item -LiteralPath $runKey).GetValue('DeskPilot')) { Fail 'A DeskPilot startup entry exists before the test set one.' }
+
+#    a. A value DeskPilot did not write for this installation is kept (exit code 1).
+Step 'Checking that --remove-startup-entry keeps a startup value DeskPilot did not write'
+$foreign = '"C:\Windows\notepad.exe" --autostart'
+Set-ItemProperty -LiteralPath $runKey -Name 'DeskPilot' -Value $foreign -Type String
+$cleanup = Start-Process -FilePath $exe -ArgumentList '--remove-startup-entry' -Wait -PassThru
+if ($cleanup.ExitCode -ne 1) { Fail "--remove-startup-entry exited with $($cleanup.ExitCode) for a foreign value (expected 1)." }
+if ((Get-ItemPropertyValue -LiteralPath $runKey -Name 'DeskPilot') -ne $foreign) { Fail 'A startup value DeskPilot did not write was changed.' }
+if (Get-Process -Name 'deskpilot' -ErrorAction SilentlyContinue) { Fail '--remove-startup-entry left a DeskPilot process running.' }
+
+#    b. This installation's own value, in the format Settings writes, is removed by the uninstall.
+Step 'Turning on Start with Windows for this installation before uninstalling'
+Set-ItemProperty -LiteralPath $runKey -Name 'DeskPilot' -Value "`"$exe`" --autostart" -Type String
+
+# 6. Uninstall and check nothing is left behind
 Step 'Uninstalling'
 Invoke-Msiexec @('/x', "`"$MsiPath`"", '/qn', '/norestart', '/l*v', "`"$(Join-Path $LogDir 'uninstall.log')`"") 'Uninstall'
 
 if (@(Get-DeskPilotUninstallEntries).Count -gt 0) { Fail 'The uninstall entry is still present after uninstall.' }
 if (Test-Path -LiteralPath $exe) { Fail "The executable is still present after uninstall: $exe" }
 
-# DeskPilot only adds a startup entry when the user turns on "Start with Windows".
-$run = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
-if ($run -and $run.PSObject.Properties['DeskPilot']) { Fail 'A DeskPilot startup entry exists, but nothing turned it on.' }
+if ($null -ne (Get-Item -LiteralPath $runKey).GetValue('DeskPilot')) { Fail 'The uninstall did not remove this installation''s startup entry.' }
 
-Step 'Smoke test passed: install, start, stay running, uninstall, clean.'
+Step 'Smoke test passed: install, start, stay running, keep a foreign startup value, uninstall, clean.'
