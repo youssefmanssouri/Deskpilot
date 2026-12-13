@@ -3,7 +3,7 @@ name: Installer smoke test
 # Builds the MSI, installs it on a fresh Windows machine, starts DeskPilot, checks it keeps
 # running, then uninstalls and checks nothing is left behind. A release build takes a
 # while, so this runs on pushes to main, on demand, and only on pull requests that change
-# the installer, its build config, or this test.
+# the installer, its build config, the uninstall startup cleanup, or this test.
 
 on:
   push:
@@ -16,6 +16,9 @@ on:
       - 'src-tauri/Cargo.toml'
       - 'src-tauri/Cargo.lock'
       - 'src-tauri/capabilities/**'
+      - 'src-tauri/wix/**'
+      - 'src-tauri/src/main.rs'
+      - 'src-tauri/src/platform/windows/autostart.rs'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
