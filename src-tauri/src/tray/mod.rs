@@ -366,11 +366,11 @@ mod tests {
         let state = AppState::new("DeskPilot", "0.1.0");
         state.set_tray_available(true); // simulate pre-existing true state
 
-        let tray_err = std::io::Error::new(std::io::ErrorKind::Other, "Shell_NotifyIconW failed");
+        let tray_err = std::io::Error::other("Shell_NotifyIconW failed");
         let result = handle_tray_init_fallback(&state, &tray_err, || Ok::<(), String>(()));
 
         // Successful activation returns Ok(false) (fallback mode active)
-        assert_eq!(result.unwrap(), false);
+        assert!(!result.unwrap());
         // State must be set to false
         assert!(!state.is_tray_available());
         // Close policy must allow window close
@@ -408,10 +408,10 @@ mod tests {
         let state = AppState::new("DeskPilot", "0.1.0");
         state.set_quitting(true);
 
-        let tray_err = std::io::Error::new(std::io::ErrorKind::Other, "OS error 1000");
+        let tray_err = std::io::Error::other("OS error 1000");
         let result = handle_tray_init_fallback(&state, &tray_err, || Ok::<(), &str>(()));
 
-        assert_eq!(result.unwrap(), false);
+        assert!(!result.unwrap());
         assert!(!state.is_tray_available());
         assert!(state.is_quitting());
         assert!(!should_prevent_close(&state));
