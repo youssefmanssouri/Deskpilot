@@ -1,6 +1,6 @@
 name: CI
 
-# Runs the frontend and Rust test suites on Windows for every push to main and
+# Runs the frontend and Rust test suites, rustfmt and clippy on Windows for every push to main and
 # every pull request. Same pinned action versions and toolchains as build-release.yml.
 
 on:
@@ -46,11 +46,19 @@ jobs:
         with:
           toolchain: '1.99.1'
           targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Rust formatting
+        run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
       - name: Setup MSVC developer command prompt
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
+
+      # Build scripts are compiled and linked even for clippy, so this runs after the MSVC setup.
+      - name: Rust lints
+        run: cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
 
       - name: Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
