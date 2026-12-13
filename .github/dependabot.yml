@@ -6,6 +6,13 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    ignore:
+      # Tauri's JS packages must share major.minor with the Rust `tauri` crate.
+      # Minor upgrades are done together with the crate, by hand, not by Dependabot.
+      - dependency-name: "@tauri-apps/api"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@tauri-apps/cli"
+        update-types: ["version-update:semver-minor"]
   - package-ecosystem: "cargo"
     directory: "/src-tauri"
     schedule:
@@ -18,6 +25,13 @@ updates:
       # Remove this rule once Tauri moves to sha2 0.11.
       - dependency-name: "sha2"
         versions: [">=0.11.0"]
+      # `windows` is pinned to the exact version Tauri/wry compile, so DeskPilot adds no
+      # second copy; `windows-sys` follows the version Tauri uses. Move both only
+      # together with a Tauri upgrade.
+      - dependency-name: "windows"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "windows-sys"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
