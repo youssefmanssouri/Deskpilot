@@ -374,7 +374,8 @@ pub fn set_glass_effect<R: Runtime>(
 /// Turns the experimental packaged-app source on or off, then rebuilds the in-memory
 /// catalog so the launcher reflects the change at once. A failed rescan keeps the saved
 /// preference; the next Refresh applies it.
-#[tauri::command]
+// `async`: runs on a worker thread, because it rebuilds the catalog (a full discovery).
+#[tauri::command(async)]
 pub fn set_store_apps<R: Runtime>(
     app: AppHandle<R>,
     enabled: bool,
