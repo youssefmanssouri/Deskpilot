@@ -70,7 +70,7 @@ jobs:
       - name: Assert Lockfile Baselines
         shell: powershell
         run: |
-          $expectedPkgLockBlob = "bd7522d5931407448c1369a97f77b8be65229494"
+          $expectedPkgLockBlob = "3d3bc3f205a1fc94f4fb3f03de624dc85aa3fc38"
           $pkgBlobRaw = & git rev-parse HEAD:package-lock.json
           $pkgBlobExit = $LASTEXITCODE
           if ($pkgBlobExit -ne 0) {
@@ -98,7 +98,7 @@ jobs:
           Write-Output "Pre-build lockfile Git blob baselines verified successfully."
 
       - name: Setup Node.js Toolchain
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.15.0'
 
@@ -146,7 +146,7 @@ jobs:
           Write-WorkflowEnv -Name "DESKPILOT_NPM_VERSION" -Value $npmVer
 
       - name: Setup Rust Toolchain
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: '1.99.1'
           targets: x86_64-pc-windows-msvc
@@ -407,7 +407,7 @@ jobs:
           }
 
           $postPkgLockSha = (Get-FileHash -Path "package-lock.json" -Algorithm SHA256).Hash
-          if ($postPkgLockSha -ne "4302EF9563B5D5388CF217F7BEB6447D73D033384A62B53DCB0D27807CCCD570") {
+          if ($postPkgLockSha -ne "05944A0A1F6DC18FCA46F0153471B58E16E0836149C401BF352F652CE5549692") {
             Write-Error "CRITICAL: package-lock.json SHA-256 changed during npm ci! Got $postPkgLockSha"
             exit 1
           }
