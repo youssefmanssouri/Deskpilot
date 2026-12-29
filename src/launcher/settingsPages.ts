@@ -1,7 +1,7 @@
 /**
  * Windows Settings pages the launcher can open. Only the ID is sent to the backend, which holds
  * the matching addresses (`src-tauri/src/core/windows_settings.rs`); a Rust test keeps the two
- * lists identical, so keep one `{ id: '…'` per line.
+ * lists identical, so keep one entry per line, starting with its ID.
  */
 export interface SettingsPage {
   id: string;
