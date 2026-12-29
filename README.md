@@ -17,9 +17,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/launcher-demo.gif" width="640" alt="DeskPilot quick launcher: typing 'chr' finds Google Chrome, typing 'fire' finds Firefox">
+  <img src="docs/media/launcher-demo.gif" width="640" alt="DeskPilot quick launcher: 'chr' finds Google Chrome, 'budget' finds an open Notepad window and files, 'blue' finds the Bluetooth settings page">
   <br>
-  <sub>The real quick launcher, recorded on a GitHub Actions Windows runner with the apps installed there (<a href="scripts/capture-screenshots.mjs">capture script</a>).</sub>
+  <sub>The real quick launcher, captured on a GitHub Actions Windows runner with its own apps and a few example files (<a href="scripts/capture-screenshots.mjs">capture script</a>).</sub>
 </p>
 
 <p align="center">
@@ -68,9 +68,15 @@ The captures below are real Windows screenshots of DeskPilot, with installed app
 
 ![DeskPilot Apps, showing real app icons](docs/screenshots/redesign_apps.png)
 
-![DeskPilot quick launcher](docs/screenshots/redesign_launcher.png)
+![DeskPilot quick launcher finding an app](docs/screenshots/redesign_launcher.png)
+
+![DeskPilot quick launcher finding an open window and files](docs/screenshots/launcher_files.png)
+
+![DeskPilot quick launcher finding Windows settings pages](docs/screenshots/launcher_windows_settings.png)
 
 ![DeskPilot Settings](docs/screenshots/redesign_settings.png)
+
+![DeskPilot Settings in French](docs/screenshots/settings_french.png)
 
 ---
 
