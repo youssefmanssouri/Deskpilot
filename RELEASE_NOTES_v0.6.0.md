@@ -1,6 +1,6 @@
 # DeskPilot v0.6.0 — Developer Preview
 
-**Status:** draft, not yet published. Unsigned developer preview for Windows x64.
+**Status:** published 2026-12-29. Unsigned developer preview for Windows x64.
 
 ## What's new
 
