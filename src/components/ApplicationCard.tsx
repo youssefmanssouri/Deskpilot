@@ -1,6 +1,6 @@
 import type { ApplicationDto, IpcError } from '../lib/ipc';
 import { LaunchButton, type LaunchStatus } from './LaunchButton';
-import { canLaunchWithClick } from './launchPolicy';
+import { canLaunch } from './launchPolicy';
 import { AppIcon } from './AppIcon';
 
 export interface ApplicationCardProps {
@@ -30,10 +30,10 @@ export function getAvailabilityLabel(availability: ApplicationDto['availability'
   switch (availability) {
     case 'Available':
       return 'Ready';
+    // Windows lists it, but DeskPilot found no program it can open. Usually harmless.
     case 'Unverified':
-      return 'Unverified';
     case 'IncompleteMetadata':
-      return 'Limited info';
+      return 'Listed only';
     case 'MissingTarget':
       return 'Missing';
     default:
@@ -48,11 +48,9 @@ export function getAvailabilityLabel(availability: ApplicationDto['availability'
 export function getAvailabilityBadgeClass(availability: ApplicationDto['availability']): string {
   return availability === 'Available'
     ? 'badge-available'
-    : availability === 'Unverified'
-      ? 'badge-unverified'
-      : availability === 'MissingTarget'
-        ? 'badge-missing'
-        : 'badge-incomplete';
+    : availability === 'MissingTarget'
+      ? 'badge-missing'
+      : 'badge-incomplete';
 }
 
 export { getAppInitials } from './appInitials';
@@ -83,7 +81,7 @@ export function ApplicationCard({
   onLaunchRequest,
   showLaunchButton = true,
 }: ApplicationCardProps) {
-  const isLaunchDisabled = disabled || !canLaunchWithClick(application);
+  const isLaunchDisabled = disabled || !canLaunch(application);
   const badgeClass = getAvailabilityBadgeClass(application.availability);
   const cardTitleId = `app-card-title-${application.id}`;
 

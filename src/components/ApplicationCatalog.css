@@ -281,9 +281,6 @@
   color: var(--dp-status-available);
 }
 
-.summary-item .summary-value-unverified {
-  color: var(--dp-status-unverified);
-}
 
 .summary-item .summary-value-incomplete {
   color: var(--dp-status-incomplete);

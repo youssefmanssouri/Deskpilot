@@ -233,8 +233,8 @@ export function ProcessMonitor({
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
   const [hasLoaded, setHasLoaded] = useState<boolean>(initialData !== undefined);
 
-  const [sortField, setSortField] = useState<SortField>('name');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [sortField, setSortField] = useState<SortField>('memory');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
 
@@ -308,7 +308,8 @@ export function ProcessMonitor({
       setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortField(field);
-      setSortDirection('asc');
+      // For usage columns the biggest consumers are what people look for.
+      setSortDirection(field === 'memory' || field === 'cpuNow' || field === 'cpu' ? 'desc' : 'asc');
     }
   };
 

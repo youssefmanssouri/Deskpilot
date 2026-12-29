@@ -201,13 +201,25 @@ export interface SystemMetricsDto {
 
 /**
  * One recent launch from the local history (most recent first).
- * Holds only the application id, its display name and the launch time; never paths.
+ * Holds only the application id, its display name, the last launch time and a count; never paths.
  */
 export interface LaunchHistoryEntryDto {
   applicationId: string;
   displayName: string;
   /** Milliseconds since the Unix epoch. */
   launchedAtMs: number;
+  /** How many times DeskPilot opened this app since the history was last cleared. */
+  launchCount: number;
+}
+
+/** What the user chose for one app. Only apps with a choice are listed; pins are in order. */
+export interface AppPreferenceDto {
+  applicationId: string;
+  displayName: string;
+  pinned: boolean;
+  hidden: boolean;
+  /** Lower-case word that finds this app first in search. */
+  alias: string | null;
 }
 
 /** Whether the quick launcher's global shortcut is active. */

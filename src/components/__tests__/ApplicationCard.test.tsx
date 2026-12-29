@@ -79,7 +79,7 @@ describe('ApplicationCard Component', () => {
 
   it('maps each availability state to its corresponding badge class', () => {
     expect(getAvailabilityBadgeClass('Available')).toBe('badge-available');
-    expect(getAvailabilityBadgeClass('Unverified')).toBe('badge-unverified');
+    expect(getAvailabilityBadgeClass('Unverified')).toBe('badge-incomplete');
     expect(getAvailabilityBadgeClass('MissingTarget')).toBe('badge-missing');
     expect(getAvailabilityBadgeClass('IncompleteMetadata')).toBe('badge-incomplete');
   });

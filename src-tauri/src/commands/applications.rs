@@ -154,6 +154,7 @@ mod tests {
             availability,
             discovered_at: 1000,
             package_aumid: None,
+            shortcut: None,
         }
     }
 

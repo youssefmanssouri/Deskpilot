@@ -1,8 +1,10 @@
-import type { ApplicationDto, IpcError } from '../lib/ipc';
+import { useId, useState } from 'react';
+import type { AppPreferenceDto, ApplicationDto, IpcError } from '../lib/ipc';
 import { LaunchButton, type LaunchStatus } from './LaunchButton';
 import { AppIcon } from './AppIcon';
 import { getAvailabilityBadgeClass, getAvailabilityLabel } from './ApplicationCard';
-import { canLaunchWithClick, canLaunchWithKeyboard } from './launchPolicy';
+import { canLaunch } from './launchPolicy';
+import type { PreferenceEdit } from './useAppPreferences';
 import { describeLaunchError } from './launchErrorDescription';
 import './ApplicationInspector.css';
 
@@ -15,7 +17,52 @@ export interface ApplicationInspectorProps {
   onLaunchRequest?: () => void;
   onLaunchSuccess?: (applicationId: string, processId: number) => void;
   onLaunchError?: (applicationId: string, error: IpcError) => void;
+  /** The user's choices for this app, if any. */
+  preference?: AppPreferenceDto;
+  /** Saves a choice; resolves to whether it was saved. The section is hidden without it. */
+  onEditPreference?: (edit: PreferenceEdit) => Promise<boolean>;
+  preferenceError?: string | null;
+  isSavingPreference?: boolean;
   className?: string;
+}
+
+/** Search alias editor. Keyed by app, so a draft never carries over to another one. */
+function AliasForm({
+  alias,
+  disabled,
+  onSave,
+}: {
+  alias: string;
+  disabled: boolean;
+  onSave: (alias: string | null) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState(alias);
+  const id = useId();
+  const trimmed = draft.trim();
+  return (
+    <form
+      className="app-inspector-alias"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSave(trimmed || null).then((saved) => saved && setDraft(trimmed.toLowerCase()));
+      }}
+    >
+      <label htmlFor={id}>Search alias</label>
+      <input
+        id={id}
+        type="text"
+        value={draft}
+        maxLength={20}
+        placeholder="e.g. ps"
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      <button type="submit" className="settings-button" disabled={disabled || trimmed === alias}>
+        Save alias
+      </button>
+    </form>
+  );
 }
 
 /**
@@ -35,6 +82,10 @@ export function ApplicationInspector({
   onLaunchRequest,
   onLaunchSuccess,
   onLaunchError,
+  preference,
+  onEditPreference,
+  preferenceError,
+  isSavingPreference = false,
   className = '',
 }: ApplicationInspectorProps) {
   if (!application) {
@@ -73,7 +124,7 @@ export function ApplicationInspector({
     );
   }
 
-  const isLaunchDisabled = !canLaunchWithClick(application);
+  const isLaunchDisabled = !canLaunch(application);
   const badgeClass = getAvailabilityBadgeClass(application.availability);
   const launchError = launchStatus === 'failed' ? describeLaunchError(launchErrorCode) : null;
 
@@ -141,20 +192,55 @@ export function ApplicationInspector({
             </div>
           )}
           <p className="app-inspector-shortcut-hint">
-            {canLaunchWithKeyboard(application) ? (
+            {!isLaunchDisabled ? (
               <>
                 Press <kbd>Enter</kbd> to open the selected app
               </>
-            ) : isLaunchDisabled ? (
+            ) : application.availability === 'MissingTarget' ? (
               "This app can't be opened because its program file is missing."
             ) : (
-              <>
-                <kbd>Enter</kbd> only opens verified apps. Use the button to open this
-                one.
-              </>
+              'Windows lists this entry, but DeskPilot found no program to open for it. That is normal for drivers, runtimes and updates.'
             )}
           </p>
         </div>
+
+        {onEditPreference && (
+          <div className="app-inspector-preferences" role="group" aria-label="Your choices">
+            <div className="app-inspector-preference-buttons">
+              {(!isLaunchDisabled || preference?.pinned) && (
+                <button
+                  type="button"
+                  className="settings-button"
+                  disabled={isSavingPreference}
+                  onClick={() => void onEditPreference({ kind: 'pinned', value: !preference?.pinned })}
+                >
+                  {preference?.pinned ? 'Unpin' : 'Pin to Home'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="settings-button"
+                disabled={isSavingPreference}
+                onClick={() => void onEditPreference({ kind: 'hidden', value: !preference?.hidden })}
+              >
+                {preference?.hidden ? 'Show again' : 'Hide'}
+              </button>
+            </div>
+            {(!isLaunchDisabled || preference?.alias) && (
+              <AliasForm
+                key={application.id}
+                alias={preference?.alias ?? ''}
+                disabled={isSavingPreference}
+                onSave={(value) => onEditPreference({ kind: 'alias', value })}
+              />
+            )}
+            {preferenceError && (
+              <p className="home-error" role="alert">
+                {preferenceError}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Metadata Ledger */}
         <div className="app-inspector-ledger" role="region" aria-label="Metadata Details">

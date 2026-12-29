@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   deskpilotApi,
   IpcError,
+  type AppPreferenceDto,
   type ApplicationDto,
   type LaunchHistoryEntryDto,
   type NavigableView,
@@ -17,9 +18,10 @@ import { applyAppearance } from '../lib/appearance';
 import type { SettingsDto } from '../lib/ipc';
 import { filterApplications } from '../components/ApplicationCatalog';
 import { countLaunches } from '../components/appSearch';
-import { getAvailabilityLabel } from '../components/ApplicationCard';
 import { AppIcon } from '../components/AppIcon';
-import { canLaunchWithClick, canLaunchWithKeyboard } from '../components/launchPolicy';
+import { canLaunch } from '../components/launchPolicy';
+import { aliasMap } from '../components/useAppPreferences';
+import { calculate } from './calculator';
 import { describeLaunchError } from '../components/launchErrorDescription';
 import './Launcher.css';
 
@@ -44,7 +46,8 @@ export const LAUNCHER_ACTIONS: LauncherAction[] = [
 
 export type LauncherItem =
   | { kind: 'app'; app: ApplicationDto }
-  | { kind: 'action'; action: LauncherAction };
+  | { kind: 'action'; action: LauncherAction }
+  | { kind: 'calculation'; expression: string; result: string };
 
 export interface LauncherGroup {
   label: string;
@@ -53,32 +56,48 @@ export interface LauncherGroup {
 
 /**
  * Builds the result groups shown in the launcher.
- * - Empty query: recent apps that are still installed, then the DeskPilot actions.
- * - With a query: matching apps (same ranking as the Apps view, plus a tie-break on how
- *   often each app was launched; missing apps excluded),
+ * - Empty query: pinned apps, then other recent apps, then the DeskPilot actions.
+ * - With a query: the result if it is a sum, then matching apps (ranked as in the Apps view),
  *   then matching actions.
+ * Only apps that can be opened and are not hidden are listed.
  */
 export function buildLauncherGroups(
   query: string,
   apps: ApplicationDto[],
-  history: LaunchHistoryEntryDto[]
+  history: LaunchHistoryEntryDto[],
+  preferences: AppPreferenceDto[] = []
 ): LauncherGroup[] {
   const q = query.trim().toLowerCase();
   const groups: LauncherGroup[] = [];
+  const hidden = new Set(preferences.filter((p) => p.hidden).map((p) => p.applicationId));
+  const launchable = apps.filter((a) => canLaunch(a) && !hidden.has(a.id));
 
   if (!q) {
-    const byId = new Map(apps.map((a) => [a.id, a]));
+    const byId = new Map(launchable.map((a) => [a.id, a]));
+    const pinned = preferences
+      .filter((p) => p.pinned)
+      .map((p) => byId.get(p.applicationId))
+      .filter((a) => a !== undefined);
+    if (pinned.length) groups.push({ label: 'Pinned', items: pinned.map((app) => ({ kind: 'app', app })) });
     const recent = history
       .map((h) => byId.get(h.applicationId))
-      .filter((a): a is ApplicationDto => !!a && a.availability !== 'MissingTarget')
+      .filter((a) => a !== undefined)
+      .filter((a) => !pinned.includes(a))
       .slice(0, MAX_RECENT_RESULTS);
     if (recent.length) groups.push({ label: 'Recent', items: recent.map((app) => ({ kind: 'app', app })) });
     groups.push({ label: 'DeskPilot', items: LAUNCHER_ACTIONS.map((action) => ({ kind: 'action', action })) });
     return groups;
   }
 
-  const launchable = apps.filter((a) => a.availability !== 'MissingTarget');
-  const matches = filterApplications(launchable, q, countLaunches(history)).slice(0, MAX_APP_RESULTS);
+  const result = calculate(q);
+  if (result !== null) {
+    groups.push({ label: 'Calculator', items: [{ kind: 'calculation', expression: query.trim(), result }] });
+  }
+
+  const matches = filterApplications(launchable, q, countLaunches(history), aliasMap(preferences)).slice(
+    0,
+    MAX_APP_RESULTS
+  );
   if (matches.length) groups.push({ label: 'Apps', items: matches.map((app) => ({ kind: 'app', app })) });
 
   const actions = LAUNCHER_ACTIONS.filter((a) =>
@@ -89,7 +108,6 @@ export function buildLauncherGroups(
 }
 
 interface Notice {
-  kind: 'error' | 'info';
   title: string;
   detail?: string;
 }
@@ -106,6 +124,7 @@ export function LauncherApp() {
   const [query, setQuery] = useState('');
   const [apps, setApps] = useState<ApplicationDto[]>([]);
   const [history, setHistory] = useState<LaunchHistoryEntryDto[]>([]);
+  const [preferences, setPreferences] = useState<AppPreferenceDto[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -124,7 +143,6 @@ export function LauncherApp() {
       setApps(list);
     } catch (err) {
       setNotice({
-        kind: 'error',
         title: "Apps couldn't be loaded",
         detail: IpcError.fromResponse(err).message,
       });
@@ -133,6 +151,10 @@ export function LauncherApp() {
       .getLaunchHistory()
       .then((h) => setHistory(Array.isArray(h) ? h : []))
       .catch(() => setHistory([]));
+    deskpilotApi
+      .getAppPreferences()
+      .then((p) => setPreferences(Array.isArray(p) ? p : []))
+      .catch(() => setPreferences([]));
     deskpilotApi
       .getLauncherShortcut()
       .then(setShortcut)
@@ -187,7 +209,7 @@ export function LauncherApp() {
     };
   }, [refresh, reset]);
 
-  const groups = useMemo(() => buildLauncherGroups(query, apps, history), [query, apps, history]);
+  const groups = useMemo(() => buildLauncherGroups(query, apps, history, preferences), [query, apps, history, preferences]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const safeIndex = flat.length ? Math.min(activeIndex, flat.length - 1) : 0;
 
@@ -201,7 +223,6 @@ export function LauncherApp() {
     } catch (err) {
       const e = IpcError.fromResponse(err);
       setNotice({
-        kind: 'error',
         title: describeLaunchError(e.code).title,
         detail: `${e.message} Press Ctrl+Enter to see what to do in DeskPilot.`,
       });
@@ -212,12 +233,26 @@ export function LauncherApp() {
 
   const showInDeskPilot = (view: NavigableView, applicationId?: string) => {
     void deskpilotApi.showMainWindow(view, applicationId).catch((err) =>
-      setNotice({ kind: 'error', title: "DeskPilot couldn't be opened", detail: IpcError.fromResponse(err).message })
+      setNotice({ title: "DeskPilot couldn't be opened", detail: IpcError.fromResponse(err).message })
     );
   };
 
-  const activate = (item: LauncherItem | undefined, how: 'keyboard' | 'click' | 'details') => {
+  const copyResult = async (result: string) => {
+    try {
+      await navigator.clipboard.writeText(result);
+      hideLauncher();
+      reset();
+    } catch {
+      setNotice({ title: "The result couldn't be copied", detail: `The answer is ${result}.` });
+    }
+  };
+
+  const activate = (item: LauncherItem | undefined, how: 'open' | 'details') => {
     if (!item) return;
+    if (item.kind === 'calculation') {
+      void copyResult(item.result);
+      return;
+    }
     if (item.kind === 'action') {
       showInDeskPilot(item.action.view);
       return;
@@ -227,16 +262,7 @@ export function LauncherApp() {
       showInDeskPilot('applications', app.id);
       return;
     }
-    const allowed = how === 'keyboard' ? canLaunchWithKeyboard(app) : canLaunchWithClick(app);
-    if (allowed) {
-      void launch(app);
-    } else {
-      setNotice({
-        kind: 'info',
-        title: `${app.displayName} is ${getAvailabilityLabel(app.availability).toLowerCase()}`,
-        detail: 'Enter only opens verified apps. Press Ctrl+Enter to check it in DeskPilot, or click it to open it anyway.',
-      });
-    }
+    void launch(app);
   };
 
   const onKeyDown: React.KeyboardEventHandler<HTMLInputElement> = (e) => {
@@ -248,7 +274,7 @@ export function LauncherApp() {
       if (flat.length) setActiveIndex((safeIndex - 1 + flat.length) % flat.length);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      activate(flat[safeIndex], e.ctrlKey ? 'details' : 'keyboard');
+      activate(flat[safeIndex], e.ctrlKey ? 'details' : 'open');
     } else if (e.key === 'Escape') {
       e.preventDefault();
       if (query) {
@@ -287,7 +313,7 @@ export function LauncherApp() {
           aria-controls="launcher-results"
           aria-activedescendant={activeId}
           aria-autocomplete="list"
-          placeholder="Open an app or a DeskPilot page"
+          placeholder="Open an app, or type a sum like 12*8"
           value={query}
           autoComplete="off"
           spellCheck={false}
@@ -301,7 +327,7 @@ export function LauncherApp() {
       </div>
 
       {notice && (
-        <div className={`launcher-notice launcher-notice--${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
+        <div className="launcher-notice launcher-notice--error" role="alert">
           <strong>{notice.title}</strong>
           {notice.detail && <span>{notice.detail}</span>}
         </div>
@@ -310,7 +336,7 @@ export function LauncherApp() {
       <ul id="launcher-results" className="launcher-results" role="listbox" aria-label="Results">
         {groups.length === 0 && (
           <li className="launcher-empty" role="presentation">
-            No apps match “{query}”.
+            No apps you can open match “{query}”.
           </li>
         )}
         {groups.map((group) => (
@@ -323,7 +349,8 @@ export function LauncherApp() {
                 rowIndex += 1;
                 const index = rowIndex;
                 const selected = index === safeIndex;
-                const key = item.kind === 'app' ? item.app.id : item.action.id;
+                const key =
+                  item.kind === 'app' ? item.app.id : item.kind === 'action' ? item.action.id : 'calculation';
                 return (
                   <li
                     key={key}
@@ -332,7 +359,7 @@ export function LauncherApp() {
                     aria-selected={selected}
                     className={`launcher-item ${selected ? 'selected' : ''}`}
                     onMouseMove={() => index !== safeIndex && setActiveIndex(index)}
-                    onClick={() => activate(item, 'click')}
+                    onClick={() => activate(item, 'open')}
                   >
                     {item.kind === 'app' ? (
                       <>
@@ -345,10 +372,20 @@ export function LauncherApp() {
                           <span className="launcher-item-name">{item.app.displayName}</span>
                           <span className="launcher-item-meta">
                             {item.app.publisher ?? 'Unknown publisher'}
-                            {item.app.availability !== 'Available' && ` · ${getAvailabilityLabel(item.app.availability)}`}
                           </span>
                         </span>
                         <span className="launcher-item-hint">{busyId === item.app.id ? 'Opening…' : 'Open ⏎'}</span>
+                      </>
+                    ) : item.kind === 'calculation' ? (
+                      <>
+                        <span className="launcher-tile launcher-tile--action" aria-hidden="true">
+                          =
+                        </span>
+                        <span className="launcher-item-text">
+                          <span className="launcher-item-name">{item.result}</span>
+                          <span className="launcher-item-meta">{item.expression}</span>
+                        </span>
+                        <span className="launcher-item-hint">Copy ⏎</span>
                       </>
                     ) : (
                       <>

@@ -122,14 +122,21 @@ describe('rankApplications golden cases', () => {
 
   it('breaks ties by launch count, then by input order, without crossing tiers', () => {
     const counts = countLaunches([
-      { applicationId: 'excel' },
-      { applicationId: 'excel' },
-      { applicationId: 'word' },
+      { applicationId: 'word', launchCount: 1 },
+      { applicationId: 'excel', launchCount: 2 },
     ]);
     // Within the publisher tier Excel (2 launches) comes before Word (1) before the rest.
     expect(ids('microsoft', counts)).toEqual(['teams', 'excel', 'word', 'code', 'vs', 'pwsh']);
     // A frequently launched fuzzy match still stays below a prefix match.
     expect(ids('not', new Map([['npp', 99]]))).toEqual(['npp', 'notepad']);
+  });
+
+  it('puts an exact alias first, even above an exact name, and an alias prefix with name prefixes', () => {
+    const aliases = new Map([['ps', 'word'], ['pwsh', 'psh']]);
+    const search = (q: string) => rankApplications(catalog, q, undefined, aliases).map((a) => a.id);
+    expect(search('word').slice(0, 2)).toEqual(['ps', 'word']);
+    expect(search('PSH')).toEqual(['pwsh']);
+    expect(search('ps')).toEqual(['pwsh']);
   });
 
   it('is stable and does not mutate its input', () => {

@@ -15,7 +15,7 @@ describe('launch history IPC', () => {
 
   it('getLaunchHistory invokes get_launch_history with no arguments', async () => {
     const entries: LaunchHistoryEntryDto[] = [
-      { applicationId: 'app_' + 'a'.repeat(32), displayName: 'Code', launchedAtMs: 1700000000000 },
+      { applicationId: 'app_' + 'a'.repeat(32), displayName: 'Code', launchedAtMs: 1700000000000, launchCount: 3 },
     ];
     vi.mocked(tauriCore.invoke).mockResolvedValueOnce(entries);
 

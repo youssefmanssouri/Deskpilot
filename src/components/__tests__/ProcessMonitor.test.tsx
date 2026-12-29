@@ -304,6 +304,17 @@ describe('ProcessMonitor Component & Pure Helpers', () => {
       expect(screen.getByText('browser.exe')).toBeDefined();
     });
 
+    it('starts with the biggest memory users, and usage columns sort largest first', () => {
+      render(<ProcessMonitor initialData={sampleResult} autoFetch={false} />);
+      const sorted = (name: RegExp) => screen.getByRole('columnheader', { name }).getAttribute('aria-sort');
+      expect(sorted(/^memory/i)).toBe('descending');
+
+      fireEvent.click(screen.getByRole('columnheader', { name: /total cpu time/i }));
+      expect(sorted(/total cpu time/i)).toBe('descending');
+      fireEvent.click(screen.getByRole('columnheader', { name: /^process/i }));
+      expect(sorted(/^process/i)).toBe('ascending');
+    });
+
     it('sorts columns when clicking on headers', async () => {
       render(<ProcessMonitor initialData={sampleResult} autoFetch={false} />);
 

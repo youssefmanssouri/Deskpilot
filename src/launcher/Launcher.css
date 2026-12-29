@@ -70,12 +70,6 @@ body:has(.launcher) {
   border-left: 3px solid var(--dp-status-missing);
 }
 
-.launcher-notice--info {
-  background-color: var(--dp-status-unverified-bg);
-  border: 1px solid var(--dp-status-unverified-border);
-  border-left: 3px solid var(--dp-status-unverified);
-}
-
 .launcher-results {
   flex: 1;
   min-height: 0;

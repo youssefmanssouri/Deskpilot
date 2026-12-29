@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { rankApplications } from './appSearch';
+import { countLaunches, rankApplications } from './appSearch';
 import {
   deskpilotApi,
   type ApplicationDto,
@@ -14,7 +14,8 @@ import { SettingsView } from './SettingsView';
 import { ProcessMonitor } from './ProcessMonitor';
 import { SystemMonitor } from './SystemMonitor';
 import { useApplicationLauncher } from './useApplicationLauncher';
-import { canLaunchWithKeyboard } from './launchPolicy';
+import { useAppPreferences } from './useAppPreferences';
+import { canLaunch } from './launchPolicy';
 import './ApplicationCatalog.css';
 
 export type CatalogView = 'home' | 'applications' | 'processes' | 'system' | 'settings';
@@ -34,21 +35,33 @@ export const SOURCE_FILTERS: SourceFilterDef[] = [
   { id: 'hkcu', label: 'Registry, this user' },
 ];
 
-export type StatusFilterId = 'all' | 'ready' | 'attention';
+export type StatusFilterId = 'all' | 'ready' | 'listed' | 'attention' | 'hidden';
 
 export const STATUS_FILTERS: { id: StatusFilterId; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'ready', label: 'Ready' },
+  { id: 'listed', label: 'Listed only' },
   { id: 'attention', label: 'Needs attention' },
+  { id: 'hidden', label: 'Hidden' },
 ];
 
 /**
- * Status chip predicate: "Ready" = verified (Available); "Needs attention" = everything else.
+ * Status chip predicate. "Ready" can be opened, "Needs attention" has lost its program file,
+ * and "Listed only" is everything else Windows lists (drivers, runtimes, updates).
+ * Hidden apps match only "Hidden".
  */
-export function matchesStatusFilter(app: ApplicationDto, filter: StatusFilterId): boolean {
-  if (filter === 'all') return true;
-  const ready = app.availability === 'Available';
-  return filter === 'ready' ? ready : !ready;
+export function matchesStatusFilter(app: ApplicationDto, filter: StatusFilterId, isHidden = false): boolean {
+  if (isHidden || filter === 'hidden') return isHidden && filter === 'hidden';
+  switch (filter) {
+    case 'all':
+      return true;
+    case 'ready':
+      return canLaunch(app);
+    case 'attention':
+      return app.availability === 'MissingTarget';
+    case 'listed':
+      return !canLaunch(app) && app.availability !== 'MissingTarget';
+  }
 }
 
 export interface ApplicationCatalogProps {
@@ -107,12 +120,13 @@ export function matchesSourceFilter(app: ApplicationDto, filter: SourceFilterId)
 export function filterApplications(
   applications: ApplicationDto[],
   searchQuery: string,
-  launchCounts?: ReadonlyMap<string, number>
+  launchCounts?: ReadonlyMap<string, number>,
+  aliases?: ReadonlyMap<string, string>
 ): ApplicationDto[] {
   if (!searchQuery || !searchQuery.trim()) {
     return applications;
   }
-  return rankApplications(applications, searchQuery, launchCounts);
+  return rankApplications(applications, searchQuery, launchCounts, aliases);
 }
 
 /**
@@ -208,6 +222,7 @@ export function ApplicationCatalog({
             applicationId,
             displayName: app.displayName,
             launchedAtMs: Date.now(),
+            launchCount: 1,
           })
         );
       }
@@ -286,6 +301,20 @@ export function ApplicationCatalog({
     }
   }, [autoDiscover, initialApplications, fetchDiscovery]);
 
+  const {
+    preferences,
+    byId: preferenceById,
+    aliases,
+    edit: editPreference,
+    error: preferenceError,
+    isSaving: isSavingPreference,
+  } = useAppPreferences(autoDiscover);
+  const isHidden = useCallback(
+    (applicationId: string) => preferenceById.get(applicationId)?.hidden ?? false,
+    [preferenceById]
+  );
+  const visibleApps = useMemo(() => applications.filter((a) => !isHidden(a.id)), [applications, isHidden]);
+
   useEffect(() => {
     if (hasDiscovered && !isLoading && !hasAutoFocusedRef.current) {
       hasAutoFocusedRef.current = true;
@@ -299,22 +328,29 @@ export function ApplicationCatalog({
     return applications.filter((app) => matchesSourceFilter(app, activeSourceFilter));
   }, [applications, activeSourceFilter]);
 
-  // Step 2: status chip (Ready / Needs attention)
+  // The Hidden chip exists only while something is hidden; fall back to All when it goes away.
+  const hasHidden = visibleApps.length < applications.length;
+  const statusFilter = activeStatusFilter === 'hidden' && !hasHidden ? 'all' : activeStatusFilter;
+
+  // Step 2: status chip
   const statusFilteredApps = useMemo(() => {
-    if (activeStatusFilter === 'all') return sourceFilteredApps;
-    return sourceFilteredApps.filter((app) => matchesStatusFilter(app, activeStatusFilter));
-  }, [sourceFilteredApps, activeStatusFilter]);
+    return sourceFilteredApps.filter((app) => matchesStatusFilter(app, statusFilter, isHidden(app.id)));
+  }, [sourceFilteredApps, statusFilter, isHidden]);
 
   // Step 3: Apply 4-tier search ranking over the filtered applications
   const filteredApps = useMemo(() => {
-    return filterApplications(statusFilteredApps, searchFilter);
-  }, [statusFilteredApps, searchFilter]);
+    return filterApplications(statusFilteredApps, searchFilter, countLaunches(history), aliases);
+  }, [statusFilteredApps, searchFilter, history, aliases]);
 
   // Chip counts reflect the source filter, so the numbers match what each chip will show.
-  const statusCounts = useMemo(() => {
-    const ready = sourceFilteredApps.filter((a) => a.availability === 'Available').length;
-    return { all: sourceFilteredApps.length, ready, attention: sourceFilteredApps.length - ready };
-  }, [sourceFilteredApps]);
+  const statusChips = useMemo(
+    () =>
+      STATUS_FILTERS.filter((f) => f.id !== 'hidden' || hasHidden).map((f) => ({
+        ...f,
+        count: sourceFilteredApps.filter((a) => matchesStatusFilter(a, f.id, isHidden(a.id))).length,
+      })),
+    [sourceFilteredApps, isHidden, hasHidden]
+  );
 
   // Selection reconciliation: ensure valid selection whenever filtered list changes
   useEffect(() => {
@@ -339,11 +375,11 @@ export function ApplicationCatalog({
     (applicationId: string) => {
       setSearchFilter('');
       setActiveSourceFilter('all');
-      setActiveStatusFilter('all');
+      setActiveStatusFilter(isHidden(applicationId) ? 'hidden' : 'all');
       setSelectedAppId(applicationId);
       onViewChange?.('applications');
     },
-    [onViewChange]
+    [onViewChange, isHidden]
   );
 
   const showApps = useCallback(
@@ -370,9 +406,9 @@ export function ApplicationCatalog({
       }
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      // Enter launches exactly the selected application, and only when it is verified.
+      // Enter launches exactly the selected application, and only when it can be opened.
       // It never falls back to a different application.
-      if (selectedApp && canLaunchWithKeyboard(selectedApp)) {
+      if (selectedApp && canLaunch(selectedApp)) {
         void launch(selectedApp.id);
       }
     } else if (e.key === 'ArrowDown') {
@@ -421,7 +457,7 @@ export function ApplicationCatalog({
       const app = filteredApps[index];
       if (app) {
         setSelectedAppId(app.id);
-        if (canLaunchWithKeyboard(app)) {
+        if (canLaunch(app)) {
           void launch(app.id);
         }
       }
@@ -434,9 +470,12 @@ export function ApplicationCatalog({
         <SettingsView onHistoryCleared={() => setHistory([])} />
       ) : activeView === 'home' ? (
         <HomeView
-          applications={applications}
+          applications={visibleApps}
           hasDiscovered={hasDiscovered}
-          history={history}
+          history={history.filter((h) => !isHidden(h.applicationId))}
+          pinned={preferences.filter((p) => p.pinned)}
+          onUnpin={(id) => void editPreference(id, { kind: 'pinned', value: false })}
+          pinError={preferenceError?.message}
           historyLoaded={historyLoaded}
           historyError={historyError}
           activeLaunch={activeLaunch}
@@ -481,8 +520,8 @@ export function ApplicationCatalog({
                 className="catalog-search-input"
                 type="search"
                 placeholder={
-                  applications.length > 0
-                    ? `Search ${applications.length} apps by name or publisher`
+                  visibleApps.length > 0
+                    ? `Search ${visibleApps.length} apps by name or publisher`
                     : 'Search apps by name or publisher'
                 }
                 value={searchFilter}
@@ -525,17 +564,17 @@ export function ApplicationCatalog({
           {hasDiscovered && !errorMsg && (
             <div className="catalog-filters">
               <div className="catalog-status-filters" role="group" aria-label="Filter by status">
-                {STATUS_FILTERS.map((f) => (
+                {statusChips.map((f) => (
                   <button
                     key={f.id}
                     type="button"
-                    className={`filter-chip ${activeStatusFilter === f.id ? 'active' : ''}`}
+                    className={`filter-chip ${statusFilter === f.id ? 'active' : ''}`}
                     onClick={() => setActiveStatusFilter(f.id)}
-                    aria-pressed={activeStatusFilter === f.id}
+                    aria-pressed={statusFilter === f.id}
                   >
                     {f.label}
                     <span className="filter-chip-count" aria-hidden="true">
-                      {statusCounts[f.id]}
+                      {f.count}
                     </span>
                   </button>
                 ))}
@@ -556,9 +595,9 @@ export function ApplicationCatalog({
                 ))}
               </select>
               <span className="catalog-count-indicator" aria-live="polite">
-                {applications.length === filteredApps.length
+                {visibleApps.length === filteredApps.length && statusFilter !== 'hidden'
                   ? `Showing ${filteredApps.length} ${filteredApps.length === 1 ? 'app' : 'apps'}`
-                  : `Showing ${filteredApps.length} of ${applications.length} apps`}
+                  : `Showing ${filteredApps.length} of ${statusFilter === 'hidden' ? applications.length : visibleApps.length} apps`}
               </span>
             </div>
           )}
@@ -646,13 +685,9 @@ export function ApplicationCatalog({
                         Ready: <strong className="summary-value-available">{counts.available}</strong>
                       </div>
                       <div className="summary-item">
-                        Unverified: <strong className="summary-value-unverified">{counts.unverified}</strong>
+                        Listed only:{' '}
+                        <strong className="summary-value-incomplete">{counts.unverified + counts.incomplete}</strong>
                       </div>
-                      {counts.incomplete > 0 && (
-                        <div className="summary-item">
-                          Limited info: <strong className="summary-value-incomplete">{counts.incomplete}</strong>
-                        </div>
-                      )}
                       {counts.missing > 0 && (
                         <div className="summary-item">
                           Missing: <strong className="summary-value-missing">{counts.missing}</strong>
@@ -682,6 +717,14 @@ export function ApplicationCatalog({
                   onLaunchRequest={() => selectedApp && launch(selectedApp.id)}
                   onLaunchSuccess={onLaunchSuccess}
                   onLaunchError={onLaunchError}
+                  preference={selectedApp ? preferenceById.get(selectedApp.id) : undefined}
+                  onEditPreference={(edit) =>
+                    selectedApp ? editPreference(selectedApp.id, edit) : Promise.resolve(false)
+                  }
+                  preferenceError={
+                    preferenceError?.applicationId === selectedApp?.id ? preferenceError?.message : null
+                  }
+                  isSavingPreference={isSavingPreference}
                 />
               </div>
             </div>

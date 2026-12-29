@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import * as tauriCore from '@tauri-apps/api/core';
 import { ApplicationCatalog } from '../ApplicationCatalog';
-import { canLaunchWithClick, canLaunchWithKeyboard } from '../launchPolicy';
+import { canLaunch } from '../launchPolicy';
 import { describeLaunchError } from '../launchErrorDescription';
 import { shortenPathMiddle } from '../formatPath';
 import type { ApplicationDto } from '../../lib/ipc';
@@ -36,18 +36,11 @@ const launchCalls = () =>
   vi.mocked(tauriCore.invoke).mock.calls.filter(([cmd]) => cmd === 'launch_application');
 
 describe('launch policy', () => {
-  it('lets the keyboard launch only verified applications', () => {
-    expect(canLaunchWithKeyboard({ availability: 'Available' })).toBe(true);
-    expect(canLaunchWithKeyboard({ availability: 'Unverified' })).toBe(false);
-    expect(canLaunchWithKeyboard({ availability: 'IncompleteMetadata' })).toBe(false);
-    expect(canLaunchWithKeyboard({ availability: 'MissingTarget' })).toBe(false);
-  });
-
-  it('lets an explicit click launch everything except a missing target', () => {
-    expect(canLaunchWithClick({ availability: 'Available' })).toBe(true);
-    expect(canLaunchWithClick({ availability: 'Unverified' })).toBe(true);
-    expect(canLaunchWithClick({ availability: 'IncompleteMetadata' })).toBe(true);
-    expect(canLaunchWithClick({ availability: 'MissingTarget' })).toBe(false);
+  it('allows only applications the backend would open', () => {
+    expect(canLaunch({ availability: 'Available' })).toBe(true);
+    expect(canLaunch({ availability: 'Unverified' })).toBe(false);
+    expect(canLaunch({ availability: 'IncompleteMetadata' })).toBe(false);
+    expect(canLaunch({ availability: 'MissingTarget' })).toBe(false);
   });
 });
 
@@ -98,7 +91,7 @@ describe('ApplicationCatalog launch behaviour', () => {
     fireEvent.keyDown(search, { key: 'Enter' });
 
     expect(launchCalls()).toHaveLength(0);
-    expect(screen.getByText(/only opens verified apps/i)).toBeDefined();
+    expect(screen.getByText(/found no program to open for it/i)).toBeDefined();
   });
 
   it('does not launch an unverified app when Enter is pressed on its focused card', () => {
@@ -110,20 +103,10 @@ describe('ApplicationCatalog launch behaviour', () => {
     expect(launchCalls()).toHaveLength(0);
   });
 
-  it('still launches an unverified app from an explicit button click', async () => {
-    vi.mocked(tauriCore.invoke).mockResolvedValueOnce({
-      applicationId: apps[0].id,
-      processId: 4242,
-    });
+  it('does not offer to open an app the backend would refuse', () => {
     render(<ApplicationCatalog initialApplications={apps} autoDiscover={false} />);
-
-    fireEvent.click(screen.getByRole('button', { name: `Open ${apps[0].displayName}` }));
-
-    await waitFor(() => {
-      expect(tauriCore.invoke).toHaveBeenCalledWith('launch_application', {
-        applicationId: apps[0].id,
-      });
-    });
+    const open = screen.getByRole('button', { name: `Open ${apps[0].displayName}` });
+    expect((open as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows the failure reason inline, keeps it visible, and retries from the panel', async () => {

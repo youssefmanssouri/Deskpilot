@@ -11,16 +11,23 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 
 ### In-Memory Application State
 - In the audited application codebase (including application discovery, search indexing, launcher execution, process management, system monitoring, and system tray lifecycle), all application runtime state (indexed application catalog entries, active process cache, and system metrics) is held exclusively in volatile host memory (`AppState` guarded by standard concurrency primitives).
-- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history and the settings file described below.
+- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices and the settings file described below.
 - Session indices and in-memory caches are discarded when the application process terminates.
 
 ### Local Launch History ("Recent apps")
 - After an application launches successfully, DeskPilot records it so the Home view can show recently opened apps.
-- Each entry contains only the application's catalog identifier (`app_` followed by 32 hexadecimal characters), its display name, and the launch time. No executable paths, arguments, working directories, or usernames are stored.
-- At most 10 entries are kept, newest first, one per application.
+- Each entry contains only the application's catalog identifier (`app_` followed by 32 hexadecimal characters), its display name, the time it was last opened, and how many times DeskPilot opened it. No executable paths, arguments, working directories, or usernames are stored.
+- At most 100 entries are kept, newest first, one per application.
 - The history is stored in a single file, `launch-history.json`, in DeskPilot's application data folder (on Windows: `%APPDATA%\com.deskpilot.app\`). It never leaves the machine.
 - The **Clear** button in the Recent apps section deletes all entries from memory and from the file. Deleting the file manually has the same effect; a missing or damaged file is treated as an empty history.
 - History can be turned off in **Settings → Privacy → Remember recent apps**. Turning it off stops recording and deletes the existing list.
+
+### Pinned Apps, Aliases and Hidden Apps
+- Apps you pin, hide or give a search alias are stored in `app-preferences.json` in the same folder: the catalog identifier, the display name, and those choices. No paths or arguments are stored. Nothing is written until you use one of these features.
+- Unpinning, showing again or clearing an alias removes the choice; an app with no choices left is removed from the file. Deleting the file clears everything.
+
+### Shortcut Arguments
+- To open Start menu shortcuts the way Windows does, DeskPilot reads the arguments and working folder stored in them. They are kept in memory only, and are never saved, shown or sent to the user interface.
 
 ### Settings File
 - Preferences chosen in **Settings** (theme, glass effect, quick launcher shortcut, and whether recent apps are remembered) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames.

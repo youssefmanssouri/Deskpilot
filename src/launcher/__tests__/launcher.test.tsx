@@ -6,7 +6,7 @@ import * as tauriEvent from '@tauri-apps/api/event';
 import { LauncherApp, buildLauncherGroups, MAX_APP_RESULTS, LAUNCHER_ACTIONS } from '../LauncherApp';
 import { isTauriRuntime, onTauriEvent, NAVIGATE_EVENT } from '../../lib/tauriEnv';
 import App from '../../App';
-import type { ApplicationDto, LaunchHistoryEntryDto } from '../../lib/ipc';
+import type { ApplicationDto, AppPreferenceDto, LaunchHistoryEntryDto } from '../../lib/ipc';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -43,9 +43,18 @@ const apps = [
   app(5, 'Visual Studio Code'),
 ];
 const history: LaunchHistoryEntryDto[] = [
-  { applicationId: id(5), displayName: 'Visual Studio Code', launchedAtMs: 2 },
-  { applicationId: id(4), displayName: 'Legacy CAD', launchedAtMs: 1 },
+  { applicationId: id(5), displayName: 'Visual Studio Code', launchedAtMs: 2, launchCount: 1 },
+  { applicationId: id(4), displayName: 'Legacy CAD', launchedAtMs: 1, launchCount: 1 },
 ];
+
+const pref = (n: number, choice: Partial<AppPreferenceDto>): AppPreferenceDto => ({
+  applicationId: id(n),
+  displayName: `App ${n}`,
+  pinned: false,
+  hidden: false,
+  alias: null,
+  ...choice,
+});
 
 const calls = (cmd: string) => vi.mocked(tauriCore.invoke).mock.calls.filter(([c]) => c === cmd);
 
@@ -99,6 +108,33 @@ describe('buildLauncherGroups', () => {
     ]);
     const many = Array.from({ length: 20 }, (_, i) => app(100 + i, `Tool ${i}`));
     expect(buildLauncherGroups('tool', many, [])[0].items).toHaveLength(MAX_APP_RESULTS);
+  });
+});
+
+describe('buildLauncherGroups with preferences and sums', () => {
+  const names = (groups: ReturnType<typeof buildLauncherGroups>, label: string) =>
+    groups.find((g) => g.label === label)?.items.map((i) => (i.kind === 'app' ? i.app.displayName : ''));
+
+  it('lists pins first, without repeating them, and leaves out hidden and unopenable apps', () => {
+    const prefs = [pref(5, { pinned: true }), pref(4, { pinned: true }), pref(99, { pinned: true }), pref(2, { hidden: true })];
+    const recent = [2, 5, 1].map((n) => ({ applicationId: id(n), displayName: '', launchedAtMs: n, launchCount: 1 }));
+    const groups = buildLauncherGroups('', apps, recent, prefs);
+    expect(names(groups, 'Pinned')).toEqual(['Visual Studio Code']);
+    expect(names(groups, 'Recent')).toEqual(['Windows Terminal']);
+    expect(names(buildLauncherGroups('term', apps, [], prefs), 'Apps')).toEqual(['Windows Terminal']);
+    expect(buildLauncherGroups('slack', apps, [])).toEqual([]);
+  });
+
+  it('ranks equal matches by how often they were opened', () => {
+    const used = [{ applicationId: id(2), displayName: '', launchedAtMs: 1, launchCount: 9 }];
+    expect(names(buildLauncherGroups('term', apps, used), 'Apps')?.[0]).toBe('Windows Terminal Preview');
+  });
+
+  it('puts the result of a sum first', () => {
+    expect(buildLauncherGroups('2+2', apps, [])[0]).toEqual({
+      label: 'Calculator',
+      items: [{ kind: 'calculation', expression: '2+2', result: '4' }],
+    });
   });
 });
 
@@ -165,32 +201,49 @@ describe('LauncherApp', () => {
     expect(options()[0].getAttribute('aria-selected')).toBe('true'); // wraps around
   });
 
-  it('Enter does not open an unverified app, but a click does', async () => {
-    backend({ launch_application: () => ({ applicationId: id(3), processId: 8 }) });
+  it('Enter copies the result of a sum and closes', async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    backend();
     render(<LauncherApp />);
     await screen.findByText('Visual Studio Code');
-    fireEvent.change(input(), { target: { value: 'slack' } });
-
-    fireEvent.keyDown(input(), { key: 'Enter' });
-    expect(calls('launch_application')).toHaveLength(0);
-    expect(screen.getByRole('status').textContent).toContain('Enter only opens verified apps');
+    fireEvent.change(input(), { target: { value: '12 * 8' } });
+    expect(options()[0].textContent).toContain('96');
 
     await act(async () => {
-      fireEvent.click(options()[0]);
+      fireEvent.keyDown(input(), { key: 'Enter' });
     });
-    expect(calls('launch_application')[0][1]).toEqual({ applicationId: id(3) });
+    expect(writeText).toHaveBeenCalledWith('96');
+    expect(calls('hide_launcher')).toHaveLength(1);
+
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    fireEvent.change(input(), { target: { value: '1+1' } });
+    await act(async () => {
+      fireEvent.keyDown(input(), { key: 'Enter' });
+    });
+    expect(screen.getByRole('alert').textContent).toContain('The answer is 2.');
+    vi.unstubAllGlobals();
+  });
+
+  it('uses the saved pins and aliases', async () => {
+    backend({ get_app_preferences: () => [pref(1, { pinned: true }), pref(5, { alias: 'edit' })] });
+    render(<LauncherApp />);
+    await screen.findByText('Pinned');
+    expect(options()[0].textContent).toContain('Windows Terminal');
+    fireEvent.change(input(), { target: { value: 'edit' } });
+    expect(options()[0].textContent).toContain('Visual Studio Code');
   });
 
   it('Ctrl+Enter shows the app in DeskPilot instead of opening it', async () => {
     backend();
     render(<LauncherApp />);
     await screen.findByText('Visual Studio Code');
-    fireEvent.change(input(), { target: { value: 'slack' } });
+    fireEvent.change(input(), { target: { value: 'visual' } });
 
     await act(async () => {
       fireEvent.keyDown(input(), { key: 'Enter', ctrlKey: true });
     });
-    expect(calls('show_main_window')[0][1]).toEqual({ view: 'applications', applicationId: id(3) });
+    expect(calls('show_main_window')[0][1]).toEqual({ view: 'applications', applicationId: id(5) });
     expect(calls('launch_application')).toHaveLength(0);
   });
 
@@ -256,7 +309,7 @@ describe('LauncherApp', () => {
     render(<LauncherApp />);
     await screen.findByText('Visual Studio Code');
     fireEvent.change(input(), { target: { value: 'zzzz' } });
-    expect(screen.getByText(/No apps match/)).toBeDefined();
+    expect(screen.getByText(/No apps you can open match/)).toBeDefined();
   });
 });
 

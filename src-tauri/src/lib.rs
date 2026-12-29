@@ -9,6 +9,7 @@ pub mod tray;
 
 use crate::commands::launcher::register_launcher_shortcut;
 use crate::commands::settings::GlassState;
+use crate::core::app_preferences::{APP_PREFERENCES_FILE_NAME, AppPreferencesStore};
 use crate::core::launcher::{LAUNCHER_WINDOW_LABEL, LauncherShortcutState};
 use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore, supports_glass};
 use crate::core::{HISTORY_FILE_NAME, LaunchHistoryStore};
@@ -46,6 +47,7 @@ pub fn run() {
         // State that commands use is registered up front so a command can never hit
         // unmanaged state; files are attached in `setup` once the app-data folder is known.
         .manage(LaunchHistoryStore::in_memory())
+        .manage(AppPreferencesStore::in_memory())
         .manage(SettingsStore::in_memory())
         .manage(GlassState::default())
         .manage(crate::core::AppIconCache::new())
@@ -87,6 +89,9 @@ pub fn run() {
             let history = app.state::<LaunchHistoryStore>();
             if let Some(dir) = &data_dir {
                 let _ = history.attach_file(dir.join(HISTORY_FILE_NAME));
+                let _ = app
+                    .state::<AppPreferencesStore>()
+                    .attach_file(dir.join(APP_PREFERENCES_FILE_NAME));
             }
             history.set_enabled(settings.history_enabled);
 
@@ -144,6 +149,10 @@ pub fn run() {
             commands::icons::get_application_icon,
             commands::history::get_launch_history,
             commands::history::clear_launch_history,
+            commands::preferences::get_app_preferences,
+            commands::preferences::set_app_pinned,
+            commands::preferences::set_app_hidden,
+            commands::preferences::set_app_alias,
             commands::launcher::list_applications,
             commands::launcher::hide_launcher,
             commands::launcher::show_main_window,

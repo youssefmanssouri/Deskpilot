@@ -3,6 +3,7 @@ import { invokeSafe } from './client';
 /** Edge length in pixels of icons returned by `getApplicationIcon` (matches the Rust side). */
 export const APP_ICON_SIZE = 64;
 import type {
+  AppPreferenceDto,
   AppStatusDto,
   ApplicationDto,
   CommandIntentDto,
@@ -97,6 +98,25 @@ export const deskpilotApi = {
   /** Deletes the local launch history (memory and file). */
   clearLaunchHistory(): Promise<void> {
     return invokeSafe<void>('clear_launch_history');
+  },
+
+  /** Pinned, hidden and aliased apps. */
+  getAppPreferences(): Promise<AppPreferenceDto[]> {
+    return invokeSafe<AppPreferenceDto[]>('get_app_preferences');
+  },
+
+  /** Each change returns the updated list. Pinning unhides an app; hiding unpins it. */
+  setAppPinned(applicationId: string, pinned: boolean): Promise<AppPreferenceDto[]> {
+    return invokeSafe<AppPreferenceDto[]>('set_app_pinned', { applicationId, pinned });
+  },
+
+  setAppHidden(applicationId: string, hidden: boolean): Promise<AppPreferenceDto[]> {
+    return invokeSafe<AppPreferenceDto[]>('set_app_hidden', { applicationId, hidden });
+  },
+
+  /** `null` removes the alias. Rejected if it is invalid or used by another app. */
+  setAppAlias(applicationId: string, alias: string | null): Promise<AppPreferenceDto[]> {
+    return invokeSafe<AppPreferenceDto[]>('set_app_alias', { applicationId, alias });
   },
 
   /** Current catalog without rescanning (empty until discovery has run once). */
