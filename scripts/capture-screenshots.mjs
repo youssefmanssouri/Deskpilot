@@ -200,7 +200,10 @@ try {
     await waitForDebugger();
   }
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
-  const main = await findPage(browser, (u) => !u.includes('window=launcher') && u !== 'about:blank');
+  // A window that is still opening has an empty address, so it cannot be told apart yet.
+  const main = await findPage(browser, (u) => /^(https?|tauri):/.test(u) && !u.includes('window=launcher'));
+  main.on('pageerror', (err) => console.error('page error:', err.stack ?? err.message));
+  main.on('console', (m) => m.type() === 'error' && console.error('console error:', m.text()));
   await prepare(main, 'light');
   // GitHub's Windows runners have UAC turned off, so every process is elevated even when
   // started with runas /trustlevel, and DeskPilot correctly shows its administrator warning.
@@ -208,7 +211,19 @@ try {
   await main.addStyleTag({ content: '.app-elevation-banner { display: none !important; }' });
 
   // Apps: wait for discovery and for real icons to be drawn.
-  await main.getByRole('button', { name: 'Apps', exact: true }).click();
+  const appsButton = main.getByRole('button', { name: 'Apps', exact: true });
+  try {
+    await appsButton.waitFor({ timeout: 30_000 });
+  } catch (err) {
+    // Say what the window shows, so a blank or failed page can be told apart from a slow one.
+    for (const page of browser.contexts().flatMap((c) => c.pages())) {
+      const html = await page.evaluate(() => document.documentElement.outerHTML.slice(0, 1500)).catch((e) => e.message);
+      console.error(`page ${page.url()}\n${html}`);
+    }
+    await shot(main, 'failed_start.png').catch(() => {});
+    throw err;
+  }
+  await appsButton.click();
   const rows = main.locator('[data-testid^="app-card-"]');
   await rows.first().waitFor({ timeout: 60_000 });
   await main.waitForFunction(() => document.querySelectorAll('canvas.app-icon-canvas').length >= 3, null, { timeout: 60_000 });
