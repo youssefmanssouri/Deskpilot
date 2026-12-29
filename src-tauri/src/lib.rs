@@ -136,7 +136,7 @@ pub fn run() {
 
             // 4. Tray, then start hidden if Windows launched DeskPilot at login. Only hide
             //    when the tray exists, so the app is never left without a visible window.
-            tray::init_tray_lifecycle(app)?;
+            tray::init_tray_lifecycle(app, settings.language)?;
             let started_at_login = std::env::args().any(|a| a == AUTOSTART_ARG);
             if started_at_login && app.state::<AppState>().is_tray_available() {
                 let _ = tray::hide_main_window(app.handle());
@@ -163,6 +163,7 @@ pub fn run() {
             commands::launcher::get_launcher_shortcut,
             commands::settings::get_settings,
             commands::settings::set_theme,
+            commands::settings::set_language,
             commands::settings::set_history_enabled,
             commands::settings::set_launcher_shortcut,
             commands::settings::set_start_with_windows,

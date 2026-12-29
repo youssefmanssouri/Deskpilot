@@ -37,6 +37,17 @@ pub enum ThemePreference {
     Dark,
 }
 
+/// Interface language. The texts live in the frontend; the backend only needs this for the tray.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum LanguagePreference {
+    /// Follow the Windows display language.
+    #[default]
+    System,
+    En,
+    Fr,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -46,8 +57,11 @@ pub struct Settings {
     pub launcher_shortcut: String,
     /// User preference; only takes effect on Windows 11, after a restart.
     pub glass_effect: bool,
-    /// Experimental, off by default: also list packaged (Microsoft Store / MSIX) apps.
+    /// Also list packaged (Microsoft Store / MSIX) apps. On by default since v0.5. Saved under a
+    /// new name because v0.2-v0.4 wrote `storeApps: false`, their default, for every user.
+    #[serde(rename = "microsoftStoreApps")]
     pub store_apps: bool,
+    pub language: LanguagePreference,
     /// Find files and folders by name in the quick launcher.
     pub file_search: bool,
 }
@@ -59,7 +73,8 @@ impl Default for Settings {
             history_enabled: true,
             launcher_shortcut: DEFAULT_SHORTCUT.to_string(),
             glass_effect: false,
-            store_apps: false,
+            store_apps: true,
+            language: LanguagePreference::System,
             file_search: true,
         }
     }
@@ -91,8 +106,14 @@ pub fn settings_from_json(value: &Value) -> Settings {
     if let Some(b) = obj.get("glassEffect").and_then(Value::as_bool) {
         s.glass_effect = b;
     }
-    if let Some(b) = obj.get("storeApps").and_then(Value::as_bool) {
+    if let Some(b) = obj.get("microsoftStoreApps").and_then(Value::as_bool) {
         s.store_apps = b;
+    }
+    if let Some(language) = obj
+        .get("language")
+        .and_then(|v| serde_json::from_value::<LanguagePreference>(v.clone()).ok())
+    {
+        s.language = language;
     }
     if let Some(b) = obj.get("fileSearch").and_then(Value::as_bool) {
         s.file_search = b;
@@ -748,14 +769,27 @@ mod tests {
     }
 
     #[test]
-    fn store_apps_is_off_by_default_and_read_from_json() {
-        assert!(!Settings::default().store_apps);
-        let missing = settings_from_json(&json!({ "settings": { "theme": "dark" } }));
-        assert!(!missing.store_apps);
-        let invalid = settings_from_json(&json!({ "settings": { "storeApps": "yes" } }));
-        assert!(!invalid.store_apps);
-        let on = settings_from_json(&json!({ "settings": { "storeApps": true } }));
-        assert!(on.store_apps);
+    fn store_apps_is_on_by_default_and_read_from_json() {
+        assert!(Settings::default().store_apps);
+        // Written by v0.2-v0.4 for everyone, so it is not a choice to keep off.
+        let old_default = settings_from_json(&json!({ "settings": { "storeApps": false } }));
+        assert!(old_default.store_apps);
+        let invalid = settings_from_json(&json!({ "settings": { "microsoftStoreApps": "no" } }));
+        assert!(invalid.store_apps);
+        let off = settings_from_json(&json!({ "settings": { "microsoftStoreApps": false } }));
+        assert!(!off.store_apps);
+        let saved = serde_json::to_value(&off).unwrap();
+        assert!(!settings_from_json(&json!({ "settings": saved })).store_apps);
+    }
+
+    #[test]
+    fn language_follows_windows_unless_a_known_one_is_saved() {
+        let read =
+            |v: Value| settings_from_json(&json!({ "settings": { "language": v } })).language;
+        assert_eq!(Settings::default().language, LanguagePreference::System);
+        assert_eq!(read(json!("fr")), LanguagePreference::Fr);
+        assert_eq!(read(json!("en")), LanguagePreference::En);
+        assert_eq!(read(json!("xx")), LanguagePreference::System);
     }
 
     #[test]

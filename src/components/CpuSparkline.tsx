@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import './CpuSparkline.css';
+import { t } from '../lib/i18n';
 
 export interface CpuSparklineProps {
   samples: number[];
@@ -75,8 +76,8 @@ export const CpuSparkline: React.FC<CpuSparklineProps> = ({
       role="img"
       aria-label={
         latestVal !== null
-          ? `CPU utilization trend across ${validSamples.length} samples, current ${latestVal.toFixed(1)}%`
-          : 'CPU utilization history unavailable'
+          ? t('CPU utilization trend across {0} samples, current {1}%', validSamples.length, latestVal.toFixed(1))
+          : t('CPU utilization history unavailable')
       }
     >
       <svg
@@ -117,7 +118,9 @@ export const CpuSparkline: React.FC<CpuSparklineProps> = ({
         )}
       </svg>
       <span className="cpu-sparkline-caption">
-        {validSamples.length} sample{validSamples.length === 1 ? '' : 's'} (max 30)
+        {validSamples.length === 1
+          ? t('1 sample (max 30)')
+          : t('{0} samples (max 30)', validSamples.length)}
       </span>
     </div>
   );

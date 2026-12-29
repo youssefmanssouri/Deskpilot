@@ -2,6 +2,7 @@ import type { ApplicationDto, IpcError } from '../lib/ipc';
 import { LaunchButton, type LaunchStatus } from './LaunchButton';
 import { canLaunch } from './launchPolicy';
 import { AppIcon } from './AppIcon';
+import { t } from '../lib/i18n';
 
 export interface ApplicationCardProps {
   application: ApplicationDto;
@@ -29,13 +30,13 @@ export interface ApplicationCardProps {
 export function getAvailabilityLabel(availability: ApplicationDto['availability']): string {
   switch (availability) {
     case 'Available':
-      return 'Ready';
+      return t('Ready');
     // Windows lists it, but DeskPilot found no program it can open. Usually harmless.
     case 'Unverified':
     case 'IncompleteMetadata':
-      return 'Listed only';
+      return t('Listed only');
     case 'MissingTarget':
-      return 'Missing';
+      return t('Missing');
     default:
       return availability;
   }
@@ -120,7 +121,7 @@ export function ApplicationCard({
         <span id={cardTitleId} className="app-card-title">
           {application.displayName}
         </span>
-        <span className="app-card-publisher">{application.publisher ?? 'Unknown Publisher'}</span>
+        <span className="app-card-publisher">{application.publisher ?? t('Unknown Publisher')}</span>
         <span className="app-card-version">{application.version ? `v${application.version}` : ''}</span>
         <span className={`app-row-status ${badgeClass}`}>
           {getAvailabilityLabel(application.availability)}
@@ -153,7 +154,7 @@ export function ApplicationCard({
 
       <div className="app-card-meta">
         <div className="app-card-publisher">
-          {application.publisher ?? 'Unknown Publisher'}
+          {application.publisher ?? t('Unknown Publisher')}
         </div>
         {application.version && (
           <div className="app-card-version">
@@ -163,7 +164,7 @@ export function ApplicationCard({
       </div>
 
       {application.sources && application.sources.length > 0 && (
-        <div className="app-card-sources" aria-label="Discovery sources">
+        <div className="app-card-sources" aria-label={t('Discovery sources')}>
           {application.sources.map((source, idx) => (
             <span key={idx} className="source-tag">
               {source}

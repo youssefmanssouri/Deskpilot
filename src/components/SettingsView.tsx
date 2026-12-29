@@ -8,6 +8,7 @@ import {
 } from '../lib/ipc';
 import { applyAppearance } from '../lib/appearance';
 import './SettingsView.css';
+import { applyLanguage, t, translateMessage, type LanguagePreference } from '../lib/i18n';
 
 /**
  * Builds a shortcut string ("Ctrl+Alt+K") from a key press, or returns null while only
@@ -46,6 +47,12 @@ const THEMES: { id: ThemePreference; label: string }[] = [
   { id: 'dark', label: 'Dark' },
 ];
 
+const LANGUAGES: { id: LanguagePreference; label: string }[] = [
+  { id: 'system', label: 'Use Windows setting' },
+  { id: 'en', label: 'English' },
+  { id: 'fr', label: 'Français' },
+];
+
 type Section = 'appearance' | 'apps' | 'launcher' | 'startup' | 'privacy';
 
 interface StartupNotice {
@@ -62,37 +69,37 @@ function getStartupNotice(status: StartupStatusDto): StartupNotice | null {
       return {
         kind: 'warning',
         message:
-          'DeskPilot found a stale startup entry from a previous installation. Automatic changes are disabled to protect your startup configuration.',
+          t('DeskPilot found a stale startup entry from a previous installation. Automatic changes are disabled to protect your startup configuration.'),
       };
     case 'otherInstall':
       return {
         kind: 'warning',
         message:
-          'Another DeskPilot installation is registered to start with Windows. Automatic changes are disabled here.',
+          t('Another DeskPilot installation is registered to start with Windows. Automatic changes are disabled here.'),
       };
     case 'unrecognized':
       return {
         kind: 'warning',
         message:
-          'The existing Windows startup entry is unrecognized. Automatic changes are disabled to avoid modifying it.',
+          t('The existing Windows startup entry is unrecognized. Automatic changes are disabled to avoid modifying it.'),
       };
     case 'unavailable':
       switch (status.errorCode) {
         case 'PERMISSION_DENIED':
           return {
             kind: 'error',
-            message: 'Permission denied while checking the Windows startup list.',
+            message: t('Permission denied while checking the Windows startup list.'),
           };
         case 'INVALID_STARTUP_STATE':
           return {
             kind: 'error',
-            message: "DeskPilot couldn't verify the Windows startup state.",
+            message: t('DeskPilot couldn\'t verify the Windows startup state.'),
           };
         case 'OPERATION_FAILED':
         default:
           return {
             kind: 'error',
-            message: "DeskPilot couldn't check the Windows startup list.",
+            message: t('DeskPilot couldn\'t check the Windows startup list.'),
           };
       }
   }
@@ -102,14 +109,14 @@ function startupMutationErrorMessage(err: unknown): string {
   const { code } = IpcError.fromResponse(err);
   switch (code) {
     case 'PERMISSION_DENIED':
-      return 'Permission denied while updating the Windows startup list.';
+      return t('Permission denied while updating the Windows startup list.');
     case 'STARTUP_CONFLICT':
-      return 'Another or stale DeskPilot startup entry already exists and was not modified.';
+      return t('Another or stale DeskPilot startup entry already exists and was not modified.');
     case 'INVALID_STARTUP_STATE':
-      return 'The current Windows startup state does not allow this change.';
+      return t('The current Windows startup state does not allow this change.');
     case 'OPERATION_FAILED':
     default:
-      return 'DeskPilot could not update the Windows startup list.';
+      return t('DeskPilot could not update the Windows startup list.');
   }
 }
 
@@ -143,7 +150,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
         setStartupUnconfirmed(false);
         applyAppearance(s);
       })
-      .catch((err) => setLoadError(IpcError.fromResponse(err).message || 'Settings could not be loaded.'));
+      .catch((err) => setLoadError(IpcError.fromResponse(err).message || t('Settings could not be loaded.')));
   }, []);
 
   useEffect(() => {
@@ -164,11 +171,12 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
       setSettings(next);
       setStartupUnconfirmed(false);
       applyAppearance(next);
+      applyLanguage(next.language);
       if (done) setNotice((n) => ({ ...n, [section]: done }));
       return true;
     } catch (err) {
       const message =
-        formatError?.(err) ?? (IpcError.fromResponse(err).message || 'That change could not be saved.');
+        formatError?.(err) ?? (IpcError.fromResponse(err).message || t('That change could not be saved.'));
       setErrors((e) => ({ ...e, [section]: message }));
       return false;
     } finally {
@@ -206,7 +214,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
 
   if (loadError) {
     return (
-      <div className="settings-view" role="region" aria-label="Settings">
+      <div className="settings-view" role="region" aria-label={t('Settings')}>
         <p className="settings-error" role="alert">
           {loadError}
         </p>
@@ -215,8 +223,8 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
   }
   if (!settings) {
     return (
-      <div className="settings-view" role="region" aria-label="Settings">
-        <p className="settings-muted">Loading settings…</p>
+      <div className="settings-view" role="region" aria-label={t('Settings')}>
+        <p className="settings-muted">{t('Loading settings…')}</p>
       </div>
     );
   }
@@ -229,37 +237,61 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
     ? {
         kind: 'error',
         message:
-          'The startup setting was updated, but its current status could not be confirmed. Automatic changes are paused until settings refresh.',
+          t('The startup setting was updated, but its current status could not be confirmed. Automatic changes are paused until settings refresh.'),
       }
     : getStartupNotice(settings.startupStatus);
 
   return (
-    <div className="settings-view" role="region" aria-label="Settings">
+    <div className="settings-view" role="region" aria-label={t('Settings')}>
       {/* Appearance */}
       <section className="settings-card" aria-labelledby="settings-appearance">
         <h2 id="settings-appearance" className="settings-card-title">
-          Appearance
+          {t('Appearance')}
         </h2>
 
         <div className="settings-row">
           <div className="settings-row-text">
             <span className="settings-row-label" id="settings-theme-label">
-              Theme
+              {t('Theme')}
             </span>
-            <span className="settings-row-help">Applies to DeskPilot and the quick launcher.</span>
+            <span className="settings-row-help">{t('Applies to DeskPilot and the quick launcher.')}</span>
           </div>
           <div className="settings-segmented" role="radiogroup" aria-labelledby="settings-theme-label">
-            {THEMES.map((t) => (
+            {THEMES.map((theme) => (
               <button
-                key={t.id}
+                key={theme.id}
                 type="button"
                 role="radio"
-                aria-checked={settings.theme === t.id}
-                className={settings.theme === t.id ? 'active' : ''}
+                aria-checked={settings.theme === theme.id}
+                className={settings.theme === theme.id ? 'active' : ''}
                 disabled={busy === 'appearance'}
-                onClick={() => settings.theme !== t.id && run('appearance', () => deskpilotApi.setTheme(t.id))}
+                onClick={() => settings.theme !== theme.id && run('appearance', () => deskpilotApi.setTheme(theme.id))}
               >
-                {t.label}
+                {t(theme.label)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-language-label">
+              {t('Language')}
+            </span>
+            <span className="settings-row-help">{t('Names of apps and files are never translated.')}</span>
+          </div>
+          <div className="settings-segmented" role="radiogroup" aria-labelledby="settings-language-label">
+            {LANGUAGES.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                role="radio"
+                aria-checked={settings.language === l.id}
+                className={settings.language === l.id ? 'active' : ''}
+                disabled={busy === 'appearance'}
+                onClick={() => settings.language !== l.id && run('appearance', () => deskpilotApi.setLanguage(l.id))}
+              >
+                {t(l.label)}
               </button>
             ))}
           </div>
@@ -268,12 +300,12 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
         <div className="settings-row">
           <div className="settings-row-text">
             <span className="settings-row-label" id="settings-glass-label">
-              Glass effect
+              {t('Glass effect')}
             </span>
             <span className="settings-row-help">
               {settings.glassSupported
-                ? 'Frosted window background (Windows 11 Mica). Applies the next time DeskPilot starts.'
-                : 'Needs Windows 11. DeskPilot uses a solid background on this PC.'}
+                ? t('Frosted window background (Windows 11 Mica). Applies the next time DeskPilot starts.')
+                : t('Needs Windows 11. DeskPilot uses a solid background on this PC.')}
             </span>
           </div>
           <button
@@ -288,7 +320,9 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
         </div>
         {glassPending && (
           <p className="settings-note" role="status">
-            Restart DeskPilot to {settings.glassEffect ? 'turn on' : 'turn off'} the glass effect.
+            {settings.glassEffect
+              ? t('Restart DeskPilot to turn on the glass effect.')
+              : t('Restart DeskPilot to turn off the glass effect.')}
           </p>
         )}
         {errors.appearance && (
@@ -301,17 +335,16 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
       {/* Apps */}
       <section className="settings-card" aria-labelledby="settings-apps">
         <h2 id="settings-apps" className="settings-card-title">
-          Apps
+          {t('Apps')}
         </h2>
 
         <div className="settings-row">
           <div className="settings-row-text">
             <span className="settings-row-label" id="settings-store-apps-label">
-              Microsoft Store apps (experimental)
+              {t('Microsoft Store apps')}
             </span>
             <span className="settings-row-help">
-              Also list apps such as Calculator, Settings and Terminal. Not yet validated on every Windows
-              version. Use Refresh in Apps to update an open list.
+              {t('Also list apps such as Calculator, Settings and Terminal. Use Refresh in Apps to update an open list.')}
             </span>
           </div>
           <button
@@ -334,15 +367,15 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
       {/* Quick launcher */}
       <section className="settings-card" aria-labelledby="settings-launcher">
         <h2 id="settings-launcher" className="settings-card-title">
-          Quick launcher
+          {t('Quick launcher')}
         </h2>
         <div className="settings-row">
           <div className="settings-row-text">
-            <span className="settings-row-label">Shortcut</span>
+            <span className="settings-row-label">{t('Shortcut')}</span>
             <span className="settings-row-help">
               {settings.shortcutRegistered
-                ? 'Opens the quick launcher from any app.'
-                : settings.shortcutMessage ?? 'The shortcut is not active.'}
+                ? t('Opens the quick launcher from any app.')
+                : (settings.shortcutMessage && translateMessage(settings.shortcutMessage)) ?? t('The shortcut is not active.')}
             </span>
           </div>
           {!recording ? (
@@ -360,7 +393,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
                   setRecording(true);
                 }}
               >
-                Change
+                {t('Change')}
               </button>
             </div>
           ) : (
@@ -370,7 +403,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
                 className="settings-capture"
                 tabIndex={0}
                 role="textbox"
-                aria-label="Press the new shortcut"
+                aria-label={t('Press the new shortcut')}
                 aria-live="polite"
                 onKeyDown={(e) => {
                   if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -384,7 +417,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
                   if (combo) setCaptured(combo);
                 }}
               >
-                {captured ?? 'Press the new shortcut…'}
+                {captured ?? t('Press the new shortcut…')}
               </div>
               <button
                 type="button"
@@ -395,32 +428,31 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
                   const ok = await run(
                     'launcher',
                     () => deskpilotApi.setLauncherShortcut(captured),
-                    `The quick launcher now opens with ${captured}.`
+                    t('The quick launcher now opens with {0}.', captured)
                   );
                   if (ok) setRecording(false);
                 }}
               >
-                Save
+                {t('Save')}
               </button>
               <button type="button" className="settings-button" onClick={() => setRecording(false)}>
-                Cancel
+                {t('Cancel')}
               </button>
             </div>
           )}
         </div>
         {recording && (
           <p className="settings-muted">
-            Use Ctrl, Alt or Win together with a letter, a digit, Space or F1–F24. Esc cancels.
+            {t('Use Ctrl, Alt or Win together with a letter, a digit, Space or F1–F24. Esc cancels.')}
           </p>
         )}
         <div className="settings-row">
           <div className="settings-row-text">
             <span className="settings-row-label" id="settings-files-label">
-              Find files and folders
+              {t('Find files and folders')}
             </span>
             <span className="settings-row-help">
-              Searches names in Desktop, Documents, Downloads, Pictures, Music and Videos. The list stays in
-              memory on this PC and file contents are never read.
+              {t('Searches names in Desktop, Documents, Downloads, Pictures, Music and Videos. The list stays in memory on this PC and file contents are never read.')}
             </span>
           </div>
           <button
@@ -448,15 +480,15 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
       {/* Startup */}
       <section className="settings-card" aria-labelledby="settings-startup">
         <h2 id="settings-startup" className="settings-card-title">
-          Startup
+          {t('Startup')}
         </h2>
         <div className="settings-row">
           <div className="settings-row-text">
             <span className="settings-row-label" id="settings-autostart-label">
-              Start with Windows
+              {t('Start with Windows')}
             </span>
             <span className="settings-row-help" id="settings-autostart-help">
-              Starts in the tray when you sign in, so the shortcut always works.
+              {t('Starts in the tray when you sign in, so the shortcut always works.')}
             </span>
           </div>
           <button
@@ -492,16 +524,15 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
       {/* Privacy */}
       <section className="settings-card" aria-labelledby="settings-privacy">
         <h2 id="settings-privacy" className="settings-card-title">
-          Privacy
+          {t('Privacy')}
         </h2>
         <div className="settings-row">
           <div className="settings-row-text">
             <span className="settings-row-label" id="settings-history-label">
-              Remember recent apps
+              {t('Remember recent apps')}
             </span>
             <span className="settings-row-help">
-              Remembers up to 100 apps you opened, when and how often, on this PC only. Turning this off also
-              deletes the list.
+              {t('Remembers up to 100 apps you opened, when and how often, on this PC only. Turning this off also deletes the list.')}
             </span>
           </div>
           <button
@@ -516,7 +547,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
               const ok = await run(
                 'privacy',
                 () => deskpilotApi.setHistoryEnabled(!settings.historyEnabled),
-                turningOff ? 'Recent apps are off and the list was deleted.' : undefined
+                turningOff ? t('Recent apps are off and the list was deleted.') : undefined
               );
               if (ok && turningOff) onHistoryCleared?.();
             }}

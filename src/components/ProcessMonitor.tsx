@@ -9,6 +9,7 @@ import {
 import { ProcessInspector } from './ProcessInspector';
 import { shortenPathMiddle } from './formatPath';
 import './ProcessMonitor.css';
+import { formatLocale, localizeQuantity, t } from '../lib/i18n';
 
 export type SortField = 'name' | 'pid' | 'memory' | 'cpuNow' | 'cpu' | 'status';
 export type SortDirection = 'asc' | 'desc';
@@ -36,18 +37,18 @@ export function formatWorkingSet(bytes: number | null | undefined): string {
     return '—';
   }
   if (bytes < 1024) {
-    return `${bytes} B`;
+    return localizeQuantity(`${bytes} B`);
   }
   const kb = bytes / 1024;
   if (kb < 1024) {
-    return `${kb.toFixed(1)} KB`;
+    return localizeQuantity(`${kb.toFixed(1)} KB`);
   }
   const mb = kb / 1024;
   if (mb < 1024) {
-    return `${mb.toFixed(1)} MB`;
+    return localizeQuantity(`${mb.toFixed(1)} MB`);
   }
   const gb = mb / 1024;
-  return `${gb.toFixed(2)} GB`;
+  return localizeQuantity(`${gb.toFixed(2)} GB`);
 }
 
 /**
@@ -58,7 +59,7 @@ export function formatCpuPercent(tenths: number | null | undefined): string {
   if (tenths === null || tenths === undefined || !Number.isFinite(tenths)) {
     return '—';
   }
-  return `${(Math.max(0, Math.min(1000, tenths)) / 10).toFixed(1)} %`;
+  return localizeQuantity(`${(Math.max(0, Math.min(1000, tenths)) / 10).toFixed(1)} %`);
 }
 
 /**
@@ -74,7 +75,7 @@ export function formatCpuTime(ms: number | null | undefined): string {
   }
   const seconds = ms / 1000;
   if (seconds < 60) {
-    return `${seconds.toFixed(1)} s`;
+    return localizeQuantity(`${seconds.toFixed(1)} s`);
   }
   const mins = Math.floor(seconds / 60);
   const remainingSecs = Math.floor(seconds % 60);
@@ -195,13 +196,13 @@ export function sortProcesses(
 export function getStatusBadge(status: ProcessQueryStatusDto): { label: string; className: string } {
   switch (status) {
     case 'full':
-      return { label: 'Full', className: 'status-badge status-badge-full' };
+      return { label: t('Full'), className: 'status-badge status-badge-full' };
     case 'partial':
-      return { label: 'Limited', className: 'status-badge status-badge-partial' };
+      return { label: t('Limited'), className: 'status-badge status-badge-partial' };
     case 'handleUnavailable':
-      return { label: 'Protected', className: 'status-badge status-badge-unavailable' };
+      return { label: t('Protected'), className: 'status-badge status-badge-unavailable' };
     case 'exited':
-      return { label: 'Exited', className: 'status-badge status-badge-exited' };
+      return { label: t('Exited'), className: 'status-badge status-badge-exited' };
     default:
       return { label: status, className: 'status-badge' };
   }
@@ -275,7 +276,7 @@ export function ProcessMonitor({
     } catch (err) {
       if (isMountedRef.current && requestId === requestIdRef.current) {
         const ipcErr = IpcError.fromResponse(err);
-        setErrorMsg(ipcErr.message || 'Failed to enumerate Windows processes.');
+        setErrorMsg(ipcErr.message || t('Failed to enumerate Windows processes.'));
       }
     } finally {
       if (requestId === requestIdRef.current) {
@@ -405,7 +406,7 @@ export function ProcessMonitor({
 
   const formattedCaptureTime = useMemo(() => {
     if (!capturedAtMs) return null;
-    return new Date(capturedAtMs).toLocaleTimeString();
+    return new Date(capturedAtMs).toLocaleTimeString(formatLocale());
   }, [capturedAtMs]);
 
   const getSortIndicator = (field: SortField) => {
@@ -421,13 +422,13 @@ export function ProcessMonitor({
     <div
       className={`process-monitor-container ${className}`.trim()}
       role="region"
-      aria-label="Running processes"
+      aria-label={t('Running processes')}
     >
       {/* Top Toolbar */}
       <div className="process-toolbar">
         <div className="process-search-wrapper">
           <label htmlFor="process-search-input" className="process-search-label">
-            Search Processes
+            {t('Search Processes')}
           </label>
           <div className="process-search-input-box">
             <svg
@@ -448,12 +449,12 @@ export function ProcessMonitor({
               id="process-search-input"
               className="process-search-input"
               type="search"
-              placeholder="Search by name, PID or location"
+              placeholder={t('Search by name, PID or location')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleSearchKeyDown}
               disabled={isLoading && !hasLoaded}
-              aria-label="Filter processes"
+              aria-label={t('Filter processes')}
             />
           </div>
         </div>
@@ -464,7 +465,7 @@ export function ProcessMonitor({
             className="process-refresh-button"
             onClick={() => void fetchProcesses()}
             disabled={isLoading}
-            aria-label="Refresh process list"
+            aria-label={t('Refresh process list')}
           >
             <svg
               className={`process-refresh-icon ${isLoading ? 'spinning' : ''}`}
@@ -478,20 +479,20 @@ export function ProcessMonitor({
             >
               <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
             </svg>
-            <span>{isLoading ? 'Updating…' : 'Refresh'}</span>
+            <span>{isLoading ? t('Updating…') : t('Refresh')}</span>
           </button>
         </div>
       </div>
 
       {/* Quick Filter Chips */}
-      <div className="process-quick-filters" role="group" aria-label="Process category quick filters">
+      <div className="process-quick-filters" role="group" aria-label={t('Process category quick filters')}>
         <button
           type="button"
           className={`process-filter-chip ${quickFilter === 'all' ? 'active' : ''}`}
           onClick={() => setQuickFilter('all')}
           aria-pressed={quickFilter === 'all'}
         >
-          All
+          {t('All')}
           <span className="process-filter-badge">{quickFilterCounts.all}</span>
         </button>
         <button
@@ -499,9 +500,9 @@ export function ProcessMonitor({
           className={`process-filter-chip ${quickFilter === 'highMemory' ? 'active' : ''}`}
           onClick={() => setQuickFilter('highMemory')}
           aria-pressed={quickFilter === 'highMemory'}
-          title="Processes using strictly greater than 100 MiB of working set memory"
+          title={t('Processes using strictly greater than 100 MiB of working set memory')}
         >
-          Over 100 MiB
+          {t('Over 100 MiB')}
           <span className="process-filter-badge">{quickFilterCounts.highMemory}</span>
         </button>
         <button
@@ -509,9 +510,9 @@ export function ProcessMonitor({
           className={`process-filter-chip ${quickFilter === 'restricted' ? 'active' : ''}`}
           onClick={() => setQuickFilter('restricted')}
           aria-pressed={quickFilter === 'restricted'}
-          title="Protected system services with handleUnavailable status"
+          title={t('Protected system services with handleUnavailable status')}
         >
-          Protected
+          {t('Protected')}
           <span className="process-filter-badge">{quickFilterCounts.restricted}</span>
         </button>
       </div>
@@ -520,15 +521,15 @@ export function ProcessMonitor({
       {errorMsg && (
         <div className="process-error-banner" role="alert">
           <div className="process-error-content">
-            <strong>Process Query Error:</strong> {errorMsg}
+            <strong>{t('Process Query Error:')}</strong> {errorMsg}
           </div>
           <button
             type="button"
             className="process-retry-button"
             onClick={() => void fetchProcesses()}
-            aria-label="Retry process enumeration"
+            aria-label={t('Retry process enumeration')}
           >
-            Retry
+            {t('Retry')}
           </button>
         </div>
       )}
@@ -536,28 +537,27 @@ export function ProcessMonitor({
       {/* Truncation Notice */}
       {isTruncated && (
         <div className="process-truncation-banner" role="status">
-          <strong>Notice:</strong> Process list truncated at 2,000 entries (total active:{' '}
-          {totalProcesses.toLocaleString()}). Retaining top candidates by name and PID.
+          <strong>{t('Notice:')}</strong>{' '}{t('Process list truncated at 2,000 entries (total active: {0}). Retaining top candidates by name and PID.', totalProcesses.toLocaleString(formatLocale()))}
         </div>
       )}
 
       {/* Telemetry Summary Bar */}
       {hasLoaded && !errorMsg && (
-        <div className="process-summary-bar" role="region" aria-label="Process summary metrics">
+        <div className="process-summary-bar" role="region" aria-label={t('Process summary metrics')}>
           <div className="process-summary-item">
-            Showing: <strong>{processes.length.toLocaleString()}</strong>
+            {t('Showing:')}{' '}<strong>{processes.length.toLocaleString(formatLocale())}</strong>
           </div>
           <div className="process-summary-item">
-            Running: <strong>{totalProcesses.toLocaleString()}</strong>
+            {t('Running:')}{' '}<strong>{totalProcesses.toLocaleString(formatLocale())}</strong>
           </div>
           {formattedCaptureTime && (
             <div className="process-summary-item">
-              Updated: <strong>{formattedCaptureTime}</strong>
+              {t('Updated:')}{' '}<strong>{formattedCaptureTime}</strong>
             </div>
           )}
           {(searchQuery.trim() || quickFilter !== 'all') && (
             <div className="process-summary-item">
-              Filtered Matches: <strong>{sortedProcesses.length.toLocaleString()}</strong>
+              {t('Filtered Matches:')}{' '}<strong>{sortedProcesses.length.toLocaleString(formatLocale())}</strong>
             </div>
           )}
         </div>
@@ -570,21 +570,21 @@ export function ProcessMonitor({
           {isLoading && !hasLoaded ? (
             <div className="process-loading-state" role="status">
               <div className="process-spinner" aria-hidden="true" />
-              <p>Reading running processes…</p>
+              <p>{t('Reading running processes…')}</p>
             </div>
           ) : processes.length === 0 && hasLoaded && !errorMsg ? (
             <div className="process-empty-state" role="status">
-              <p className="process-empty-title">No processes discovered.</p>
-              <p>Try refreshing the process list.</p>
+              <p className="process-empty-title">{t('No processes discovered.')}</p>
+              <p>{t('Try refreshing the process list.')}</p>
             </div>
           ) : sortedProcesses.length === 0 && processes.length > 0 ? (
             <div className="process-empty-state" role="status">
-              <p className="process-empty-title">No processes match your filter.</p>
-              <p>Clear or adjust your search query or quick filter.</p>
+              <p className="process-empty-title">{t('No processes match your filter.')}</p>
+              <p>{t('Clear or adjust your search query or quick filter.')}</p>
             </div>
           ) : (
             <div className="process-table-container">
-              <table className="process-table" aria-label="Running processes table">
+              <table className="process-table" aria-label={t('Running processes table')}>
                 <thead>
                   <tr>
                     <th
@@ -597,7 +597,7 @@ export function ProcessMonitor({
                         sortField === 'name' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
                       }
                     >
-                      Process {getSortIndicator('name')}
+                      {t('Process')}{' '}{getSortIndicator('name')}
                     </th>
                     <th
                       className="sortable align-right"
@@ -621,7 +621,7 @@ export function ProcessMonitor({
                         sortField === 'status' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
                       }
                     >
-                      Status {getSortIndicator('status')}
+                      {t('Status')}{' '}{getSortIndicator('status')}
                     </th>
                     <th
                       className="sortable align-right"
@@ -633,7 +633,7 @@ export function ProcessMonitor({
                         sortField === 'memory' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
                       }
                     >
-                      Memory {getSortIndicator('memory')}
+                      {t('Memory')}{' '}{getSortIndicator('memory')}
                     </th>
                     <th
                       className="sortable align-right"
@@ -641,7 +641,7 @@ export function ProcessMonitor({
                       onKeyDown={(e) => e.key === 'Enter' && handleSort('cpuNow')}
                       tabIndex={0}
                       role="columnheader"
-                      title="Share of all processors since the previous refresh"
+                      title={t('Share of all processors since the previous refresh')}
                       aria-sort={
                         sortField === 'cpuNow' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
                       }
@@ -658,10 +658,10 @@ export function ProcessMonitor({
                         sortField === 'cpu' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
                       }
                     >
-                      Total CPU time {getSortIndicator('cpu')}
+                      {t('Total CPU time')}{' '}{getSortIndicator('cpu')}
                     </th>
-                    <th role="columnheader">Created</th>
-                    <th role="columnheader">Executable Path</th>
+                    <th role="columnheader">{t('Created')}</th>
+                    <th role="columnheader">{t('Executable Path')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -703,7 +703,7 @@ export function ProcessMonitor({
                         <td className="process-mono-cell">{formatCreatedAt(proc.createdAt)}</td>
                         <td
                           className="process-path-cell"
-                          title={proc.executablePath ?? 'Path unavailable or restricted by operating system'}
+                          title={proc.executablePath ?? t('Path unavailable or restricted by operating system')}
                         >
                           {proc.executablePath ? shortenPathMiddle(proc.executablePath) : '—'}
                         </td>

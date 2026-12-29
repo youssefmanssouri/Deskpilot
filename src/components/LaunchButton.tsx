@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { launchApplication, IpcError, type LaunchResultDto } from '../lib/ipc';
+import { t } from '../lib/i18n';
 
 export type LaunchStatus = 'idle' | 'launching' | 'launched' | 'failed';
 
@@ -169,14 +170,14 @@ export function LaunchButton({
   const getButtonText = () => {
     switch (status) {
       case 'launching':
-        return 'Opening…';
+        return t('Opening…');
       case 'launched':
-        return displayPid ? `Opened (PID ${displayPid})` : 'Opened';
+        return displayPid ? t('Opened (PID {0})', displayPid) : t('Opened');
       case 'failed':
-        return "Couldn't open";
+        return t('Couldn\'t open');
       case 'idle':
       default:
-        return 'Open';
+        return t('Open');
     }
   };
 
@@ -188,9 +189,9 @@ export function LaunchButton({
       className={statusClass}
       onClick={handleClick}
       disabled={disabled || isLaunching}
-      aria-label={ariaLabel ?? `Open application ${applicationId}`}
+      aria-label={ariaLabel ?? t('Open application {0}', applicationId)}
       aria-busy={isLaunching}
-      title={displayError ? `Error: ${displayError}` : undefined}
+      title={displayError ? t('Error: {0}', displayError) : undefined}
     >
       {getButtonText()}
     </button>

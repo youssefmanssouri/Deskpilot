@@ -8,6 +8,7 @@ import {
   getStatusBadge,
 } from './ProcessMonitor';
 import './ProcessInspector.css';
+import { formatLocale, t } from '../lib/i18n';
 
 export interface ProcessInspectorProps {
   /** The selected process DTO to inspect, or null if no process is selected. */
@@ -24,15 +25,15 @@ export interface ProcessInspectorProps {
 export function getStatusExplanation(status: ProcessDto['status']): string {
   switch (status) {
     case 'full':
-      return 'DeskPilot can read all of the details below.';
+      return t('DeskPilot can read all of the details below.');
     case 'partial':
-      return 'Windows only shares some details for this process, so a few fields may be empty.';
+      return t('Windows only shares some details for this process, so a few fields may be empty.');
     case 'handleUnavailable':
-      return "Windows doesn't let normal apps read this process. That's expected for system services and apps running as administrator.";
+      return t('Windows doesn\'t let normal apps read this process. That\'s expected for system services and apps running as administrator.');
     case 'exited':
-      return 'This process ended while DeskPilot was reading the list.';
+      return t('This process ended while DeskPilot was reading the list.');
     default:
-      return 'Windows reported a status DeskPilot does not recognise.';
+      return t('Windows reported a status DeskPilot does not recognise.');
   }
 }
 
@@ -73,11 +74,11 @@ export function ProcessInspector({
     return (
       <aside
         className={`process-inspector ${className}`.trim()}
-        aria-label="Process details"
+        aria-label={t('Process details')}
         data-testid="process-inspector-empty"
       >
         <div className="process-inspector-header">
-          <h3 className="process-inspector-title">Details</h3>
+          <h3 className="process-inspector-title">{t('Details')}</h3>
         </div>
         <div className="process-inspector-body">
           <div className="process-inspector-empty">
@@ -95,9 +96,9 @@ export function ProcessInspector({
               <line x1="8" y1="21" x2="16" y2="21" />
               <line x1="12" y1="17" x2="12" y2="21" />
             </svg>
-            <h4 className="process-inspector-empty-title">No process selected</h4>
+            <h4 className="process-inspector-empty-title">{t('No process selected')}</h4>
             <p className="process-inspector-empty-text">
-              Select a process in the list to see its memory use, CPU time and location.
+              {t('Select a process in the list to see its memory use, CPU time and location.')}
             </p>
           </div>
         </div>
@@ -114,12 +115,12 @@ export function ProcessInspector({
   return (
     <aside
       className={`process-inspector ${className}`.trim()}
-      aria-label={`Details for ${process.name} (PID ${process.pid})`}
+      aria-label={t('Details for {0} (PID {1})', process.name, process.pid)}
       data-testid="process-inspector"
     >
       <div className="process-inspector-header">
         <div className="process-inspector-header-left">
-          <h3 className="process-inspector-title">Details</h3>
+          <h3 className="process-inspector-title">{t('Details')}</h3>
           <span className={`process-inspector-badge ${statusBadge.className}`} role="status">
             {statusBadge.label}
           </span>
@@ -129,7 +130,7 @@ export function ProcessInspector({
             type="button"
             className="process-inspector-close-btn"
             onClick={onClose}
-            aria-label="Close process inspector"
+            aria-label={t('Close process inspector')}
           >
             ×
           </button>
@@ -165,15 +166,15 @@ export function ProcessInspector({
           <div className="process-inspector-hero-content">
             <h4 className="process-inspector-name">{process.name}</h4>
             <div className="process-inspector-id-pills">
-              <span className="process-id-pill" title="Operating System Process ID">
-                PID: <strong>{process.pid}</strong>
+              <span className="process-id-pill" title={t('Operating System Process ID')}>
+                {t('PID:')}{' '}<strong>{process.pid}</strong>
               </span>
-              <span className="process-id-pill" title="Parent Process ID">
-                PPID: <strong>{process.parentPid}</strong>
+              <span className="process-id-pill" title={t('Parent Process ID')}>
+                {t('PPID:')}{' '}<strong>{process.parentPid}</strong>
               </span>
               {process.sessionId !== null && (
-                <span className="process-id-pill" title="Windows Terminal Services Session ID">
-                  Session: <strong>{process.sessionId}</strong>
+                <span className="process-id-pill" title={t('Windows Terminal Services Session ID')}>
+                  {t('Session:')}{' '}<strong>{process.sessionId}</strong>
                 </span>
               )}
             </div>
@@ -182,7 +183,7 @@ export function ProcessInspector({
 
         {/* Status Explanation Card */}
         <div className="process-inspector-section">
-          <h5 className="process-inspector-section-title">Query Status & Access Level</h5>
+          <h5 className="process-inspector-section-title">{t('Query Status & Access Level')}</h5>
           <div className="process-inspector-status-box">
             <p className="process-status-desc">{statusExplanation}</p>
           </div>
@@ -190,41 +191,41 @@ export function ProcessInspector({
 
         {/* Primary Telemetry Grid */}
         <div className="process-inspector-section">
-          <h5 className="process-inspector-section-title">Telemetry Ledger</h5>
+          <h5 className="process-inspector-section-title">{t('Telemetry Ledger')}</h5>
           <div className="process-inspector-grid">
             <div className="process-metric-tile">
-              <span className="process-metric-tile-label">Working Set Memory</span>
+              <span className="process-metric-tile-label">{t('Working Set Memory')}</span>
               <span className="process-metric-tile-value" data-testid="inspector-memory-formatted">
                 {formatWorkingSet(process.workingSetBytes)}
               </span>
               <span className="process-metric-tile-detail" data-testid="inspector-memory-bytes">
                 {process.workingSetBytes !== null && process.workingSetBytes !== undefined
-                  ? `${process.workingSetBytes.toLocaleString()} bytes`
-                  : 'Not reported by OS'}
+                  ? t('{0} bytes', process.workingSetBytes.toLocaleString(formatLocale()))
+                  : t('Not reported by OS')}
               </span>
             </div>
 
             <div className="process-metric-tile">
-              <span className="process-metric-tile-label">CPU now</span>
+              <span className="process-metric-tile-label">{t('CPU now')}</span>
               <span className="process-metric-tile-value" data-testid="inspector-cpu-now">
                 {formatCpuPercent(process.cpuPercentTenths)}
               </span>
               <span className="process-metric-tile-detail">
                 {process.cpuPercentTenths === null || process.cpuPercentTenths === undefined
-                  ? 'Measured from the next refresh'
-                  : 'Of all processors, since the last refresh'}
+                  ? t('Measured from the next refresh')
+                  : t('Of all processors, since the last refresh')}
               </span>
             </div>
 
             <div className="process-metric-tile">
-              <span className="process-metric-tile-label">Total CPU time</span>
+              <span className="process-metric-tile-label">{t('Total CPU time')}</span>
               <span className="process-metric-tile-value" data-testid="inspector-cpu-formatted">
                 {formatCpuTime(process.cpuTimeMs)}
               </span>
               <span className="process-metric-tile-detail" data-testid="inspector-cpu-ms">
                 {process.cpuTimeMs !== null && process.cpuTimeMs !== undefined
-                  ? `${process.cpuTimeMs.toLocaleString()} ms`
-                  : 'Not reported by OS'}
+                  ? t('{0} ms', process.cpuTimeMs.toLocaleString(formatLocale()))
+                  : t('Not reported by OS')}
               </span>
             </div>
           </div>
@@ -232,16 +233,16 @@ export function ProcessInspector({
 
         {/* Metadata Details List */}
         <div className="process-inspector-section">
-          <h5 className="process-inspector-section-title">Process Attributes</h5>
+          <h5 className="process-inspector-section-title">{t('Process Attributes')}</h5>
           <dl className="process-inspector-details-list">
             <div className="process-detail-item">
-              <dt>Created Timestamp</dt>
+              <dt>{t('Created Timestamp')}</dt>
               <dd className="process-mono-text" data-testid="inspector-created-at">
                 {formatCreatedAt(process.createdAt)}
               </dd>
             </div>
             <div className="process-detail-item">
-              <dt>Internal Identity Token</dt>
+              <dt>{t('Internal Identity Token')}</dt>
               <dd className="process-mono-text process-id-token" title={process.id} data-testid="inspector-id">
                 {process.id}
               </dd>
@@ -252,16 +253,16 @@ export function ProcessInspector({
         {/* Executable Path Section */}
         <div className="process-inspector-section">
           <div className="process-path-header">
-            <h5 className="process-inspector-section-title">Executable Binary Path</h5>
+            <h5 className="process-inspector-section-title">{t('Executable Binary Path')}</h5>
             {process.executablePath && hasClipboardSupport && (
               <button
                 type="button"
                 className="process-copy-path-btn"
                 onClick={handleCopyPath}
-                aria-label="Copy executable path to clipboard"
+                aria-label={t('Copy executable path to clipboard')}
                 data-testid="copy-path-button"
               >
-                {copied ? '✓ Copied' : 'Copy Path'}
+                {copied ? t('✓ Copied') : t('Copy Path')}
               </button>
             )}
           </div>
@@ -272,14 +273,14 @@ export function ProcessInspector({
               </code>
             ) : (
               <span className="process-path-unavailable" data-testid="inspector-executable-path-empty">
-                Path restricted by operating system security policies
+                {t('Path restricted by operating system security policies')}
               </span>
             )}
           </div>
         </div>
 
         {/* Restrained Read-Only Security Disclosure */}
-        <div className="process-inspector-disclosure" role="note" aria-label="Security Disclosure">
+        <div className="process-inspector-disclosure" role="note" aria-label={t('Security Disclosure')}>
           <div className="process-disclosure-badge">
             <svg
               width="14"
@@ -294,10 +295,10 @@ export function ProcessInspector({
             >
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             </svg>
-            <span>Read-Only Telemetry • Diagnostic Mode</span>
+            <span>{t('Read-Only Telemetry • Diagnostic Mode')}</span>
           </div>
           <p className="process-disclosure-text">
-            Operating system process boundary is strictly non-invasive. Process termination, suspension, and injection are disabled.
+            {t('Operating system process boundary is strictly non-invasive. Process termination, suspension, and injection are disabled.')}
           </p>
         </div>
       </div>

@@ -16,6 +16,7 @@ import {
   getGreeting,
 } from './components';
 import './App.css';
+import { applyLanguage, localizeQuantity, t, translateMessage, useLanguage } from './lib/i18n';
 
 /**
  * Returns the CSS modifier class for an availability state.
@@ -41,29 +42,29 @@ export function getHeaderInfo(
   switch (view) {
     case 'settings':
       return {
-        title: 'Settings',
-        subtitle: 'Theme, shortcut, startup and privacy.',
+        title: t('Settings'),
+        subtitle: t('Theme, shortcut, startup and privacy.'),
       };
     case 'home':
       return {
         title: getGreeting(now),
-        subtitle: 'Everything on this PC, one shortcut away.',
+        subtitle: t('Everything on this PC, one shortcut away.'),
       };
     case 'processes':
       return {
-        title: 'Processes',
-        subtitle: 'What is running on this PC right now. Read-only.',
+        title: t('Processes'),
+        subtitle: t('What is running on this PC right now. Read-only.'),
       };
     case 'system':
       return {
-        title: 'System',
-        subtitle: 'Processor, memory, drives and uptime.',
+        title: t('System'),
+        subtitle: t('Processor, memory, drives and uptime.'),
       };
     case 'applications':
     default:
       return {
-        title: 'Apps',
-        subtitle: 'Search, filter and open the apps installed on this PC.',
+        title: t('Apps'),
+        subtitle: t('Search, filter and open the apps installed on this PC.'),
       };
   }
 }
@@ -71,21 +72,21 @@ export function getHeaderInfo(
 function SidebarTelemetryPulse() {
   const shared = useSharedSystemMetrics();
   const uptimeStr = shared?.metrics ? formatUptime(shared.metrics.system.uptimeSeconds) : null;
-  const cpuStr = shared?.metrics ? `${shared.metrics.cpu.utilizationPercent.toFixed(1)}%` : null;
+  const cpuStr = shared?.metrics ? localizeQuantity(`${shared.metrics.cpu.utilizationPercent.toFixed(1)}%`) : null;
 
   return (
-    <div className="sidebar-pulse-card" role="region" aria-label="System summary">
+    <div className="sidebar-pulse-card" role="region" aria-label={t('System summary')}>
       <div className="sidebar-pulse-header">
         <span className="sidebar-pulse-dot" aria-hidden="true" />
-        <span>System</span>
+        <span>{t('System')}</span>
       </div>
       <div className="sidebar-pulse-metrics">
         <div className="sidebar-pulse-item">
-          <span className="sidebar-pulse-label">Uptime</span>
+          <span className="sidebar-pulse-label">{t('Uptime')}</span>
           <span className="sidebar-pulse-value">{uptimeStr ?? '—'}</span>
         </div>
         <div className="sidebar-pulse-item">
-          <span className="sidebar-pulse-label">CPU Load</span>
+          <span className="sidebar-pulse-label">{t('CPU Load')}</span>
           <span className="sidebar-pulse-value">{cpuStr ?? '—'}</span>
         </div>
       </div>
@@ -116,7 +117,11 @@ function AppContent() {
     deskpilotApi.getLauncherShortcut().then(setShortcut).catch(() => {});
     deskpilotApi
       .getSettings()
-      .then((s) => s && applyAppearance(s))
+      .then((s) => {
+        if (!s) return;
+        applyAppearance(s);
+        applyLanguage(s.language);
+      })
       .catch(() => {});
   }, []);
 
@@ -209,7 +214,7 @@ function AppContent() {
   return (
     <div className="app-shell">
       {/* Persistent Navigation Sidebar */}
-      <aside className="app-sidebar" aria-label="Main Navigation">
+      <aside className="app-sidebar" aria-label={t('Main Navigation')}>
         <div className="app-sidebar-top">
           <div className="app-sidebar-brand">
             {/* DeskPilot "dp" monogram; source of truth: docs/brand/deskpilot-mark.svg */}
@@ -220,19 +225,19 @@ function AppContent() {
             </svg>
             <span className="app-brand-title">DeskPilot</span>
             {appStatus && (
-              <span className="app-brand-badge" title={`Core v${appStatus.version} (${appStatus.environment})`}>
+              <span className="app-brand-badge" title={t('Core v{0} ({1})', appStatus.version, appStatus.environment)}>
                 {`v${appStatus.version}`}
               </span>
             )}
           </div>
 
-          <nav className="app-sidebar-nav" aria-label="Views">
+          <nav className="app-sidebar-nav" aria-label={t('Views')}>
             <button
               type="button"
               className={`app-nav-button ${activeView === 'home' ? 'active' : ''}`}
               onClick={() => setActiveView('home')}
               aria-current={activeView === 'home' ? 'page' : undefined}
-              aria-label="Home"
+              aria-label={t('Home')}
             >
               <svg
                 className="app-nav-icon"
@@ -249,7 +254,7 @@ function AppContent() {
                 <rect x="14" y="12" width="7" height="9" rx="2" />
                 <rect x="3" y="16" width="7" height="5" rx="2" />
               </svg>
-              <span className="app-nav-label">Home</span>
+              <span className="app-nav-label">{t('Home')}</span>
             </button>
 
             <button
@@ -257,7 +262,7 @@ function AppContent() {
               className={`app-nav-button ${activeView === 'applications' ? 'active' : ''}`}
               onClick={() => setActiveView('applications')}
               aria-current={activeView === 'applications' ? 'page' : undefined}
-              aria-label="Apps"
+              aria-label={t('Apps')}
             >
               <svg
                 className="app-nav-icon"
@@ -273,7 +278,7 @@ function AppContent() {
                 <line x1="3" y1="9" x2="21" y2="9" />
                 <line x1="9" y1="21" x2="9" y2="9" />
               </svg>
-              <span className="app-nav-label">Apps</span>
+              <span className="app-nav-label">{t('Apps')}</span>
             </button>
 
             <button
@@ -281,7 +286,7 @@ function AppContent() {
               className={`app-nav-button ${activeView === 'processes' ? 'active' : ''}`}
               onClick={() => setActiveView('processes')}
               aria-current={activeView === 'processes' ? 'page' : undefined}
-              aria-label="Processes"
+              aria-label={t('Processes')}
             >
               <svg
                 className="app-nav-icon"
@@ -296,7 +301,7 @@ function AppContent() {
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
               </svg>
-              <span className="app-nav-label">Processes</span>
+              <span className="app-nav-label">{t('Processes')}</span>
             </button>
 
             <button
@@ -304,7 +309,7 @@ function AppContent() {
               className={`app-nav-button ${activeView === 'system' ? 'active' : ''}`}
               onClick={() => setActiveView('system')}
               aria-current={activeView === 'system' ? 'page' : undefined}
-              aria-label="System"
+              aria-label={t('System')}
             >
               <svg
                 className="app-nav-icon"
@@ -318,7 +323,7 @@ function AppContent() {
               >
                 <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
               </svg>
-              <span className="app-nav-label">System</span>
+              <span className="app-nav-label">{t('System')}</span>
             </button>
           </nav>
         </div>
@@ -329,7 +334,7 @@ function AppContent() {
             className={`app-nav-button ${activeView === 'settings' ? 'active' : ''}`}
             onClick={() => setActiveView('settings')}
             aria-current={activeView === 'settings' ? 'page' : undefined}
-            aria-label="Settings"
+            aria-label={t('Settings')}
           >
             <svg
               className="app-nav-icon"
@@ -348,21 +353,21 @@ function AppContent() {
               <circle cx="15" cy="12" r="2" />
               <circle cx="8" cy="18" r="2" />
             </svg>
-            <span className="app-nav-label">Settings</span>
+            <span className="app-nav-label">{t('Settings')}</span>
           </button>
           {shortcut && (
             <div
               className={`sidebar-launcher-hint ${shortcut.registered ? '' : 'warning'}`.trim()}
               role="status"
-              title={shortcut.message ?? undefined}
+              title={shortcut.message ? translateMessage(shortcut.message) : undefined}
             >
               {shortcut.registered ? (
                 <>
                   <kbd>{shortcut.accelerator}</kbd>
-                  <span>opens the quick launcher from anywhere</span>
+                  <span>{t('opens the quick launcher from anywhere')}</span>
                 </>
               ) : (
-                <span>Quick launcher shortcut unavailable. Hover for details.</span>
+                <span>{t('Quick launcher shortcut unavailable. Hover for details.')}</span>
               )}
             </div>
           )}
@@ -389,9 +394,7 @@ function AppContent() {
           <div className="container">
             {isElevated && (
               <div className="app-elevation-banner" role="alert">
-                <strong>DeskPilot is running as administrator.</strong> Apps you launch from it
-                also get administrator rights. For everyday use, close DeskPilot and open it
-                normally.
+                <strong>{t('DeskPilot is running as administrator.')}</strong>{' '}{t('Apps you launch from it also get administrator rights. For everyday use, close DeskPilot and open it normally.')}
               </div>
             )}
             <ApplicationCatalog
@@ -407,6 +410,7 @@ function AppContent() {
 }
 
 function App() {
+  useLanguage();
   return (
     <SystemMetricsProvider defaultRefreshMode="5s">
       <AppContent />
