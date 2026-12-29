@@ -7,6 +7,7 @@ import { canLaunch, canRunAsAdmin } from './launchPolicy';
 import type { PreferenceEdit } from './useAppPreferences';
 import { describeLaunchError } from './launchErrorDescription';
 import './ApplicationInspector.css';
+import { t } from '../lib/i18n';
 
 export interface ApplicationInspectorProps {
   application: ApplicationDto | null;
@@ -47,19 +48,19 @@ function AliasForm({
         void onSave(trimmed || null).then((saved) => saved && setDraft(trimmed.toLowerCase()));
       }}
     >
-      <label htmlFor={id}>Search alias</label>
+      <label htmlFor={id}>{t('Search alias')}</label>
       <input
         id={id}
         type="text"
         value={draft}
         maxLength={20}
-        placeholder="e.g. ps"
+        placeholder={t('e.g. ps')}
         autoComplete="off"
         spellCheck={false}
         onChange={(e) => setDraft(e.target.value)}
       />
       <button type="submit" className="settings-button" disabled={disabled || trimmed === alias}>
-        Save alias
+        {t('Save alias')}
       </button>
     </form>
   );
@@ -87,7 +88,7 @@ function RunAsAdminButton({ application }: { application: ApplicationDto }) {
           }
         }}
       >
-        {busy ? 'Waiting for Windows…' : 'Run as administrator'}
+        {busy ? t('Waiting for Windows…') : t('Run as administrator')}
       </button>
       {error && (
         <p className="home-error" role="alert">
@@ -125,11 +126,11 @@ export function ApplicationInspector({
     return (
       <aside
         className={`app-inspector ${className}`.trim()}
-        aria-label="Details"
+        aria-label={t('Details')}
         data-testid="application-inspector-empty"
       >
         <div className="app-inspector-header">
-          <h3 className="app-inspector-title">Details</h3>
+          <h3 className="app-inspector-title">{t('Details')}</h3>
         </div>
         <div className="app-inspector-body">
           <div className="app-inspector-empty">
@@ -147,9 +148,9 @@ export function ApplicationInspector({
               <line x1="8" y1="21" x2="16" y2="21" />
               <line x1="12" y1="17" x2="12" y2="21" />
             </svg>
-            <h4 className="app-inspector-empty-title">No app selected</h4>
+            <h4 className="app-inspector-empty-title">{t('No app selected')}</h4>
             <p className="app-inspector-empty-text">
-              Select an app on the left to see its details and open it.
+              {t('Select an app on the left to see its details and open it.')}
             </p>
           </div>
         </div>
@@ -164,11 +165,11 @@ export function ApplicationInspector({
   return (
     <aside
       className={`app-inspector ${className}`.trim()}
-      aria-label={`Details for ${application.displayName}`}
+      aria-label={t('Details for {0}', application.displayName)}
       data-testid="application-inspector"
     >
       <div className="app-inspector-header">
-        <h3 className="app-inspector-title">Details</h3>
+        <h3 className="app-inspector-title">{t('Details')}</h3>
         <span className={`badge ${badgeClass}`} role="status">
           {getAvailabilityLabel(application.availability)}
         </span>
@@ -185,7 +186,7 @@ export function ApplicationInspector({
           <div className="app-inspector-hero-info">
             <h4 className="app-inspector-app-name">{application.displayName}</h4>
             <span className="app-inspector-publisher">
-              {application.publisher ?? 'Unknown Publisher'}
+              {application.publisher ?? t('Unknown Publisher')}
             </span>
           </div>
         </div>
@@ -198,7 +199,7 @@ export function ApplicationInspector({
             status={launchStatus}
             launchedPid={launchedPid}
             errorMessage={launchErrorMessage}
-            ariaLabel={`Open ${application.displayName}`}
+            ariaLabel={t('Open {0}', application.displayName)}
             onLaunch={onLaunchRequest}
             onSuccess={(pid) => onLaunchSuccess?.(application.id, pid)}
             onError={(err) => onLaunchError?.(application.id, err)}
@@ -218,9 +219,9 @@ export function ApplicationInspector({
                 type="button"
                 className="retry-button"
                 onClick={() => onLaunchRequest?.()}
-                aria-label={`Try opening ${application.displayName} again`}
+                aria-label={t('Try opening {0} again', application.displayName)}
               >
-                Try again
+                {t('Try again')}
               </button>
             </div>
           )}
@@ -228,18 +229,18 @@ export function ApplicationInspector({
           <p className="app-inspector-shortcut-hint">
             {!isLaunchDisabled ? (
               <>
-                Press <kbd>Enter</kbd> to open the selected app
+                {t('Press')}{' '}<kbd>{t('Enter')}</kbd>{' '}{t('to open the selected app')}
               </>
             ) : application.availability === 'MissingTarget' ? (
-              "This app can't be opened because its program file is missing."
+              t('This app can\'t be opened because its program file is missing.')
             ) : (
-              'Windows lists this entry, but DeskPilot found no program to open for it. That is normal for drivers, runtimes and updates.'
+              t('Windows lists this entry, but DeskPilot found no program to open for it. That is normal for drivers, runtimes and updates.')
             )}
           </p>
         </div>
 
         {onEditPreference && (
-          <div className="app-inspector-preferences" role="group" aria-label="Your choices">
+          <div className="app-inspector-preferences" role="group" aria-label={t('Your choices')}>
             <div className="app-inspector-preference-buttons">
               {(!isLaunchDisabled || preference?.pinned) && (
                 <button
@@ -248,7 +249,7 @@ export function ApplicationInspector({
                   disabled={isSavingPreference}
                   onClick={() => void onEditPreference({ kind: 'pinned', value: !preference?.pinned })}
                 >
-                  {preference?.pinned ? 'Unpin' : 'Pin to Home'}
+                  {preference?.pinned ? t('Unpin') : t('Pin to Home')}
                 </button>
               )}
               <button
@@ -257,7 +258,7 @@ export function ApplicationInspector({
                 disabled={isSavingPreference}
                 onClick={() => void onEditPreference({ kind: 'hidden', value: !preference?.hidden })}
               >
-                {preference?.hidden ? 'Show again' : 'Hide'}
+                {preference?.hidden ? t('Show again') : t('Hide')}
               </button>
             </div>
             {(!isLaunchDisabled || preference?.alias) && (
@@ -277,30 +278,30 @@ export function ApplicationInspector({
         )}
 
         {/* Metadata Ledger */}
-        <div className="app-inspector-ledger" role="region" aria-label="Metadata Details">
+        <div className="app-inspector-ledger" role="region" aria-label={t('Metadata Details')}>
           <div className="app-inspector-ledger-row">
-            <span className="app-inspector-ledger-key">Publisher:</span>
+            <span className="app-inspector-ledger-key">{t('Publisher:')}</span>
             <span className="app-inspector-ledger-value">
-              {application.publisher ?? 'Unknown Publisher'}
+              {application.publisher ?? t('Unknown Publisher')}
             </span>
           </div>
 
           <div className="app-inspector-ledger-row">
-            <span className="app-inspector-ledger-key">Version:</span>
+            <span className="app-inspector-ledger-key">{t('Version:')}</span>
             <span className="app-inspector-ledger-value">
-              {application.version ? `v${application.version}` : 'Unspecified'}
+              {application.version ? `v${application.version}` : t('Unspecified')}
             </span>
           </div>
 
           <div className="app-inspector-ledger-row">
-            <span className="app-inspector-ledger-key">Status:</span>
+            <span className="app-inspector-ledger-key">{t('Status:')}</span>
             <span className="app-inspector-ledger-value">
-              {application.isInstalled ? 'Installed Application' : 'Unregistered'}
+              {application.isInstalled ? t('Installed Application') : t('Unregistered')}
             </span>
           </div>
 
           <div className="app-inspector-ledger-row">
-            <span className="app-inspector-ledger-key">Availability:</span>
+            <span className="app-inspector-ledger-key">{t('Availability:')}</span>
             <span className="app-inspector-ledger-value">
               {getAvailabilityLabel(application.availability)}
             </span>
@@ -310,9 +311,9 @@ export function ApplicationInspector({
 
         {/* Provenance: where the app was found, plus its internal id. Collapsed by default. */}
         <details className="app-inspector-provenance">
-          <summary>Where DeskPilot found it</summary>
+          <summary>{t('Where DeskPilot found it')}</summary>
           {application.sources && application.sources.length > 0 && (
-            <div className="app-inspector-sources-tags" aria-label="Discovery Sources">
+            <div className="app-inspector-sources-tags" aria-label={t('Discovery Sources')}>
               {application.sources.map((src, idx) => (
                 <span key={idx} className="app-inspector-source-pill">
                   {src}
@@ -321,7 +322,7 @@ export function ApplicationInspector({
             </div>
           )}
           <span className="app-inspector-id-pill" title={application.id}>
-            ID: {application.id}
+            {t('ID: {0}', application.id)}
           </span>
         </details>
 

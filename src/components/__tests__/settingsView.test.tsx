@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { render, screen, within, fireEvent, cleanup, act } from '@testing-library/react';
 import * as tauriCore from '@tauri-apps/api/core';
 import { SettingsView, shortcutFromKeyEvent } from '../SettingsView';
+import { getLanguage } from '../../lib/i18n';
 import { applyAppearance, applyCachedTheme } from '../../lib/appearance';
 import type { SettingsDto } from '../../lib/ipc';
 
@@ -23,6 +24,7 @@ const base: SettingsDto = {
   glassSupported: true,
   glassActive: false,
   storeApps: false,
+  language: 'system',
   fileSearch: true,
 };
 
@@ -66,6 +68,9 @@ function backend(
         return state;
       case 'set_file_search':
         state = { ...state, fileSearch: a.enabled as boolean };
+        return state;
+      case 'set_language':
+        state = { ...state, language: a.language as SettingsDto['language'] };
         return state;
       case 'set_store_apps':
         state = { ...state, storeApps: a.enabled as boolean };
@@ -138,7 +143,7 @@ describe('SettingsView', () => {
     backend();
     render(<SettingsView />);
     const dark = await screen.findByRole('radio', { name: 'Dark' });
-    expect(screen.getByRole('radio', { name: 'Use Windows setting' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(screen.getByRole('radiogroup', { name: 'Theme' })).getByRole('radio', { name: 'Use Windows setting' }).getAttribute('aria-checked')).toBe('true');
 
     await act(async () => {
       fireEvent.click(dark);
@@ -497,10 +502,26 @@ describe('SettingsView', () => {
     expect(screen.getByRole('status').textContent).toContain('Restart DeskPilot to turn on the glass effect');
   });
 
-  it('store apps: off by default and toggled through the backend', async () => {
+  it('language: switches to French through the backend and back', async () => {
     backend();
     render(<SettingsView />);
-    const toggle = await screen.findByRole('switch', { name: 'Microsoft Store apps (experimental)' });
+    const french = await screen.findByRole('radio', { name: 'Français' });
+    await act(async () => {
+      fireEvent.click(french);
+    });
+    expect(calls('set_language')[0][1]).toEqual({ language: 'fr' });
+    expect(getLanguage()).toBe('fr');
+    expect(document.documentElement.lang).toBe('fr');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: 'English' }));
+    });
+    expect(getLanguage()).toBe('en');
+  });
+
+  it('store apps: toggled through the backend', async () => {
+    backend();
+    render(<SettingsView />);
+    const toggle = await screen.findByRole('switch', { name: 'Microsoft Store apps' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     await act(async () => {
       fireEvent.click(toggle);
@@ -512,7 +533,7 @@ describe('SettingsView', () => {
   it('store apps: shows the backend error when the change cannot be saved', async () => {
     backend({}, { set_store_apps: 'Settings could not be saved' });
     render(<SettingsView />);
-    const toggle = await screen.findByRole('switch', { name: 'Microsoft Store apps (experimental)' });
+    const toggle = await screen.findByRole('switch', { name: 'Microsoft Store apps' });
     await act(async () => {
       fireEvent.click(toggle);
     });

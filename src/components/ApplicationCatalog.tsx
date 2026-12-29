@@ -17,6 +17,7 @@ import { useApplicationLauncher } from './useApplicationLauncher';
 import { useAppPreferences } from './useAppPreferences';
 import { canLaunch } from './launchPolicy';
 import './ApplicationCatalog.css';
+import { t, translateMessage } from '../lib/i18n';
 
 export type CatalogView = 'home' | 'applications' | 'processes' | 'system' | 'settings';
 
@@ -251,7 +252,7 @@ export function ApplicationCatalog({
         );
       })
       .catch((err) => {
-        setHistoryError(IpcError.fromResponse(err).message || 'Recent apps could not be loaded.');
+        setHistoryError(IpcError.fromResponse(err).message || t('Recent apps could not be loaded.'));
       })
       .finally(() => setHistoryLoaded(true));
   }, [activeView]);
@@ -262,7 +263,7 @@ export function ApplicationCatalog({
       .clearLaunchHistory()
       .then(() => setHistory([]))
       .catch((err) => {
-        setHistoryError(IpcError.fromResponse(err).message || 'Recent apps could not be cleared.');
+        setHistoryError(IpcError.fromResponse(err).message || t('Recent apps could not be cleared.'));
       });
   }, []);
 
@@ -285,7 +286,7 @@ export function ApplicationCatalog({
     } catch (err) {
       if (requestId === discoveryRequestIdRef.current) {
         const ipcErr = IpcError.fromResponse(err);
-        setErrorMsg(ipcErr.message || 'Applications could not be loaded.');
+        setErrorMsg(ipcErr.message || t('Applications could not be loaded.'));
       }
     } finally {
       if (requestId === discoveryRequestIdRef.current) {
@@ -486,20 +487,20 @@ export function ApplicationCatalog({
           onClearHistory={clearHistory}
         />
       ) : activeView === 'system' ? (
-        <div id="panel-system" role="region" aria-label="System">
+        <div id="panel-system" role="region" aria-label={t('System')}>
           <SystemMonitor />
         </div>
       ) : activeView === 'processes' ? (
-        <div id="panel-processes" role="region" aria-label="Processes">
+        <div id="panel-processes" role="region" aria-label={t('Processes')}>
           {/* Refreshes every 5 s so the CPU % column (measured between snapshots) fills in. */}
           <ProcessMonitor pollingIntervalMs={5000} />
         </div>
       ) : (
-        <div id="panel-applications" role="region" aria-label="Apps" className="catalog-tab-content">
+        <div id="panel-applications" role="region" aria-label={t('Apps')} className="catalog-tab-content">
           <div className="catalog-toolbar">
             <div className="catalog-search-wrapper">
               <label htmlFor="catalog-search-input" className="visually-hidden">
-                Search applications
+                {t('Search applications')}
               </label>
               <svg
                 className="catalog-search-icon"
@@ -521,14 +522,14 @@ export function ApplicationCatalog({
                 type="search"
                 placeholder={
                   visibleApps.length > 0
-                    ? `Search ${visibleApps.length} apps by name or publisher`
-                    : 'Search apps by name or publisher'
+                    ? t('Search {0} apps by name or publisher', visibleApps.length)
+                    : t('Search apps by name or publisher')
                 }
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
                 onKeyDown={handleSearchKeyDown}
                 disabled={isLoading && !hasDiscovered}
-                aria-label="Search applications"
+                aria-label={t('Search applications')}
                 aria-controls="catalog-app-list"
               />
               <kbd className="catalog-search-hotkey" aria-hidden="true">Ctrl K</kbd>
@@ -539,9 +540,9 @@ export function ApplicationCatalog({
               className="refresh-button"
               onClick={fetchDiscovery}
               disabled={isLoading}
-              aria-label="Refresh catalog"
+              aria-label={t('Refresh catalog')}
               aria-busy={isLoading}
-              title="Scan the Start menu and registry again"
+              title={t('Scan the Start menu and registry again')}
             >
               <svg
                 width="16"
@@ -563,7 +564,7 @@ export function ApplicationCatalog({
 
           {hasDiscovered && !errorMsg && (
             <div className="catalog-filters">
-              <div className="catalog-status-filters" role="group" aria-label="Filter by status">
+              <div className="catalog-status-filters" role="group" aria-label={t('Filter by status')}>
                 {statusChips.map((f) => (
                   <button
                     key={f.id}
@@ -572,7 +573,7 @@ export function ApplicationCatalog({
                     onClick={() => setActiveStatusFilter(f.id)}
                     aria-pressed={statusFilter === f.id}
                   >
-                    {f.label}
+                    {t(f.label)}
                     <span className="filter-chip-count" aria-hidden="true">
                       {f.count}
                     </span>
@@ -580,7 +581,7 @@ export function ApplicationCatalog({
                 ))}
               </div>
               <label htmlFor="catalog-source-select" className="visually-hidden">
-                Where the app was found
+                {t('Where the app was found')}
               </label>
               <select
                 id="catalog-source-select"
@@ -590,30 +591,32 @@ export function ApplicationCatalog({
               >
                 {SOURCE_FILTERS.map((f) => (
                   <option key={f.id} value={f.id}>
-                    {f.label}
+                    {t(f.label)}
                   </option>
                 ))}
               </select>
               <span className="catalog-count-indicator" aria-live="polite">
                 {visibleApps.length === filteredApps.length && statusFilter !== 'hidden'
-                  ? `Showing ${filteredApps.length} ${filteredApps.length === 1 ? 'app' : 'apps'}`
-                  : `Showing ${filteredApps.length} of ${statusFilter === 'hidden' ? applications.length : visibleApps.length} apps`}
+                  ? filteredApps.length === 1
+                    ? t('Showing 1 app')
+                    : t('Showing {0} apps', filteredApps.length)
+                  : t('Showing {0} of {1} apps', filteredApps.length, statusFilter === 'hidden' ? applications.length : visibleApps.length)}
               </span>
             </div>
           )}
 
           {errorMsg && (
             <div className="error-banner" role="alert">
-              <p className="error-message">Applications could not be loaded.</p>
+              <p className="error-message">{t('Applications could not be loaded.')}</p>
               <p className="error-detail">{errorMsg}</p>
               <div className="error-actions">
                 <button
                   type="button"
                   className="retry-button"
                   onClick={fetchDiscovery}
-                  aria-label="Retry application discovery"
+                  aria-label={t('Retry application discovery')}
                 >
-                  Retry
+                  {t('Retry')}
                 </button>
               </div>
             </div>
@@ -621,10 +624,10 @@ export function ApplicationCatalog({
 
           {partialFailures.length > 0 && (
             <div className="warning-banner" role="status">
-              <strong>Partial Discovery Notice:</strong> Some registry or directory locations could not be scanned:
+              <strong>{t('Partial Discovery Notice:')}</strong>{' '}{t('Some registry or directory locations could not be scanned:')}
               <ul>
                 {partialFailures.map((failure, idx) => (
-                  <li key={idx}>{failure}</li>
+                  <li key={idx}>{translateMessage(failure)}</li>
                 ))}
               </ul>
             </div>
@@ -632,26 +635,26 @@ export function ApplicationCatalog({
 
           {isLoading && !hasDiscovered ? (
             <div className="loading-state" role="status">
-              <p>Loading applications...</p>
+              <p>{t('Loading applications...')}</p>
             </div>
           ) : applications.length === 0 && hasDiscovered && !errorMsg ? (
             <div className="empty-state" role="status">
-              <p className="empty-title">No applications found.</p>
-              <p className="empty-subtitle">Try refreshing the application catalog.</p>
+              <p className="empty-title">{t('No applications found.')}</p>
+              <p className="empty-subtitle">{t('Try refreshing the application catalog.')}</p>
             </div>
           ) : (
             <div className="catalog-master-detail">
               <div className="catalog-master-pane">
                 {filteredApps.length === 0 ? (
                   <div className="empty-state" role="status">
-                    <p>No applications match your filter.</p>
+                    <p>{t('No applications match your filter.')}</p>
                   </div>
                 ) : (
                   <div
                     id="catalog-app-list"
                     className="catalog-list"
                     role="listbox"
-                    aria-label="Apps"
+                    aria-label={t('Apps')}
                   >
                     {filteredApps.map((app, index) => {
                       const isSelected = selectedAppId === app.id;
@@ -676,26 +679,26 @@ export function ApplicationCatalog({
 
                 {hasDiscovered && !errorMsg && (
                   <details className="catalog-discovery-details">
-                    <summary>Discovery details</summary>
-                    <div className="summary-bar" role="region" aria-label="Catalog summary metrics">
+                    <summary>{t('Discovery details')}</summary>
+                    <div className="summary-bar" role="region" aria-label={t('Catalog summary metrics')}>
                       <div className="summary-item">
-                        Found: <strong>{counts.total}</strong>
+                        {t('Found:')}{' '}<strong>{counts.total}</strong>
                       </div>
                       <div className="summary-item">
-                        Ready: <strong className="summary-value-available">{counts.available}</strong>
+                        {t('Ready:')}{' '}<strong className="summary-value-available">{counts.available}</strong>
                       </div>
                       <div className="summary-item">
-                        Listed only:{' '}
+                        {t('Listed only:')}{' '}
                         <strong className="summary-value-incomplete">{counts.unverified + counts.incomplete}</strong>
                       </div>
                       {counts.missing > 0 && (
                         <div className="summary-item">
-                          Missing: <strong className="summary-value-missing">{counts.missing}</strong>
+                          {t('Missing:')}{' '}<strong className="summary-value-missing">{counts.missing}</strong>
                         </div>
                       )}
                     </div>
                     {scannedSources.length > 0 && (
-                      <div className="sources-list" aria-label="Scanned sources">
+                      <div className="sources-list" aria-label={t('Scanned sources')}>
                         {scannedSources.map((source, idx) => (
                           <span key={idx} className="source-pill">
                             ✓ {source}

@@ -7,6 +7,7 @@ import { formatBytes, formatUptime } from './SystemMonitor';
 import type { ActiveLaunchState } from './useApplicationLauncher';
 import { useSharedSystemMetrics } from './useSystemMetrics';
 import './HomeView.css';
+import { localizeQuantity, t } from '../lib/i18n';
 
 /** Maximum recent launches kept, matching the backend's MAX_HISTORY_ENTRIES. */
 export const MAX_RECENT_ENTRIES = 100;
@@ -18,22 +19,22 @@ export const DRIVE_ATTENTION_PERCENT = 75;
 /** "Good morning" (05:00-11:59), "Good afternoon" (12:00-17:59), "Good evening" otherwise. */
 export function getGreeting(now: Date = new Date()): string {
   const h = now.getHours();
-  if (h >= 5 && h < 12) return 'Good morning';
-  if (h >= 12 && h < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (h >= 5 && h < 12) return t('Good morning');
+  if (h >= 12 && h < 18) return t('Good afternoon');
+  return t('Good evening');
 }
 
 /** Short relative time: "Just now", "5 min ago", "3 h ago", "Yesterday", "4 days ago". */
 export function formatRelativeTime(thenMs: number, nowMs: number = Date.now()): string {
   const diff = Math.max(0, nowMs - thenMs);
   const min = Math.floor(diff / 60_000);
-  if (min < 1) return 'Just now';
-  if (min < 60) return `${min} min ago`;
+  if (min < 1) return t('Just now');
+  if (min < 60) return t('{0} min ago', min);
   const hours = Math.floor(min / 60);
-  if (hours < 24) return `${hours} h ago`;
+  if (hours < 24) return t('{0} h ago', hours);
   const days = Math.floor(hours / 24);
-  if (days === 1) return 'Yesterday';
-  return `${days} days ago`;
+  if (days === 1) return t('Yesterday');
+  return t('{0} days ago', days);
 }
 
 /**
@@ -134,11 +135,11 @@ export function HomeView({
         <span className="home-recent-name">{entry.displayName}</span>
         <span className="home-recent-when">
           {status === 'launching'
-            ? 'Opening…'
+            ? t('Opening…')
             : status === 'launched'
-              ? 'Opened just now'
+              ? t('Opened just now')
               : isGone
-                ? 'No longer found'
+                ? t('No longer found')
                 : note}
         </span>
         {status === 'failed' && (
@@ -147,7 +148,7 @@ export function HomeView({
             className="home-recent-failed"
             onClick={() => onShowApp(entry.applicationId)}
           >
-            Couldn't open · Details
+            {t('Couldn\'t open · Details')}
           </button>
         )}
         {isGone && onRemove && (
@@ -155,9 +156,9 @@ export function HomeView({
             type="button"
             className="home-recent-failed"
             onClick={onRemove}
-            aria-label={`Unpin ${entry.displayName}`}
+            aria-label={t('Unpin {0}', entry.displayName)}
           >
-            Unpin
+            {t('Unpin')}
           </button>
         )}
         <button
@@ -165,7 +166,7 @@ export function HomeView({
           className="home-recent-open"
           disabled={!canOpen || status === 'launching'}
           onClick={() => onOpenApp(entry.applicationId)}
-          aria-label={`Open ${entry.displayName}`}
+          aria-label={t('Open {0}', entry.displayName)}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M7 17 17 7M9 7h8v8" />
@@ -181,38 +182,38 @@ export function HomeView({
   const ringCirc = 2 * Math.PI * ringRadius;
 
   return (
-    <div className="home-view" role="region" aria-label="Home">
+    <div className="home-view" role="region" aria-label={t('Home')}>
       <div className="home-grid">
         {/* At a glance */}
         <section className="home-card home-card--ink" aria-labelledby="home-glance-title">
           <h2 id="home-glance-title" className="home-card-title">
-            Your PC at a glance
+            {t('Your PC at a glance')}
           </h2>
           <div className="home-glance-numbers">
             <div className="home-glance-number">
               <strong>{hasDiscovered ? applications.length : '—'}</strong>
-              <span>apps found</span>
+              <span>{t('apps found')}</span>
             </div>
             <div className="home-glance-divider" aria-hidden="true" />
             <div className="home-glance-number">
               <strong className="home-glance-uptime">
                 {metrics ? formatUptime(metrics.system.uptimeSeconds) : '—'}
               </strong>
-              <span>PC running for</span>
+              <span>{t('PC running for')}</span>
             </div>
           </div>
           <div className="home-glance-tiles">
             <button type="button" className="home-tile" onClick={() => onShowApps('ready')}>
               <strong>{readyCount}</strong>
-              <span>Ready</span>
+              <span>{t('Ready')}</span>
             </button>
             <button type="button" className="home-tile" onClick={() => onShowApps('attention')}>
               <strong>{attentionApps.length}</strong>
-              <span>Need attention</span>
+              <span>{t('Need attention')}</span>
             </button>
             <button type="button" className="home-tile" onClick={onShowSystem}>
               <strong>{metrics ? metrics.storage.drives.length : '—'}</strong>
-              <span>{metrics?.storage.drives.length === 1 ? 'Drive' : 'Drives'}</span>
+              <span>{metrics?.storage.drives.length === 1 ? t('Drive') : t('Drives')}</span>
             </button>
           </div>
         </section>
@@ -221,24 +222,24 @@ export function HomeView({
         <section className="home-card" aria-labelledby="home-cpu-title">
           <div className="home-card-head">
             <h2 id="home-cpu-title" className="home-card-title">
-              Processor
+              {t('Processor')}
             </h2>
-            <span className="home-pill">{cpu === null ? '—' : `${cpu.toFixed(0)}%`}</span>
+            <span className="home-pill">{cpu === null ? '—' : localizeQuantity(`${cpu.toFixed(0)}%`)}</span>
           </div>
-          <p className="home-card-meta">CPU load</p>
+          <p className="home-card-meta">{t('CPU load')}</p>
           <div className="home-sparkline">
             <CpuSparkline samples={shared?.cpuHistory ?? []} width={260} height={72} />
           </div>
-          <p className="home-card-meta">{metrics?.cpu.brandName ?? 'Waiting for the first sample…'}</p>
+          <p className="home-card-meta">{metrics?.cpu.brandName ?? t('Waiting for the first sample…')}</p>
         </section>
 
         {/* Memory */}
         <section className="home-card" aria-labelledby="home-mem-title">
           <h2 id="home-mem-title" className="home-card-title">
-            Memory
+            {t('Memory')}
           </h2>
           <div className="home-memory">
-            <svg className="home-ring" viewBox="0 0 110 110" role="img" aria-label={memPct === null ? 'Memory use unknown' : `${memPct.toFixed(0)}% of memory in use`}>
+            <svg className="home-ring" viewBox="0 0 110 110" role="img" aria-label={memPct === null ? t('Memory use unknown') : t('{0}% of memory in use', memPct.toFixed(0))}>
               <circle cx="55" cy="55" r={ringRadius} className="home-ring-track" />
               <circle
                 cx="55"
@@ -249,25 +250,25 @@ export function HomeView({
                 transform="rotate(-90 55 55)"
               />
               <text x="55" y="55" className="home-ring-label">
-                {memPct === null ? '—' : `${memPct.toFixed(0)}%`}
+                {memPct === null ? '—' : localizeQuantity(`${memPct.toFixed(0)}%`)}
               </text>
             </svg>
             <dl className="home-memory-legend">
-              <dt>In use</dt>
+              <dt>{t('In use')}</dt>
               <dd>{metrics ? formatBytes(metrics.memory.usedBytes) : '—'}</dd>
-              <dt>Free</dt>
+              <dt>{t('Free')}</dt>
               <dd>{metrics ? formatBytes(metrics.memory.availableBytes) : '—'}</dd>
             </dl>
           </div>
           <button type="button" className="home-link-button" onClick={onShowSystem}>
-            Open System
+            {t('Open System')}
           </button>
         </section>
 
         {pinned.length > 0 && (
           <section className="home-card home-card--full home-pinned" aria-labelledby="home-pinned-title">
             <h2 id="home-pinned-title" className="home-card-title">
-              Pinned apps
+              {t('Pinned apps')}
             </h2>
             {pinError && (
               <p className="home-error" role="alert">
@@ -278,7 +279,7 @@ export function HomeView({
               {pinned.map((p) =>
                 appTile(
                   p,
-                  p.alias ? `Alias: ${p.alias}` : (appsById.get(p.applicationId)?.publisher ?? ''),
+                  p.alias ? t('Alias: {0}', p.alias) : (appsById.get(p.applicationId)?.publisher ?? ''),
                   onUnpin && (() => onUnpin(p.applicationId))
                 )
               )}
@@ -290,12 +291,12 @@ export function HomeView({
         <section className="home-card" aria-labelledby="home-attention-title">
           <div className="home-card-head">
             <h2 id="home-attention-title" className="home-card-title">
-              Needs attention
+              {t('Needs attention')}
             </h2>
             <span className="home-card-meta">{attentionApps.length + fullDrives.length}</span>
           </div>
           {attentionApps.length + fullDrives.length === 0 ? (
-            <p className="home-empty">{hasDiscovered ? 'Nothing needs attention.' : 'Checking…'}</p>
+            <p className="home-empty">{hasDiscovered ? t('Nothing needs attention.') : t('Checking…')}</p>
           ) : (
             <ul className="home-attention-list">
               {attentionApps.slice(0, 5).map((app) => (
@@ -303,15 +304,15 @@ export function HomeView({
                   <span className={`home-attention-dot home-attention-dot--${app.availability}`} aria-hidden="true" />
                   <span className="home-attention-text">
                     <span className="home-attention-name">{app.displayName}</span>
-                    <span className="home-attention-why">Program file is missing</span>
+                    <span className="home-attention-why">{t('Program file is missing')}</span>
                   </span>
                   <button
                     type="button"
                     className="home-link-button"
                     onClick={() => onShowApp(app.id)}
-                    aria-label={`View ${app.displayName}`}
+                    aria-label={t('View {0}', app.displayName)}
                   >
-                    View
+                    {t('View')}
                   </button>
                 </li>
               ))}
@@ -320,24 +321,24 @@ export function HomeView({
                   <span className="home-attention-dot home-attention-dot--drive" aria-hidden="true" />
                   <span className="home-attention-text">
                     <span className="home-attention-name">
-                      Drive {d.rootPath} is {d.usedPercent.toFixed(0)}% full
+                      {t('Drive {0} is {1}% full', d.rootPath, d.usedPercent.toFixed(0))}
                     </span>
-                    <span className="home-attention-why">{formatBytes(d.availableBytes)} free</span>
+                    <span className="home-attention-why">{t('{0} free', formatBytes(d.availableBytes))}</span>
                   </span>
                   <button
                     type="button"
                     className="home-link-button"
                     onClick={onShowSystem}
-                    aria-label={`View drive ${d.rootPath}`}
+                    aria-label={t('View drive {0}', d.rootPath)}
                   >
-                    View
+                    {t('View')}
                   </button>
                 </li>
               ))}
               {attentionApps.length > 5 && (
                 <li className="home-attention-more">
                   <button type="button" className="home-link-button" onClick={() => onShowApps('attention')}>
-                    Show all {attentionApps.length} apps that need attention
+                    {t('Show all {0} apps that need attention', attentionApps.length)}
                   </button>
                 </li>
               )}
@@ -348,16 +349,16 @@ export function HomeView({
         <section className="home-card home-card--wide home-recent" aria-labelledby="home-recent-title">
           <div className="home-card-head">
             <h2 id="home-recent-title" className="home-card-title">
-              Recent apps
+              {t('Recent apps')}
             </h2>
             {history.length > 0 && (
               <button
                 type="button"
                 className="home-link-button"
                 onClick={onClearHistory}
-                aria-label="Clear recent apps"
+                aria-label={t('Clear recent apps')}
               >
-                Clear
+                {t('Clear')}
               </button>
             )}
           </div>
@@ -367,10 +368,10 @@ export function HomeView({
             </p>
           )}
           {!historyLoaded ? (
-            <p className="home-card-meta">Loading recent apps…</p>
+            <p className="home-card-meta">{t('Loading recent apps…')}</p>
           ) : recent.length === 0 ? (
             <p className="home-empty">
-              Apps you open from DeskPilot appear here. History stays on this PC.
+              {t('Apps you open from DeskPilot appear here. History stays on this PC.')}
             </p>
           ) : (
             <ul className="home-recent-list">

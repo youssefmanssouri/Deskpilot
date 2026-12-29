@@ -27,6 +27,8 @@ import { calculate } from './calculator';
 import { matchSettingsPages, type SettingsPage } from './settingsPages';
 import { describeLaunchError } from '../components/launchErrorDescription';
 import './Launcher.css';
+import { applyLanguage, getLanguage, t, translateMessage, useLanguage } from '../lib/i18n';
+import { FR_KEYWORDS } from '../lib/fr';
 
 /** Maximum rows per group, so the list never needs much scrolling. */
 export const MAX_APP_RESULTS = 7;
@@ -102,42 +104,45 @@ export function buildLauncherGroups(
       .filter((p) => p.pinned)
       .map((p) => byId.get(p.applicationId))
       .filter((a) => a !== undefined);
-    if (pinned.length) groups.push({ label: 'Pinned', items: pinned.map((app) => ({ kind: 'app', app })) });
+    if (pinned.length) groups.push({ label: t('Pinned'), items: pinned.map((app) => ({ kind: 'app', app })) });
     const recent = history
       .map((h) => byId.get(h.applicationId))
       .filter((a) => a !== undefined)
       .filter((a) => !pinned.includes(a))
       .slice(0, MAX_RECENT_RESULTS);
-    if (recent.length) groups.push({ label: 'Recent', items: recent.map((app) => ({ kind: 'app', app })) });
+    if (recent.length) groups.push({ label: t('Recent'), items: recent.map((app) => ({ kind: 'app', app })) });
     groups.push({ label: 'DeskPilot', items: LAUNCHER_ACTIONS.map((action) => ({ kind: 'action', action })) });
     return groups;
   }
 
   const result = calculate(q);
   if (result !== null) {
-    groups.push({ label: 'Calculator', items: [{ kind: 'calculation', expression: query.trim(), result }] });
+    groups.push({ label: t('Calculator'), items: [{ kind: 'calculation', expression: query.trim(), result }] });
   }
 
   const matches = filterApplications(launchable, q, countLaunches(history), aliasMap(preferences)).slice(
     0,
     MAX_APP_RESULTS
   );
-  if (matches.length) groups.push({ label: 'Apps', items: matches.map((app) => ({ kind: 'app', app })) });
+  if (matches.length) groups.push({ label: t('Apps'), items: matches.map((app) => ({ kind: 'app', app })) });
 
   const openWindows = matchWindows(q, windows);
   if (openWindows.length) {
-    groups.push({ label: 'Open windows', items: openWindows.map((window) => ({ kind: 'window', window })) });
+    groups.push({ label: t('Open windows'), items: openWindows.map((window) => ({ kind: 'window', window })) });
   }
 
   const actions = LAUNCHER_ACTIONS.filter((a) =>
-    `${a.label} ${a.keywords}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(q))
+    `${t(a.label)} ${a.keywords} ${getLanguage() === 'fr' ? (FR_KEYWORDS[`action-${a.id}`] ?? '') : ''}`
+      .toLowerCase()
+      .split(/\s+/)
+      .some((w) => w.startsWith(q))
   );
   if (actions.length) groups.push({ label: 'DeskPilot', items: actions.map((action) => ({ kind: 'action', action })) });
 
   const pages = matchSettingsPages(q);
-  if (pages.length) groups.push({ label: 'Windows settings', items: pages.map((page) => ({ kind: 'setting', page })) });
+  if (pages.length) groups.push({ label: t('Windows settings'), items: pages.map((page) => ({ kind: 'setting', page })) });
 
-  if (files.length) groups.push({ label: 'Files and folders', items: files.map((file) => ({ kind: 'file', file })) });
+  if (files.length) groups.push({ label: t('Files and folders'), items: files.map((file) => ({ kind: 'file', file })) });
   return groups;
 }
 
@@ -184,8 +189,8 @@ function describeItem(item: LauncherItem): { tile: React.ReactNode; name: string
       return {
         tile: <AppIcon applicationId={item.app.id} displayName={item.app.displayName} className="launcher-tile" />,
         name: item.app.displayName,
-        meta: item.app.publisher ?? 'Unknown publisher',
-        hint: 'Open ⏎',
+        meta: item.app.publisher ?? t('Unknown publisher'),
+        hint: t('Open ⏎'),
       };
     case 'window':
       return {
@@ -200,19 +205,20 @@ function describeItem(item: LauncherItem): { tile: React.ReactNode; name: string
         ),
         name: item.window.title,
         meta: item.window.appName ?? undefined,
-        hint: 'Switch ⏎',
+        hint: t('Switch ⏎'),
       };
     case 'setting':
-      return { tile: <GlyphTile icon="setting" />, name: item.page.label, hint: 'Open ⏎' };
+      return { tile: <GlyphTile icon="setting" />, name: t(item.page.label), hint: t('Open ⏎') };
     case 'file':
       return {
         tile: <GlyphTile icon={item.file.isFolder ? 'folder' : 'file'} />,
         name: item.file.name,
-        meta: item.file.folder,
-        hint: item.file.canOpen ? 'Open ⏎' : 'Show in folder ⏎',
+        // The first part is a personal folder such as Documents, which has a local name.
+        meta: item.file.folder.replace(/^[^›]+(?= ›|$)/, (root) => t(root)),
+        hint: item.file.canOpen ? t('Open ⏎') : t('Show in folder ⏎'),
       };
     case 'action':
-      return { tile: <GlyphTile icon="action" />, name: item.action.label, hint: 'Go ⏎' };
+      return { tile: <GlyphTile icon="action" />, name: t(item.action.label), hint: t('Go ⏎') };
     case 'calculation':
       return {
         tile: (
@@ -222,7 +228,7 @@ function describeItem(item: LauncherItem): { tile: React.ReactNode; name: string
         ),
         name: item.result,
         meta: item.expression,
-        hint: 'Copy ⏎',
+        hint: t('Copy ⏎'),
       };
   }
 }
@@ -230,6 +236,12 @@ function describeItem(item: LauncherItem): { tile: React.ReactNode; name: string
 interface Notice {
   title: string;
   detail?: string;
+}
+
+/** The launcher window is never transparent, so glass is always off here. */
+function applySettings(s: SettingsDto) {
+  applyAppearance({ theme: s.theme, glassActive: false });
+  applyLanguage(s.language);
 }
 
 function hideLauncher() {
@@ -242,6 +254,7 @@ function hideLauncher() {
  * DeskPilot or a file in its folder; Ctrl+Shift+Enter starts an app as administrator.
  */
 export function LauncherApp() {
+  const language = useLanguage();
   const [query, setQuery] = useState('');
   const [apps, setApps] = useState<ApplicationDto[]>([]);
   const [history, setHistory] = useState<LaunchHistoryEntryDto[]>([]);
@@ -277,7 +290,7 @@ export function LauncherApp() {
       setApps(list);
     } catch (err) {
       setNotice({
-        title: "Apps couldn't be loaded",
+        title: t('Apps couldn\'t be loaded'),
         detail: IpcError.fromResponse(err).message,
       });
     }
@@ -295,7 +308,7 @@ export function LauncherApp() {
       .catch(() => {});
     deskpilotApi
       .getSettings()
-      .then((s) => s && applyAppearance({ theme: s.theme, glassActive: false }))
+      .then((s) => s && applySettings(s))
       .catch(() => {});
   }, []);
 
@@ -316,11 +329,8 @@ export function LauncherApp() {
       reset();
       void refresh();
     });
-    // Theme changes made in Settings apply to the launcher right away. (The launcher is
-    // never transparent, so glass is always off here.)
-    const offSettings = onTauriEvent<SettingsDto>(SETTINGS_CHANGED_EVENT, (s) =>
-      applyAppearance({ theme: s.theme, glassActive: false })
-    );
+    // Theme and language changes made in Settings apply to the launcher right away.
+    const offSettings = onTauriEvent<SettingsDto>(SETTINGS_CHANGED_EVENT, applySettings);
     // Like other launchers, clicking anywhere else closes it.
     // Ignores transient blur events that occur during initial window creation or within
     // 400ms of being shown before the window has acquired active focus.
@@ -369,7 +379,9 @@ export function LauncherApp() {
         windows,
         files.query === query.trim() ? files.results : []
       ),
-    [query, apps, history, preferences, windows, files]
+    // Group labels and search words depend on the language.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [query, apps, history, preferences, windows, files, language]
   );
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const safeIndex = flat.length ? Math.min(activeIndex, flat.length - 1) : 0;
@@ -400,7 +412,7 @@ export function LauncherApp() {
       const e = IpcError.fromResponse(err);
       setNotice({
         title: describeLaunchError(e.code).title,
-        detail: `${e.message} Press Ctrl+Enter to see what to do in DeskPilot.`,
+        detail: t('{0} Press Ctrl+Enter to see what to do in DeskPilot.', e.message),
       });
     } finally {
       setBusyId(null);
@@ -409,7 +421,7 @@ export function LauncherApp() {
 
   const showInDeskPilot = (view: NavigableView, applicationId?: string) => {
     void deskpilotApi.showMainWindow(view, applicationId).catch((err) =>
-      setNotice({ title: "DeskPilot couldn't be opened", detail: IpcError.fromResponse(err).message })
+      setNotice({ title: t('DeskPilot couldn\'t be opened'), detail: IpcError.fromResponse(err).message })
     );
   };
 
@@ -419,18 +431,18 @@ export function LauncherApp() {
       hideLauncher();
       reset();
     } catch {
-      setNotice({ title: "The result couldn't be copied", detail: `The answer is ${result}.` });
+      setNotice({ title: t('The result couldn\'t be copied'), detail: t('The answer is {0}.', result) });
     }
   };
 
   const activate = (item: LauncherItem | undefined, how: 'open' | 'details' | 'admin') => {
     if (!item || busyId) return;
     if (item.kind === 'window') {
-      void openWith(item.window.id, "This window couldn't be shown", () => deskpilotApi.switchToWindow(item.window.id));
+      void openWith(item.window.id, t('This window couldn\'t be shown'), () => deskpilotApi.switchToWindow(item.window.id));
       return;
     }
     if (item.kind === 'setting') {
-      void openWith(itemKey(item), "Windows Settings couldn't be opened", () =>
+      void openWith(itemKey(item), t('Windows Settings couldn\'t be opened'), () =>
         deskpilotApi.openWindowsSetting(item.page.id)
       );
       return;
@@ -438,9 +450,9 @@ export function LauncherApp() {
     if (item.kind === 'file') {
       const { file } = item;
       if (how === 'details' || !file.canOpen) {
-        void openWith(file.id, "The folder couldn't be opened", () => deskpilotApi.showFileInFolder(file.id));
+        void openWith(file.id, t('The folder couldn\'t be opened'), () => deskpilotApi.showFileInFolder(file.id));
       } else {
-        void openWith(file.id, `${file.name} couldn't be opened`, () => deskpilotApi.openFile(file.id));
+        void openWith(file.id, t("{0} couldn't be opened", file.name), () => deskpilotApi.openFile(file.id));
       }
       return;
     }
@@ -459,9 +471,9 @@ export function LauncherApp() {
     }
     if (how === 'admin') {
       if (canRunAsAdmin(app)) {
-        void openWith(app.id, "The app wasn't started as administrator", () => deskpilotApi.runApplicationAsAdmin(app.id));
+        void openWith(app.id, t('The app wasn\'t started as administrator'), () => deskpilotApi.runApplicationAsAdmin(app.id));
       } else {
-        setNotice({ title: "Store apps can't be started as administrator", detail: 'Press Enter to open it normally.' });
+        setNotice({ title: t('Store apps can\'t be started as administrator'), detail: t('Press Enter to open it normally.') });
       }
       return;
     }
@@ -501,7 +513,7 @@ export function LauncherApp() {
   const activeId = flat.length ? `launcher-item-${safeIndex}` : undefined;
 
   return (
-    <div className="launcher" role="dialog" aria-label="DeskPilot quick launcher">
+    <div className="launcher" role="dialog" aria-label={t('DeskPilot quick launcher')}>
       <div className="launcher-search">
         <svg className="launcher-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
@@ -512,12 +524,12 @@ export function LauncherApp() {
           className="launcher-input"
           type="text"
           role="combobox"
-          aria-label="Search apps, windows, files and settings"
+          aria-label={t('Search apps, windows, files and settings')}
           aria-expanded={flat.length > 0}
           aria-controls="launcher-results"
           aria-activedescendant={activeId}
           aria-autocomplete="list"
-          placeholder="Search apps, files, windows and settings"
+          placeholder={t('Search apps, files, windows and settings')}
           value={query}
           autoComplete="off"
           spellCheck={false}
@@ -537,10 +549,10 @@ export function LauncherApp() {
         </div>
       )}
 
-      <ul id="launcher-results" className="launcher-results" role="listbox" aria-label="Results">
+      <ul id="launcher-results" className="launcher-results" role="listbox" aria-label={t('Results')}>
         {groups.length === 0 && (
           <li className="launcher-empty" role="presentation">
-            Nothing matches “{query}”.
+            {t('Nothing matches “{0}”.', query)}
           </li>
         )}
         {groups.map((group) => (
@@ -570,7 +582,7 @@ export function LauncherApp() {
                       <span className="launcher-item-name">{name}</span>
                       {meta && <span className="launcher-item-meta">{meta}</span>}
                     </span>
-                    <span className="launcher-item-hint">{busyId === key ? 'Opening…' : hint}</span>
+                    <span className="launcher-item-hint">{busyId === key ? t('Opening…') : hint}</span>
                   </li>
                 );
               })}
@@ -582,25 +594,25 @@ export function LauncherApp() {
       <div className="launcher-footer">
         {shortcut && !shortcut.registered ? (
           <span className="launcher-shortcut-warning" role="status">
-            {shortcut.message}
+            {shortcut.message && translateMessage(shortcut.message)}
           </span>
         ) : (
           <span className="launcher-footer-keys">
-            <kbd>↑</kbd> <kbd>↓</kbd> Move
+            <kbd>↑</kbd> <kbd>↓</kbd>{' '}{t('Move')}
           </span>
         )}
         {(selected?.kind === 'app' || (selected?.kind === 'file' && selected.file.canOpen)) && (
           <span className="launcher-footer-keys">
-            <kbd>Ctrl</kbd> <kbd>Enter</kbd> {selected.kind === 'app' ? 'Show in DeskPilot' : 'Show in folder'}
+            <kbd>Ctrl</kbd> <kbd>{t('Enter')}</kbd> {selected.kind === 'app' ? t('Show in DeskPilot') : t('Show in folder')}
           </span>
         )}
         {selected?.kind === 'app' && canRunAsAdmin(selected.app) && (
           <span className="launcher-footer-keys">
-            <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd> Run as administrator
+            <kbd>Ctrl</kbd> <kbd>{t('Shift')}</kbd> <kbd>{t('Enter')}</kbd>{' '}{t('Run as admin')}
           </span>
         )}
         <span className="launcher-footer-keys">
-          <kbd>Esc</kbd> Close
+          <kbd>{t('Esc')}</kbd>{' '}{t('Close')}
         </span>
       </div>
     </div>

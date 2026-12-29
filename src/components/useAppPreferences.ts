@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { deskpilotApi, IpcError, type AppPreferenceDto } from '../lib/ipc';
+import { t } from '../lib/i18n';
 
 export type PreferenceEdit =
   | { kind: 'pinned'; value: boolean }
@@ -43,7 +44,7 @@ export function useAppPreferences(load: boolean) {
       setPreferences(list);
       return true;
     } catch (err) {
-      const message = IpcError.fromResponse(err).message || 'The change could not be saved.';
+      const message = IpcError.fromResponse(err).message || t('The change could not be saved.');
       setError({ applicationId, message });
       return false;
     } finally {

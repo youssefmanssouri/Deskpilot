@@ -18,7 +18,7 @@ pub use autostart::{
 };
 pub use elevation::is_process_elevated;
 pub use icon_extractor::extract_icon_rgba;
-pub use os_version::windows_build_number;
+pub use os_version::{windows_build_number, windows_is_french};
 pub use packaged_apps::{
     activate_packaged_app, enumerate_packaged_apps, extract_packaged_icon_rgba,
 };

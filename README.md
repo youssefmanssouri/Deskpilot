@@ -76,7 +76,7 @@ The captures below are real Windows screenshots of DeskPilot, with installed app
 
 ## Features
 
-> This section describes `main`. Pinned apps, aliases, hidden apps, the calculator and shortcut arguments arrive with v0.3.0. File search, window switching, Windows settings pages and "Run as administrator" arrive with v0.4.0. None of these are in v0.2.0.
+> This section describes `main`. Pinned apps, aliases, hidden apps, the calculator and shortcut arguments arrive with v0.3.0. File search, window switching, Windows settings pages and "Run as administrator" arrive with v0.4.0. French and Store apps on by default arrive with v0.5.0. None of these are in v0.2.0.
 
 DeskPilot combines a modern, monochrome command center with low-level Windows integration across four primary interfaces: **Home**, **Applications**, **Processes**, and **System Intelligence**, supplemented by a global **Quick Launcher** and **System Tray** presence.
 
@@ -92,11 +92,11 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
   - `HKLM\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall` (32-bit view)
   - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall`
   - Common Start Menu (`%ProgramData%\Microsoft\Windows\Start Menu\Programs`) and per-user Start Menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`) `.lnk` shortcuts
-  - *Optional, experimental (off by default):* Microsoft Store / MSIX apps listed in the Shell `AppsFolder` (Settings → Apps → *Microsoft Store apps*). Only entries with a valid packaged AppUserModelID are added.
+  - Microsoft Store / MSIX apps listed in the Shell `AppsFolder` (can be turned off in Settings → Apps → *Microsoft Store apps*). Only entries with a valid packaged AppUserModelID are added.
 - **Memory-Safe Shortcut Parsing:** `.lnk` files are parsed by a bounded binary parser (64 KiB read limit, Shell Link CLSID check, UTF-16LE and ANSI path support). No COM or shell handlers are invoked, and nothing is executed during discovery.
 - **Deduplication with Stable IDs:** Entries found across multiple sources are merged under a deterministic `app_<32 hex>` identifier (first 128 bits of SHA-256 over normalized publisher, name, and executable metadata).
 - **Availability States:** *Ready* (can be opened), *Missing* (program file gone) or *Listed only* (Windows lists it, but there is no program to open, as with drivers, runtimes and updates). Overlapping scans are prevented.
-- **Real Application Icons:** Reads native 64×64 32bpp RGBA icons directly from `.exe` resources via Win32 Shell APIs (`SHDefExtractIconW`), rendered via HTML5 canvas. Packaged (Store) apps, when enabled, get their icons from the Windows shell (`IShellItemImageFactory`). Entries without a usable icon show a two-letter monogram.
+- **Real Application Icons:** Reads native 64×64 32bpp RGBA icons directly from `.exe` resources via Win32 Shell APIs (`SHDefExtractIconW`), rendered via HTML5 canvas. Packaged (Store) apps get their icons from the Windows shell (`IShellItemImageFactory`). Entries without a usable icon show a two-letter monogram.
 - **Search & Filter:** Instant keyboard-first filtering. Ranking: your own alias → exact name → prefix → start of a later word (including camelCase, `shell` → PowerShell) → acronym (`vsc` → Visual Studio Code) → substring → publisher. Accents are ignored. Typo-tolerant matching (3+ letters) is used only when nothing matches directly. Ties go to apps you launch more often (local history only). `Ctrl+K` focuses search, arrow keys move selection, `Enter` launches, `Esc` clears.
 - **Pins, Aliases, Hidden Apps:** Pin an app to Home and the quick launcher, give it a short search alias (`ps` → Photoshop), or hide it from every list. Hidden apps stay available under the *Hidden* filter.
 - **Safe Launching:** Target must be an existing local `.exe` (UNC, device, and temp/Downloads paths rejected); started directly with Rust's `std::process::Command` without shell interpretation. Start menu shortcuts open with their own arguments and working folder, as in Windows; these stay in the backend and the UI can neither see nor supply them. Packaged (Store) apps are started with Windows' `IApplicationActivationManager`, using only the identifier DeskPilot itself discovered.
@@ -130,7 +130,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - Optional "Start with Windows" per-user startup entry (`HKCU\...\Run`).
 - Recent apps history toggle (clearing history deletes `launch-history.json`).
 - Windows 11 Mica glass effect toggle (`supports_glass` guards against non-Windows 11 hosts).
-- **Microsoft Store apps (experimental, off by default):** when turned on, packaged apps listed in Start (for example Settings and Terminal) are added from the Shell `AppsFolder` and started through Windows' app activation manager — no shell commands, no subprocesses, no administrator rights. See [Known limitations](#known-limitations) for what has and has not been validated.
+- **Microsoft Store apps (on by default since v0.5):** packaged apps listed in Start (for example Settings and Terminal) are added from the Shell `AppsFolder` and started through Windows' app activation manager — no shell commands, no subprocesses, no administrator rights. See [Known limitations](#known-limitations) for what has and has not been validated.
 
 ### Desktop Integration
 
@@ -375,7 +375,7 @@ The web UI is treated as untrusted; the Rust backend decides what is allowed.
 
 | Control | Implementation |
 | :--- | :--- |
-| Minimal IPC surface | 34 typed commands: app status, intent validation, elevation check, discover applications, launch application, get application icon, get/clear launch history, get app choices, set pinned/hidden/alias, list applications, hide launcher, show main window, get/set launcher shortcut, run application as administrator, refresh file index, search files, open file, show file in folder, list open windows, switch to window, open Windows settings page, get/set settings (theme, history enabled, start with Windows, glass effect, Store apps, file search), list processes, get system metrics. |
+| Minimal IPC surface | 35 typed commands: app status, intent validation, elevation check, discover applications, launch application, get application icon, get/clear launch history, get app choices, set pinned/hidden/alias, list applications, hide launcher, show main window, get/set launcher shortcut, run application as administrator, refresh file index, search files, open file, show file in folder, list open windows, switch to window, open Windows settings page, get/set settings (theme, language, history enabled, start with Windows, glass effect, Store apps, file search), list processes, get system metrics. |
 | Minimal WebView permissions | Tauri capability set is `core:default` only — no filesystem, shell, or opener plugins. |
 | Content Security Policy | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self';` |
 | Opaque application IDs | The UI receives application IDs, names, publishers, versions, sources, and availability — not executable paths. Launch requests carry only an ID, validated as `app_` + 32 lowercase hex characters. |
@@ -543,7 +543,7 @@ docs/                    Architecture notes and screenshots
 - **Third-party app launching** from the catalog was verified on the physical **Windows 11 Pro 25H2** host (`About Java` in Phase 16.38), but was blocked in **Windows 11 Enterprise Build 26100 Windows Sandbox** by container WDAC.
 - **v0.1.0 → downgrade risk** — do not run the v0.1.0 MSI over v0.1.1.
 - **Leftover data after uninstall** — uninstalling does not remove the JSON files in `%APPDATA%\com.deskpilot.app\` or `%LOCALAPPDATA%\com.deskpilot.app\EBWebView\` (see [Uninstalling](#uninstalling)). Installers newer than v0.2.0 remove the uninstalling user's own `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` value; other users' values, and any value with v0.2.0 or older, remain unless **Start with Windows** is turned off first.
-- **Store/MSIX apps are off by default.** The experimental *Microsoft Store apps* setting adds them. Automated Windows CI has verified discovery and icons for the packaged Settings app (Windows Server 2022 and 2025) and activation of Settings and Windows Terminal (Windows Server 2025, build 26100, elevated runner). It has **not** been validated on a physical Windows 11 or Windows 10 desktop, for apps such as Calculator or Photos, or from a standard (non-administrator) account. A packaged app's returned process ID can belong to an already-running instance.
+- **Store/MSIX apps have only been tested by automation.** They are on by default since v0.5; the *Microsoft Store apps* setting turns them off. Automated Windows CI has verified discovery and icons for the packaged Settings app (Windows Server 2022 and 2025) and activation of Settings and Windows Terminal (Windows Server 2025, build 26100, elevated runner). It has **not** been validated on a physical Windows 11 or Windows 10 desktop, for apps such as Calculator or Photos, or from a standard (non-administrator) account. A packaged app's returned process ID can belong to an already-running instance.
 - **Availability is a scan-time snapshot**; use **Refresh** after installing or removing software.
 - **Process CPU %** is measured between refreshes (share of all logical processors, same definition as Task Manager). The Processes view refreshes every 5 seconds while it is open (paused while the window is hidden), so a process shows `—` for its first few seconds only; processes whose CPU time Windows does not report show `—` permanently. On machines with more than 64 logical processors the percentage may be understated (only the first processor group is counted). The separate *Total CPU time* column remains cumulative.
 - **No third-party security audit** and no long-duration stability testing.
@@ -557,6 +557,7 @@ Planned, **not implemented**:
 Next, in rough order (no dates committed):
 
 - Release v0.3.0 ([draft notes](RELEASE_NOTES_v0.3.0.md)): pins, aliases, hidden apps, calculator, shortcut arguments
+- Release v0.5.0 ([draft notes](RELEASE_NOTES_v0.5.0.md)): French, Store apps on by default
 - Release v0.4.0 ([draft notes](RELEASE_NOTES_v0.4.0.md)): files, open windows, Windows settings, run as administrator
 - Distribution through **winget** and **Scoop** (hash-verified; the binaries stay unsigned)
 - Windows 11 validation of Store apps and Windows 10 test reports ([help wanted](https://github.com/youssefmanssouri/Deskpilot/labels/needs%20windows%20test))
@@ -589,6 +590,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.5.0 (draft)](RELEASE_NOTES_v0.5.0.md)
 - [Release notes — v0.4.0 (draft)](RELEASE_NOTES_v0.4.0.md)
 - [Release notes — v0.3.0 (draft)](RELEASE_NOTES_v0.3.0.md)
 - [Release notes — v0.2.0](RELEASE_NOTES_v0.2.0.md)

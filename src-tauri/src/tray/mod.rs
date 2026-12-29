@@ -1,3 +1,4 @@
+use crate::core::settings::LanguagePreference;
 use crate::state::AppState;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -10,6 +11,8 @@ pub const TRAY_ID_QUIT: &str = "tray_quit";
 
 /// Tray icon tooltip.
 pub const TRAY_TOOLTIP: &str = "DeskPilot";
+
+const TRAY_ICON_ID: &str = "deskpilot-tray";
 
 /// Main window identifier as defined in `tauri.conf.json`.
 pub const MAIN_WINDOW_LABEL: &str = "main";
@@ -124,20 +127,56 @@ pub fn resolve_tray_icon<R: Runtime>(app: &AppHandle<R>) -> tauri::image::Image<
         })
 }
 
+/// Show, Hide and Quit labels in the chosen language.
+fn menu_labels(language: LanguagePreference, windows_is_french: bool) -> [&'static str; 3] {
+    let french = match language {
+        LanguagePreference::System => windows_is_french,
+        LanguagePreference::En => false,
+        LanguagePreference::Fr => true,
+    };
+    if french {
+        [
+            "Afficher DeskPilot",
+            "Masquer DeskPilot",
+            "Quitter DeskPilot",
+        ]
+    } else {
+        ["Show DeskPilot", "Hide DeskPilot", "Quit DeskPilot"]
+    }
+}
+
+fn build_menu<R: Runtime>(
+    handle: &AppHandle<R>,
+    language: LanguagePreference,
+) -> tauri::Result<Menu<R>> {
+    let [show, hide, quit] = menu_labels(language, crate::platform::windows_is_french());
+    let show_item = MenuItem::with_id(handle, TRAY_ID_SHOW, show, true, None::<&str>)?;
+    let hide_item = MenuItem::with_id(handle, TRAY_ID_HIDE, hide, true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(handle, TRAY_ID_QUIT, quit, true, None::<&str>)?;
+    Menu::with_items(handle, &[&show_item, &hide_item, &quit_item])
+}
+
+/// Replaces the tray menu after the language changes. Without a tray there is nothing to do.
+pub fn apply_language<R: Runtime>(app: &AppHandle<R>, language: LanguagePreference) {
+    if let Some(tray) = app.tray_by_id(TRAY_ICON_ID)
+        && let Ok(menu) = build_menu(app, language)
+    {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
 /// Constructs and mounts the native system tray icon with context menu.
 pub fn setup_tray<R: Runtime>(
     app: &tauri::App<R>,
+    language: LanguagePreference,
 ) -> Result<TrayIcon<R>, Box<dyn std::error::Error>> {
     let handle = app.handle();
 
-    let show_item = MenuItem::with_id(handle, TRAY_ID_SHOW, "Show DeskPilot", true, None::<&str>)?;
-    let hide_item = MenuItem::with_id(handle, TRAY_ID_HIDE, "Hide DeskPilot", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(handle, TRAY_ID_QUIT, "Quit DeskPilot", true, None::<&str>)?;
-    let menu = Menu::with_items(handle, &[&show_item, &hide_item, &quit_item])?;
+    let menu = build_menu(handle, language)?;
 
     let icon = resolve_tray_icon(handle);
 
-    let tray = TrayIconBuilder::with_id("deskpilot-tray")
+    let tray = TrayIconBuilder::with_id(TRAY_ICON_ID)
         .tooltip(TRAY_TOOLTIP)
         .icon(icon)
         .menu(&menu)
@@ -210,9 +249,10 @@ where
 /// startup rather than stranding an inaccessible background process.
 pub fn init_tray_lifecycle<R: Runtime>(
     app: &tauri::App<R>,
+    language: LanguagePreference,
 ) -> Result<bool, Box<dyn std::error::Error>> {
     let state = app.state::<AppState>();
-    match setup_tray(app) {
+    match setup_tray(app, language) {
         Ok(_tray) => {
             state.set_tray_available(true);
             Ok(true)
@@ -226,6 +266,26 @@ pub fn init_tray_lifecycle<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_follows_the_language_setting() {
+        assert_eq!(
+            menu_labels(LanguagePreference::Fr, false)[2],
+            "Quitter DeskPilot"
+        );
+        assert_eq!(
+            menu_labels(LanguagePreference::En, true)[2],
+            "Quit DeskPilot"
+        );
+        assert_eq!(
+            menu_labels(LanguagePreference::System, true)[0],
+            "Afficher DeskPilot"
+        );
+        assert_eq!(
+            menu_labels(LanguagePreference::System, false)[0],
+            "Show DeskPilot"
+        );
+    }
 
     #[test]
     fn test_tray_id_constants() {

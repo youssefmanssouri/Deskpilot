@@ -1,8 +1,9 @@
 use crate::commands::launcher::{register_launcher_shortcut, unregister_launcher_shortcut};
 use crate::core::launcher::LauncherShortcutState;
 use crate::core::settings::{
-    SettingsStore, StartupMutationError, StartupRegistry, StartupState, ThemePreference,
-    disable_startup_guarded, enable_startup_guarded, normalize_shortcut, shortcut_label,
+    LanguagePreference, SettingsStore, StartupMutationError, StartupRegistry, StartupState,
+    ThemePreference, disable_startup_guarded, enable_startup_guarded, normalize_shortcut,
+    shortcut_label,
 };
 use crate::core::{FileSearchStore, LaunchHistoryStore};
 use crate::error::IpcErrorDto;
@@ -68,8 +69,9 @@ pub struct SettingsDto {
     pub glass_supported: bool,
     /// True if the glass effect is on in this session.
     pub glass_active: bool,
-    /// Experimental: packaged (Microsoft Store / MSIX) apps are listed when true.
+    /// Packaged (Microsoft Store / MSIX) apps are listed when true.
     pub store_apps: bool,
+    pub language: LanguagePreference,
     /// Files and folders can be found by name in the quick launcher.
     pub file_search: bool,
 }
@@ -245,6 +247,7 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         glass_supported: glass.supported.load(Ordering::Relaxed),
         glass_active: glass.active.load(Ordering::Relaxed),
         store_apps: settings.store_apps,
+        language: settings.language,
         file_search: settings.file_search,
     })
 }
@@ -268,6 +271,19 @@ pub fn set_theme<R: Runtime>(
     app.state::<SettingsStore>()
         .update(|s| s.theme = theme)
         .map_err(IpcErrorDto::from)?;
+    notify(&app)
+}
+
+/// Changes the interface language. The tray menu is rebuilt so it changes at once too.
+#[tauri::command]
+pub fn set_language<R: Runtime>(
+    app: AppHandle<R>,
+    language: LanguagePreference,
+) -> Result<SettingsDto, IpcErrorDto> {
+    app.state::<SettingsStore>()
+        .update(|s| s.language = language)
+        .map_err(IpcErrorDto::from)?;
+    crate::tray::apply_language(&app, language);
     notify(&app)
 }
 
@@ -374,7 +390,7 @@ pub fn set_glass_effect<R: Runtime>(
     notify(&app)
 }
 
-/// Turns the experimental packaged-app source on or off, then rebuilds the in-memory
+/// Turns the packaged-app source on or off, then rebuilds the in-memory
 /// catalog so the launcher reflects the change at once. A failed rescan keeps the saved
 /// preference; the next Refresh applies it.
 // `async`: runs on a worker thread, because it rebuilds the catalog (a full discovery).
@@ -488,6 +504,7 @@ mod tests {
             glass_effect: false,
             glass_supported: true,
             glass_active: false,
+            language: LanguagePreference::System,
             store_apps: false,
             file_search: true,
         };

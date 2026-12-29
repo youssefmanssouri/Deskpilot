@@ -9,6 +9,7 @@ import {
   type RefreshMode,
 } from './useSystemMetrics';
 import './SystemMonitor.css';
+import { formatLocale, getLanguage, localizeQuantity, t } from '../lib/i18n';
 
 export interface SystemMonitorProps {
   initialData?: SystemMetricsDto;
@@ -25,22 +26,22 @@ export function formatBytes(bytes: number | null | undefined): string {
     return '—';
   }
   if (bytes < 1024) {
-    return `${bytes} B`;
+    return localizeQuantity(`${bytes} B`);
   }
   const kb = bytes / 1024;
   if (kb < 1024) {
-    return `${kb.toFixed(1)} KB`;
+    return localizeQuantity(`${kb.toFixed(1)} KB`);
   }
   const mb = kb / 1024;
   if (mb < 1024) {
-    return `${mb.toFixed(1)} MB`;
+    return localizeQuantity(`${mb.toFixed(1)} MB`);
   }
   const gb = mb / 1024;
   if (gb < 1024) {
-    return `${gb.toFixed(1)} GB`;
+    return localizeQuantity(`${gb.toFixed(1)} GB`);
   }
   const tb = gb / 1024;
-  return `${tb.toFixed(2)} TB`;
+  return localizeQuantity(`${tb.toFixed(2)} TB`);
 }
 
 /**
@@ -56,7 +57,7 @@ export function formatUptime(seconds: number | null | undefined): string {
   const secs = Math.floor(seconds % 60);
 
   if (days > 0) {
-    return `${days}d ${hours}h ${minutes}m`;
+    return `${days}${getLanguage() === 'fr' ? 'j' : 'd'} ${hours}h ${minutes}m`;
   }
   if (hours > 0) {
     return `${hours}h ${minutes}m ${secs}s`;
@@ -119,7 +120,7 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
     <div
       className={`system-monitor-container ${className}`.trim()}
       role="region"
-      aria-label="System resources"
+      aria-label={t('System resources')}
     >
       {/* Top Toolbar */}
       <div className="system-toolbar">
@@ -127,12 +128,12 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
           <div className="system-subtitle-row">
             {lastUpdated && (
               <span className="system-timestamp">
-                Updated {lastUpdated.toLocaleTimeString()}
+                {t('Updated {0}', lastUpdated.toLocaleTimeString(formatLocale()))}
               </span>
             )}
             {isPaused && refreshMode !== 'manual' && (
               <span className="system-badge paused-badge" role="status">
-                Updates paused while DeskPilot is in the background
+                {t('Updates paused while DeskPilot is in the background')}
               </span>
             )}
           </div>
@@ -141,18 +142,18 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
         <div className="system-toolbar-actions">
           <div className="system-refresh-mode-wrapper">
             <label htmlFor="system-refresh-mode" className="system-mode-label">
-              Update every
+              {t('Update every')}
             </label>
             <select
               id="system-refresh-mode"
               className="system-mode-select"
               value={refreshMode}
               onChange={(e) => setRefreshMode(e.target.value as RefreshMode)}
-              aria-label="Update interval"
+              aria-label={t('Update interval')}
             >
-              <option value="manual">Only when I refresh</option>
-              <option value="3s">3 seconds</option>
-              <option value="5s">5 seconds</option>
+              <option value="manual">{t('Only when I refresh')}</option>
+              <option value="3s">{t('3 seconds')}</option>
+              <option value="5s">{t('5 seconds')}</option>
             </select>
           </div>
 
@@ -161,12 +162,12 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
             className="system-refresh-button"
             onClick={() => refresh(true)}
             disabled={isLoading}
-            aria-label="Refresh system metrics"
+            aria-label={t('Refresh system metrics')}
           >
             {isLoading ? (
               <>
                 <span className="spinner-icon" aria-hidden="true" />
-                <span>Updating…</span>
+                <span>{t('Updating…')}</span>
               </>
             ) : (
               <>
@@ -184,7 +185,7 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
                   <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
                   <path d="M21 3v5h-5" />
                 </svg>
-                <span>Refresh</span>
+                <span>{t('Refresh')}</span>
               </>
             )}
           </button>
@@ -195,16 +196,16 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
       {errorMsg && (
         <div className="system-error-banner" role="alert">
           <div className="system-error-content">
-            <p className="system-error-title">Unable to retrieve system metrics</p>
+            <p className="system-error-title">{t('Unable to retrieve system metrics')}</p>
             <p className="system-error-detail">{errorMsg}</p>
           </div>
           <button
             type="button"
             className="system-retry-button"
             onClick={() => refresh(true)}
-            aria-label="Retry loading metrics"
+            aria-label={t('Retry loading metrics')}
           >
-            Retry
+            {t('Retry')}
           </button>
         </div>
       )}
@@ -213,26 +214,26 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
       {isLoading && !metrics ? (
         <div className="system-loading-state" role="status">
           <div className="system-loading-spinner" aria-hidden="true" />
-          <p>Sampling system metrics from Windows...</p>
+          <p>{t('Sampling system metrics from Windows...')}</p>
         </div>
       ) : metrics ? (
         <div className="system-content-wrapper">
           {/* Top Row: CPU Utilization + Physical Memory (RAM) */}
           <div className="system-ledger-primary-grid">
             {/* CPU Card */}
-            <section className="system-card" role="region" aria-label="Processor (CPU) Metrics">
+            <section className="system-card" role="region" aria-label={t('Processor (CPU) Metrics')}>
               <div className="system-card-header">
-                <span className="system-card-title">Processor</span>
+                <span className="system-card-title">{t('Processor')}</span>
                 <span className="system-badge arch-badge">{metrics.cpu.architecture}</span>
               </div>
               <div className="system-card-body">
                 <div className="system-card-hero-row">
                   <div className="system-metric-hero-block">
                     <span className="system-metric-hero">
-                      {metrics.cpu.utilizationPercent.toFixed(1)}%
+                      {localizeQuantity(`${metrics.cpu.utilizationPercent.toFixed(1)}%`)}
                     </span>
                     <span className="system-metric-sub">
-                      {metrics.cpu.logicalCores} logical cores
+                      {t('{0} logical cores', metrics.cpu.logicalCores)}
                     </span>
                   </div>
                   <CpuSparkline samples={cpuHistory} />
@@ -244,7 +245,7 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
                   aria-valuenow={metrics.cpu.utilizationPercent}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label="CPU load percentage"
+                  aria-label={t('CPU load percentage')}
                 >
                   <div
                     className={`system-progress-fill ${getLoadColorClass(
@@ -263,21 +264,20 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
             </section>
 
             {/* RAM Card */}
-            <section className="system-card" role="region" aria-label="Physical RAM Metrics">
+            <section className="system-card" role="region" aria-label={t('Physical RAM Metrics')}>
               <div className="system-card-header">
-                <span className="system-card-title">Memory</span>
+                <span className="system-card-title">{t('Memory')}</span>
                 <span className="system-badge mem-badge">
-                  {metrics.memory.usedPercent.toFixed(1)}%
+                  {localizeQuantity(`${metrics.memory.usedPercent.toFixed(1)}%`)}
                 </span>
               </div>
               <div className="system-card-body">
                 <div className="system-metric-hero-block">
                   <span className="system-metric-hero">
-                    {formatBytes(metrics.memory.usedBytes)} in use
+                    {t('{0} in use', formatBytes(metrics.memory.usedBytes))}
                   </span>
                   <span className="system-metric-sub">
-                    of {formatBytes(metrics.memory.totalBytes)} ·{' '}
-                    {formatBytes(metrics.memory.availableBytes)} free
+                    {t('of {0} · {1} free', formatBytes(metrics.memory.totalBytes), formatBytes(metrics.memory.availableBytes))}
                   </span>
                 </div>
 
@@ -287,7 +287,7 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
                   aria-valuenow={metrics.memory.usedPercent}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label="Memory load percentage"
+                  aria-label={t('Memory load percentage')}
                 >
                   <div
                     className={`system-progress-fill ${getLoadColorClass(
@@ -308,7 +308,7 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
                 </div>
 
                 <p className="system-hardware-desc">
-                  {formatBytes(metrics.memory.availableBytes)} available for processes
+                  {t('{0} available for processes', formatBytes(metrics.memory.availableBytes))}
                 </p>
               </div>
             </section>
@@ -318,13 +318,13 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
           <section
             className="system-storage-ledger-section"
             role="region"
-            aria-label="Drives"
+            aria-label={t('Drives')}
           >
             <div className="system-section-header">
               <div className="system-section-title-group">
-                <h3 className="system-section-heading">Drives</h3>
+                <h3 className="system-section-heading">{t('Drives')}</h3>
                 <span className="system-badge storage-badge">
-                  {metrics.storage.drives.length} {metrics.storage.drives.length === 1 ? 'drive' : 'drives'}
+                  {metrics.storage.drives.length} {metrics.storage.drives.length === 1 ? t('drive') : t('drives')}
                 </span>
               </div>
               <span className="system-section-sub">
@@ -337,28 +337,26 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
                     (acc, d) => acc + d.usedBytes,
                     0
                   );
-                  return `${formatBytes(totalUsed)} used across all volumes (${formatBytes(
-                    totalCapacity
-                  )} total)`;
+                  return t('{0} used across all volumes ({1} total)', formatBytes(totalUsed), formatBytes(totalCapacity));
                 })()}
               </span>
             </div>
 
             {metrics.storage.drives.length === 0 ? (
               <div className="system-storage-empty" role="status">
-                <p>No drives found.</p>
+                <p>{t('No drives found.')}</p>
               </div>
             ) : (
               <div className="system-table-responsive-wrapper">
-                <table className="system-storage-table" aria-label="Drive Volumes Detail">
+                <table className="system-storage-table" aria-label={t('Drive Volumes Detail')}>
                   <thead>
                     <tr>
-                      <th scope="col">Drive</th>
-                      <th scope="col">Format</th>
-                      <th scope="col">Used</th>
-                      <th scope="col">Capacity</th>
-                      <th scope="col">Available</th>
-                      <th scope="col">% Used</th>
+                      <th scope="col">{t('Drive')}</th>
+                      <th scope="col">{t('Format')}</th>
+                      <th scope="col">{t('Used')}</th>
+                      <th scope="col">{t('Capacity')}</th>
+                      <th scope="col">{t('Available')}</th>
+                      <th scope="col">{t('% Used')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -373,7 +371,7 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
                             <span className="drive-root">{drive.rootPath}</span>
                             <span className="drive-name">({drive.volumeName})</span>
                             {isLowSpace && (
-                              <span className="system-badge low-space-badge">Low Space</span>
+                              <span className="system-badge low-space-badge">{t('Low Space')}</span>
                             )}
                           </td>
                           <td className="drive-cell-fs">
@@ -390,7 +388,7 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
                                 aria-valuenow={drive.usedPercent}
                                 aria-valuemin={0}
                                 aria-valuemax={100}
-                                aria-label={`Drive ${drive.rootPath} capacity`}
+                                aria-label={t('Drive {0} capacity', drive.rootPath)}
                               >
                                 <div
                                   className={`system-progress-fill ${getLoadColorClass(
@@ -405,7 +403,7 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
                                 />
                               </div>
                               <span className="drive-percent-val">
-                                {drive.usedPercent.toFixed(1)}%
+                                {localizeQuantity(`${drive.usedPercent.toFixed(1)}%`)}
                               </span>
                             </div>
                           </td>
@@ -422,43 +420,43 @@ export const SystemMonitor: React.FC<SystemMonitorProps> = ({
           <section
             className="system-runtime-ledger-section"
             role="region"
-            aria-label="Windows and DeskPilot uptime"
+            aria-label={t('Windows and DeskPilot uptime')}
           >
             <div className="system-card">
               <div className="system-card-header">
-                <span className="system-card-title">Uptime</span>
+                <span className="system-card-title">{t('Uptime')}</span>
                 <span className="system-badge os-badge">{metrics.system.osName}</span>
               </div>
               <div className="system-card-body">
                 <div className="system-runtime-grid">
                   <div className="runtime-metric-tile">
-                    <span className="runtime-label">PC running for</span>
+                    <span className="runtime-label">{t('PC running for')}</span>
                     <strong className="runtime-hero">
                       {formatUptime(metrics.system.uptimeSeconds)}
                     </strong>
-                    <span className="runtime-caption">Since Windows last started</span>
+                    <span className="runtime-caption">{t('Since Windows last started')}</span>
                   </div>
 
                   <div className="runtime-metric-tile">
-                    <span className="runtime-label">DeskPilot running for</span>
+                    <span className="runtime-label">{t('DeskPilot running for')}</span>
                     <strong className="runtime-hero">
                       {formatUptime(metrics.system.appUptimeSeconds)}
                     </strong>
-                    <span className="runtime-caption">Since DeskPilot started</span>
+                    <span className="runtime-caption">{t('Since DeskPilot started')}</span>
                   </div>
 
                   <div className="runtime-metric-tile">
-                    <span className="runtime-label">Architecture</span>
+                    <span className="runtime-label">{t('Architecture')}</span>
                     <strong className="runtime-val">{metrics.system.architecture}</strong>
-                    <span className="runtime-caption">Processor architecture</span>
+                    <span className="runtime-caption">{t('Processor architecture')}</span>
                   </div>
 
                   <div className="runtime-metric-tile">
-                    <span className="runtime-label">Last updated</span>
+                    <span className="runtime-label">{t('Last updated')}</span>
                     <strong className="runtime-val">
-                      {new Date(metrics.sampledAtMs).toLocaleTimeString()}
+                      {new Date(metrics.sampledAtMs).toLocaleTimeString(formatLocale())}
                     </strong>
-                    <span className="runtime-caption">Time of the latest reading</span>
+                    <span className="runtime-caption">{t('Time of the latest reading')}</span>
                   </div>
                 </div>
               </div>
