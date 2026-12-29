@@ -8,6 +8,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { deskpilotApi, type SystemMetricsDto, IpcError } from '../lib/ipc';
+import { t } from '../lib/i18n';
 
 export type RefreshMode = 'manual' | '3s' | '5s';
 
@@ -108,7 +109,7 @@ export function useSystemMetrics({
         } else if (err instanceof Error) {
           setErrorMsg(err.message);
         } else {
-          setErrorMsg('An unexpected error occurred while querying system metrics.');
+          setErrorMsg(t('An unexpected error occurred while querying system metrics.'));
         }
         setIsLoading(false);
       }

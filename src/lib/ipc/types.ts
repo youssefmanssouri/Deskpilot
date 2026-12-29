@@ -1,3 +1,5 @@
+import type { LanguagePreference } from '../i18n';
+
 /**
  * Machine-readable error codes returned across the Tauri IPC boundary.
  */
@@ -301,8 +303,10 @@ export interface SettingsDto {
   glassSupported: boolean;
   /** True if glass is on in this session. */
   glassActive: boolean;
-  /** Experimental, off by default: list packaged (Microsoft Store / MSIX) apps. */
+  /** List packaged (Microsoft Store / MSIX) apps. On by default. */
   storeApps: boolean;
+  /** Interface language. */
+  language: LanguagePreference;
   /** Files and folders can be found by name in the quick launcher. */
   fileSearch: boolean;
 }

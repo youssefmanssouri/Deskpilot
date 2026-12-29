@@ -166,6 +166,10 @@ async function checkLauncherFeatures(launcher) {
   expect(unknown.error?.code === 'INVALID_INPUT', 'an unknown settings page is refused', unknown);
 
   const { value: apps } = await call('list_applications');
+  const { value: saved } = await call('get_settings');
+  expect(saved.storeApps === true, 'Store apps are listed by default', saved);
+  // Packaged apps have IDs from their own seed, so look for one Windows always has in Start.
+  expect(apps.some((a) => a.displayName === 'Settings'), 'the packaged Settings app is listed', apps.map((a) => a.displayName));
   const app = apps.find((a) => a.displayName === '7-Zip File Manager' && a.availability === 'Available');
   if (app) {
     const admin = await call('run_application_as_admin', { applicationId: app.id });
@@ -285,6 +289,30 @@ try {
       await input.fill(query);
       await sleep(1200);
       await shot(launcher, `real_launcher_${name}.png`);
+    }
+
+    // French: chosen in Settings, applied to both windows at once.
+    try {
+      await prepare(main, 'light');
+      await main.getByRole('button', { name: 'Settings', exact: true }).click();
+      await main.getByRole('radio', { name: 'Français' }).click();
+      await main.getByRole('heading', { name: 'Paramètres' }).waitFor({ timeout: 10_000 });
+      await sleep(600);
+      await shot(main, 'real_settings_fr.png');
+      await main.getByRole('button', { name: 'Accueil', exact: true }).click();
+      await sleep(1500);
+      await shot(main, 'real_home_fr.png');
+      await input.fill('reseau');
+      await launcher.getByText('Réseau et Internet').waitFor({ timeout: 10_000 });
+      await sleep(600);
+      await shot(launcher, 'real_launcher_fr.png');
+      console.log('check passed: French in both windows');
+    } catch (err) {
+      checksFailed = true;
+      console.error(`CHECK FAILED: French: ${err.message}`);
+    } finally {
+      await main.getByRole('button', { name: 'Paramètres', exact: true }).click({ timeout: 5000 }).catch(() => {});
+      await main.getByRole('radio', { name: 'English' }).click({ timeout: 5000 }).catch(() => {});
     }
 
     // Launcher demo frames for the README GIF: type real searches one key at a time and

@@ -3,6 +3,9 @@
  * the matching addresses (`src-tauri/src/core/windows_settings.rs`); a Rust test keeps the two
  * lists identical, so keep one entry per line, starting with its ID.
  */
+import { FR_KEYWORDS } from '../lib/fr';
+import { getLanguage, t } from '../lib/i18n';
+
 export interface SettingsPage {
   id: string;
   label: string;
@@ -44,18 +47,24 @@ export const SETTINGS_PAGES: SettingsPage[] = [
 
 const MAX_PAGE_RESULTS = 4;
 
+/** Lower case without accents, so "reseau" finds "Réseau". */
+function plain(text: string): string {
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+}
+
 /**
  * Pages where every typed word starts a word of the label or keywords. Label matches come
  * first. A single letter would match half the list, so it finds nothing.
  */
 export function matchSettingsPages(query: string): SettingsPage[] {
-  const words = query.trim().toLowerCase().split(/\s+/);
+  const words = plain(query.trim()).split(/\s+/);
   if (query.trim().length < 2) return [];
+  const french = getLanguage() === 'fr';
   const startsAll = (text: string) => {
-    const own = text.toLowerCase().split(/[\s-]+/).concat(text.toLowerCase().split(/\s+/));
+    const own = plain(text).split(/[\s'’-]+/).concat(plain(text).split(/\s+/));
     return words.every((w) => own.some((o) => o.startsWith(w)));
   };
-  const byLabel = SETTINGS_PAGES.filter((p) => startsAll(p.label));
-  const byKeyword = SETTINGS_PAGES.filter((p) => !byLabel.includes(p) && startsAll(`${p.label} ${p.keywords}`));
+  const byLabel = SETTINGS_PAGES.filter((p) => startsAll(t(p.label)));
+  const byKeyword = SETTINGS_PAGES.filter((p) => !byLabel.includes(p) && startsAll(`${t(p.label)} ${p.label} ${p.keywords} ${french ? (FR_KEYWORDS[p.id] ?? '') : ''}`));
   return [...byLabel, ...byKeyword].slice(0, MAX_PAGE_RESULTS);
 }

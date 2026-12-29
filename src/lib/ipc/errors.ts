@@ -1,4 +1,5 @@
 import type { ErrorCode, IpcErrorDto } from './types';
+import { translateMessage } from '../i18n';
 
 /**
  * Structured client-side error class representing a failure from the Rust IPC boundary.
@@ -51,7 +52,7 @@ export class IpcError extends Error {
       if (typeof candidate.code === 'string' && typeof candidate.message === 'string') {
         return new IpcError({
           code: candidate.code,
-          message: candidate.message,
+          message: translateMessage(candidate.message),
           details: candidate.details,
         });
       }
@@ -66,7 +67,7 @@ export class IpcError extends Error {
 
     return new IpcError({
       code: 'INTERNAL_ERROR',
-      message: 'An unknown IPC communication error occurred.',
+      message: translateMessage('An unknown IPC communication error occurred.'),
     });
   }
 }

@@ -1,4 +1,5 @@
 import { invokeSafe } from './client';
+import type { LanguagePreference } from '../i18n';
 
 /** Edge length in pixels of icons returned by `getApplicationIcon` (matches the Rust side). */
 export const APP_ICON_SIZE = 64;
@@ -187,6 +188,10 @@ export const deskpilotApi = {
 
   setTheme(theme: ThemePreference): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_theme', { theme });
+  },
+
+  setLanguage(language: LanguagePreference): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_language', { language });
   },
 
   /** Turning history off also clears it. */
