@@ -89,6 +89,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - **Recent Apps:** Shows recently launched applications with direct one-click or keyboard relaunching (stored locally in `launch-history.json`, disabled or cleared anytime).
 - **Pinned Apps:** Up to 12 apps you choose, in the order you pinned them.
 - **Needs Attention:** Apps whose program file is missing, and drives that are 75% full or more.
+- **Pip, the co-pilot (v0.6.0):** A small animated pilot that reacts to the time of day, processor and memory. Names the program slowing the PC down, warns about drives that are 90% full, and suggests apps you usually open around this hour. Can be turned off in Settings.
 
 ### Applications: discovery, search, and safe launch
 - **Discovery Sources:** Reads installed-application metadata from:
@@ -591,6 +592,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.6.0 (draft)](RELEASE_NOTES_v0.6.0.md)
 - [Release notes — v0.5.0](RELEASE_NOTES_v0.5.0.md)
 - [Release notes — v0.4.0](RELEASE_NOTES_v0.4.0.md)
 - [Release notes — v0.3.0](RELEASE_NOTES_v0.3.0.md)
