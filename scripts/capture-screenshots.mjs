@@ -261,6 +261,17 @@ try {
   await sleep(1500);
   await shot(main, 'real_home_dark.png');
 
+  // A different sky in each theme, then back to Auto.
+  for (const [scheme, sky] of [['light', 'Sunset'], ['dark', 'Violet'], ['light', 'Ocean'], ['dark', 'Auto']]) {
+    await prepare(main, scheme);
+    await main.getByRole('button', { name: 'Settings', exact: true }).click();
+    await main.getByRole('radio', { name: sky }).click();
+    if (sky === 'Auto') break;
+    await main.getByRole('button', { name: 'Home', exact: true }).click();
+    await sleep(1500);
+    await shot(main, `real_home_${sky.toLowerCase()}.png`);
+  }
+
   // Quick launcher: its page is loaded while hidden; render it at its own size.
   try {
     const launcher = await findPage(browser, (u) => u.includes('window=launcher'));

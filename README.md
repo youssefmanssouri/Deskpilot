@@ -593,6 +593,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.7.0 (draft)](RELEASE_NOTES_v0.7.0.md)
 - [Release notes — v0.6.0](RELEASE_NOTES_v0.6.0.md)
 - [Release notes — v0.5.0](RELEASE_NOTES_v0.5.0.md)
 - [Release notes — v0.4.0](RELEASE_NOTES_v0.4.0.md)
