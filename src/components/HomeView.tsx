@@ -1,7 +1,7 @@
 import type { AppPreferenceDto, ApplicationDto, LaunchHistoryEntryDto } from '../lib/ipc';
 import { AppIcon } from './AppIcon';
 import { CoPilot } from './CoPilot';
-import { usePipEnabled } from './coPilot';
+import { usePipEnabled } from './pipRules';
 import { getAppInitials } from './appInitials';
 import { CpuSparkline } from './CpuSparkline';
 import { canLaunch } from './launchPolicy';

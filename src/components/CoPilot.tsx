@@ -9,7 +9,7 @@ import {
   RANK_FLIGHTS,
   rankName,
   type PipMood,
-} from './coPilot';
+} from './pipRules';
 import './CoPilot.css';
 
 /** How long a clicked line stays before Pip goes back to the current mood. */

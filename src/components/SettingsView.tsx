@@ -7,7 +7,7 @@ import {
   type ThemePreference,
 } from '../lib/ipc';
 import { applyAppearance } from '../lib/appearance';
-import { setPipEnabled, usePipEnabled } from './coPilot';
+import { setPipEnabled, usePipEnabled } from './pipRules';
 import './SettingsView.css';
 import { applyLanguage, t, translateMessage, type LanguagePreference } from '../lib/i18n';
 

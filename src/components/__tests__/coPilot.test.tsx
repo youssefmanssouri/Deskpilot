@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoPilot, POKE_LINE_MS, type CoPilotProps } from '../CoPilot';
-import { getPilotRank, getPipMood, getSkyPeriod, setPipEnabled } from '../coPilot';
+import { getPilotRank, getPipMood, getSkyPeriod, setPipEnabled } from '../pipRules';
 import { HomeView } from '../HomeView';
 
 const at = (h: number) => new Date(2026, 0, 1, h);
