@@ -1,0 +1,321 @@
+/* Pip, the co-pilot. Colours come from the --dp-sky-* and --dp-pip-* tokens in App.css.
+   Reduced motion is handled globally in App.css: every animation here ends where it starts. */
+
+.copilot {
+  grid-column: 1 / -1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 148px;
+  padding: var(--dp-space-4) var(--dp-space-6);
+  border-radius: var(--dp-radius-xl);
+  box-shadow: var(--dp-shadow-xs);
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--dp-sky-text);
+}
+
+.copilot--morning { background: linear-gradient(100deg, var(--dp-sky-morning-a) 40%, var(--dp-sky-morning-b)); }
+.copilot--day { background: linear-gradient(100deg, var(--dp-sky-day-a) 40%, var(--dp-sky-day-b)); }
+.copilot--evening { background: linear-gradient(100deg, var(--dp-sky-evening-a) 40%, var(--dp-sky-evening-b)); }
+.copilot--night { background: linear-gradient(100deg, var(--dp-sky-night-a) 40%, var(--dp-sky-night-b)); }
+
+.copilot-sky,
+.copilot-confetti {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.copilot-sun {
+  position: absolute;
+  right: 5%;
+  top: 14px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background-color: var(--dp-sky-sun);
+  box-shadow: 0 0 0 12px color-mix(in srgb, var(--dp-sky-sun) 22%, transparent);
+}
+
+.copilot--morning .copilot-sun { top: 74px; }
+
+.copilot--evening .copilot-sun {
+  top: 100px;
+  width: 64px;
+  height: 64px;
+}
+
+.copilot--night .copilot-sun {
+  background: none;
+  box-shadow: inset -12px -5px 0 0 var(--dp-sky-moon);
+}
+
+.copilot-star {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background-color: var(--dp-sky-moon);
+  animation: copilot-twinkle 3s ease-in-out infinite;
+}
+
+.copilot-star:nth-child(3n) { animation-delay: 1s; }
+.copilot-star:nth-child(3n + 1) { animation-delay: 2s; }
+
+.copilot-cloud {
+  position: absolute;
+  height: 20px;
+  width: 78px;
+  border-radius: var(--dp-radius-pill);
+  background-color: var(--dp-sky-cloud);
+  opacity: 0.55;
+  animation: copilot-drift 38s linear infinite;
+}
+
+.copilot-cloud::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  bottom: 6px;
+  width: 36px;
+  height: 30px;
+  border-radius: var(--dp-radius-pill);
+  background-color: inherit;
+}
+
+.copilot-cloud--far { left: 52%; top: 26px; scale: 0.6; opacity: 0.35; animation-duration: 60s; }
+.copilot-cloud--mid { left: 88%; top: 62px; scale: 0.8; animation-duration: 44s; }
+.copilot-cloud--near { left: 66%; bottom: 6px; scale: 1.3; animation-duration: 30s; }
+.copilot--night .copilot-cloud { opacity: 0.18; }
+
+.copilot-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-3);
+  width: 48%;
+  min-width: 0;
+}
+
+.copilot-line {
+  margin: 0;
+  font-family: var(--dp-font-display);
+  font-size: var(--dp-font-size-2xl);
+  font-weight: var(--dp-font-weight-bold);
+  line-height: 1.2;
+}
+
+.copilot-actions {
+  display: flex;
+  gap: var(--dp-space-2);
+}
+
+.copilot-action,
+.copilot-dismiss {
+  padding: 6px 14px;
+  border: 1px solid var(--dp-sky-text);
+  border-radius: var(--dp-radius-pill);
+  background-color: var(--dp-sky-text);
+  color: var(--dp-pip-ink);
+  font-family: var(--dp-font-sans);
+  font-size: var(--dp-font-size-sm);
+  font-weight: var(--dp-font-weight-semibold);
+  cursor: pointer;
+}
+
+.copilot-dismiss {
+  background-color: transparent;
+  color: var(--dp-sky-text);
+}
+
+.copilot-action:hover,
+.copilot-dismiss:hover { opacity: 0.88; }
+
+.copilot-action:focus-visible,
+.copilot-dismiss:focus-visible {
+  outline: 2px solid var(--dp-sky-text);
+  outline-offset: 2px;
+}
+
+.copilot-rank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--dp-space-3);
+  font-size: var(--dp-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.copilot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 11px 3px 8px;
+  border-radius: var(--dp-radius-pill);
+  background-color: var(--dp-sky-text);
+  color: var(--dp-pip-ink);
+  font-weight: var(--dp-font-weight-bold);
+}
+
+.copilot-stripes {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.copilot-stripes i {
+  width: 4px;
+  height: 12px;
+  border-radius: 2px;
+  background-color: var(--dp-pip-plane-dark);
+}
+
+.copilot-progress {
+  width: min(260px, 100%);
+  height: 6px;
+  border-radius: var(--dp-radius-pill);
+  background-color: color-mix(in srgb, var(--dp-sky-text) 25%, transparent);
+  overflow: hidden;
+}
+
+.copilot-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--dp-sky-sun);
+  transition: width 0.6s ease;
+}
+
+/* Pip */
+.copilot-pip {
+  position: absolute;
+  right: 15%;
+  top: 50%;
+  width: 176px;
+  margin-top: -66px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dp-radius-xl);
+  background: none;
+  cursor: pointer;
+  animation: copilot-bob 3.6s ease-in-out infinite;
+}
+
+.copilot-pip:focus-visible {
+  outline: 2px solid var(--dp-sky-text);
+  outline-offset: 2px;
+}
+
+.copilot-roll { display: block; }
+.copilot-roll.rolling { animation: copilot-roll 0.9s cubic-bezier(0.4, 0, 0.2, 1); }
+.pip-plane { display: block; width: 100%; overflow: visible; }
+
+.pip-head { fill: var(--dp-pip-ink); stroke: var(--dp-sky-text); stroke-width: 2; }
+.pip-cap { fill: var(--dp-pip-cap); }
+.pip-strap { stroke: var(--dp-pip-cap); stroke-width: 5; }
+.pip-lens { fill: var(--dp-sky-text); stroke: var(--dp-sky-sun); stroke-width: 2.5; }
+.pip-beak { fill: var(--dp-pip-beak); }
+.pip-pupils { fill: var(--dp-pip-ink); }
+.pip-glint { fill: var(--dp-sky-text); }
+.pip-lid { fill: none; stroke: var(--dp-pip-ink); stroke-width: 2.5; stroke-linecap: round; }
+.pip-scarf { fill: var(--dp-sky-sun); transform-origin: 62px 60px; animation: pip-flap 0.7s ease-in-out infinite alternate; }
+.pip-body { fill: var(--dp-pip-plane); }
+.pip-body-dark,
+.pip-wing { fill: var(--dp-pip-plane-dark); }
+.pip-stripe { fill: var(--dp-sky-text); }
+.pip-gear { stroke: var(--dp-pip-ink); stroke-width: 3; stroke-linecap: round; }
+.pip-wheel { fill: var(--dp-pip-ink); stroke: var(--dp-sky-text); stroke-width: 1.5; }
+.pip-nose { fill: var(--dp-sky-sun); }
+.pip-sweat { fill: var(--dp-pip-sweat); animation: pip-drip 1.1s ease-in infinite; }
+
+.pip-prop {
+  fill: var(--dp-sky-text);
+  opacity: 0.8;
+  transform-origin: 135px 74px;
+  animation: pip-spin 0.16s linear infinite alternate;
+}
+
+.pip-eyes {
+  transform-origin: 84px 41px;
+  animation: pip-blink 4.5s infinite;
+}
+
+.copilot[data-mood="hot"] .copilot-pip { animation: copilot-shake 0.18s linear infinite; }
+.copilot[data-mood="hot"] .pip-prop { animation-duration: 0.07s; }
+.copilot[data-mood="heavy"] .copilot-pip { animation-duration: 6s; rotate: 7deg; }
+.copilot[data-mood="asleep"] .copilot-pip { animation-duration: 7s; }
+.copilot[data-mood="asleep"] .pip-prop,
+.copilot[data-mood="asleep"] .pip-eyes,
+.copilot[data-mood="asleep"] .pip-scarf { animation: none; }
+.copilot[data-mood="takeoff"] .copilot-pip,
+.copilot[data-mood="promoted"] .copilot-pip { animation: copilot-takeoff 1.7s ease-in-out; }
+
+.copilot-zzz {
+  position: absolute;
+  left: 70%;
+  top: 16px;
+  color: var(--dp-sky-moon);
+  font-family: var(--dp-font-display);
+  font-weight: var(--dp-font-weight-bold);
+}
+
+.copilot-zzz i {
+  display: inline-block;
+  margin-right: 4px;
+  font-size: 13px;
+  font-style: normal;
+  animation: copilot-zzz 2.8s ease-in-out infinite;
+}
+
+.copilot-zzz i:nth-child(2) { font-size: 17px; translate: 0 -7px; animation-delay: 0.4s; }
+.copilot-zzz i:nth-child(3) { font-size: 22px; translate: 0 -15px; animation-delay: 0.8s; }
+
+.copilot-confetti { z-index: 1; }
+
+.copilot-confetti i {
+  position: absolute;
+  top: -16px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  background-color: var(--dp-sky-sun);
+  animation: copilot-fall 1.6s ease-in both;
+}
+
+.copilot-confetti i:nth-child(3n) { background-color: var(--dp-pip-plane); }
+.copilot-confetti i:nth-child(3n + 1) { background-color: var(--dp-sky-text); }
+
+@keyframes copilot-bob { 50% { transform: translateY(-8px) rotate(-2deg); } }
+@keyframes copilot-shake { 25% { transform: translate(-1.5px, 1px); } 75% { transform: translate(1.5px, -1px); } }
+@keyframes copilot-roll { 50% { transform: translateY(-14px) rotate(-200deg); } 100% { transform: rotate(-360deg); } }
+@keyframes copilot-takeoff {
+  15% { transform: translateX(-24px) rotate(4deg); }
+  50% { transform: translate(480px, -110px) rotate(-22deg); animation-timing-function: step-end; }
+  51% { transform: translate(-1000px, 20px); }
+}
+@keyframes copilot-drift { 50% { transform: translateX(-90px); } }
+@keyframes copilot-twinkle { 50% { opacity: 0.25; } }
+@keyframes copilot-zzz { 50% { opacity: 0.2; transform: translateY(-6px); } }
+@keyframes copilot-fall { to { transform: translateY(190px) rotate(420deg); } }
+@keyframes pip-spin { to { transform: scaleY(0.15); } }
+@keyframes pip-flap { to { transform: rotate(7deg) scaleX(0.94); } }
+@keyframes pip-drip { to { transform: translateY(9px); opacity: 0; } }
+@keyframes pip-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
+
+@container (max-width: 760px) {
+  .copilot-pip { right: 4%; width: 150px; margin-top: -56px; }
+}
+
+@container (max-width: 480px) {
+  .copilot { padding-bottom: 124px; }
+  .copilot--morning { background: linear-gradient(var(--dp-sky-morning-a) 50%, var(--dp-sky-morning-b)); }
+  .copilot--day { background: linear-gradient(var(--dp-sky-day-a) 50%, var(--dp-sky-day-b)); }
+  .copilot--evening { background: linear-gradient(var(--dp-sky-evening-a) 50%, var(--dp-sky-evening-b)); }
+  .copilot--night { background: linear-gradient(var(--dp-sky-night-a) 50%, var(--dp-sky-night-b)); }
+  .copilot .copilot-sun { top: 104px; }
+  .copilot-cloud--far,
+  .copilot-cloud--mid,
+  .copilot-star { display: none; }
+  .copilot-text { width: 100%; }
+  .copilot-pip { top: auto; bottom: 10px; right: 28%; width: 132px; }
+}

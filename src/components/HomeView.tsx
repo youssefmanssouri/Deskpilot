@@ -1,8 +1,11 @@
 import type { AppPreferenceDto, ApplicationDto, LaunchHistoryEntryDto } from '../lib/ipc';
 import { AppIcon } from './AppIcon';
+import { CoPilot } from './CoPilot';
+import { usePipEnabled } from './pipRules';
 import { getAppInitials } from './appInitials';
 import { CpuSparkline } from './CpuSparkline';
 import { canLaunch } from './launchPolicy';
+import type { ProcessFocus } from './ProcessMonitor';
 import { formatBytes, formatUptime } from './SystemMonitor';
 import type { ActiveLaunchState } from './useApplicationLauncher';
 import { useSharedSystemMetrics } from './useSystemMetrics';
@@ -46,9 +49,14 @@ export function pushRecentEntry(
   entries: LaunchHistoryEntryDto[],
   entry: LaunchHistoryEntryDto
 ): LaunchHistoryEntryDto[] {
-  const earlier = entries.find((e) => e.applicationId === entry.applicationId)?.launchCount ?? 0;
+  const earlier = entries.find((e) => e.applicationId === entry.applicationId);
   return [
-    { ...entry, launchCount: entry.launchCount + earlier },
+    // The hour counts come from the backend on the next load.
+    {
+      ...entry,
+      launchCount: entry.launchCount + (earlier?.launchCount ?? 0),
+      ...(earlier?.hourCounts && { hourCounts: earlier.hourCounts }),
+    },
     ...entries.filter((e) => e.applicationId !== entry.applicationId),
   ].slice(0, MAX_RECENT_ENTRIES);
 }
@@ -69,6 +77,7 @@ export interface HomeViewProps {
   onShowApp: (applicationId: string) => void;
   onShowApps: (filter: 'ready' | 'attention') => void;
   onShowSystem: () => void;
+  onShowProcess: (focus: ProcessFocus) => void;
   onClearHistory: () => void;
   /** Injectable clock for deterministic tests. */
   nowMs?: number;
@@ -92,10 +101,12 @@ export function HomeView({
   onShowApp,
   onShowApps,
   onShowSystem,
+  onShowProcess,
   onClearHistory,
   nowMs,
 }: HomeViewProps) {
   const shared = useSharedSystemMetrics();
+  const showPip = usePipEnabled();
   const metrics = shared?.metrics ?? null;
   const now = nowMs ?? Date.now();
 
@@ -184,6 +195,21 @@ export function HomeView({
   return (
     <div className="home-view" role="region" aria-label={t('Home')}>
       <div className="home-grid">
+        {showPip && (
+          <CoPilot
+            applications={applications}
+            history={history}
+            launching={activeLaunch?.status === 'launching'}
+            justLaunched={activeLaunch?.status === 'launched'}
+            cpuHistory={shared?.cpuHistory ?? []}
+            memoryPercent={metrics?.memory.usedPercent ?? null}
+            drives={metrics?.storage.drives ?? []}
+            now={new Date(now)}
+            onOpenApp={onOpenApp}
+            onShowProcess={onShowProcess}
+            onShowSystem={onShowSystem}
+          />
+        )}
         {/* At a glance */}
         <section className="home-card home-card--ink" aria-labelledby="home-glance-title">
           <h2 id="home-glance-title" className="home-card-title">

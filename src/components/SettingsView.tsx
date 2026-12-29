@@ -7,6 +7,7 @@ import {
   type ThemePreference,
 } from '../lib/ipc';
 import { applyAppearance } from '../lib/appearance';
+import { setPipEnabled, usePipEnabled } from './pipRules';
 import './SettingsView.css';
 import { applyLanguage, t, translateMessage, type LanguagePreference } from '../lib/i18n';
 
@@ -131,6 +132,7 @@ export interface SettingsViewProps {
  */
 export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
   const [settings, setSettings] = useState<SettingsDto | null>(null);
+  const showPip = usePipEnabled();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Section, string>>>({});
   const [notice, setNotice] = useState<Partial<Record<Section, string>>>({});
@@ -295,6 +297,25 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-pip-label">
+              {t('Pip, your co-pilot')}
+            </span>
+            <span className="settings-row-help">
+              {t('A little pilot on Home who reacts to your PC and counts the apps you open as flights.')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-switch"
+            aria-checked={showPip}
+            aria-labelledby="settings-pip-label"
+            onClick={() => setPipEnabled(!showPip)}
+          />
         </div>
 
         <div className="settings-row">

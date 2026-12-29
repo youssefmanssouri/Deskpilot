@@ -15,7 +15,15 @@ export type SortField = 'name' | 'pid' | 'memory' | 'cpuNow' | 'cpu' | 'status';
 export type SortDirection = 'asc' | 'desc';
 export type QuickFilter = 'all' | 'highMemory' | 'restricted';
 
+/** What to show first: a process name to search for and the column to sort by. */
+export interface ProcessFocus {
+  name: string;
+  sortBy: 'memory' | 'cpuNow';
+}
+
 export interface ProcessMonitorProps {
+  /** Initial search and sort, when another view points at a process. */
+  focus?: ProcessFocus;
   /** Optional initial process list payload (e.g. for testing or SSR). */
   initialData?: ProcessListResultDto;
   /** Whether to automatically fetch processes on mount. Defaults to true. */
@@ -222,6 +230,7 @@ export function ProcessMonitor({
   className = '',
   onSelectProcess,
   pollingIntervalMs = 0,
+  focus,
 }: ProcessMonitorProps) {
   const [processes, setProcesses] = useState<ProcessDto[]>(initialData?.processes ?? []);
   const [totalProcesses, setTotalProcesses] = useState<number>(initialData?.totalProcesses ?? 0);
@@ -230,11 +239,11 @@ export function ProcessMonitor({
 
   const [isLoading, setIsLoading] = useState<boolean>(autoFetch && initialData === undefined);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>(focus?.name ?? '');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
   const [hasLoaded, setHasLoaded] = useState<boolean>(initialData !== undefined);
 
-  const [sortField, setSortField] = useState<SortField>('memory');
+  const [sortField, setSortField] = useState<SortField>(focus?.sortBy ?? 'memory');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);

@@ -61,6 +61,28 @@
   --dp-status-incomplete-border: #e4e4e8;
 
   /* ==========================================================================
+     Pip, the co-pilot (decorative; the same sky in light and dark, white text is AA on each "a")
+     ========================================================================== */
+  --dp-sky-morning-a: #8a3f5c;
+  --dp-sky-morning-b: #f4a261;
+  --dp-sky-day-a: #1f5fa8;
+  --dp-sky-day-b: #7cc4f0;
+  --dp-sky-evening-a: #3d2c70;
+  --dp-sky-evening-b: #e2725b;
+  --dp-sky-night-a: #10173a;
+  --dp-sky-night-b: #2f3f80;
+  --dp-sky-text: #ffffff;
+  --dp-sky-sun: #ffd166;
+  --dp-sky-moon: #f3eecb;
+  --dp-sky-cloud: #ffffff;
+  --dp-pip-ink: #111113;
+  --dp-pip-cap: #8b5a3c;
+  --dp-pip-beak: #ff8c42;
+  --dp-pip-plane: #ef4b3f;
+  --dp-pip-plane-dark: #b92c26;
+  --dp-pip-sweat: #dff3ff;
+
+  /* ==========================================================================
      Typography (fonts are bundled locally; see main.tsx)
      ========================================================================== */
   --dp-font-sans: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
