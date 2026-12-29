@@ -1,8 +1,8 @@
 //! Local launch history ("Recent apps").
 //!
 //! Privacy and safety boundaries:
-//! - Stores only the opaque application id, its display name, the last launch time and how
-//!   many times it was launched.
+//! - Stores only the opaque application id, its display name, the last launch time, how
+//!   many times it was launched, and at which hours of the day it is usually opened.
 //!   Never paths, arguments, working directories or usernames.
 //! - Lives in a single JSON file in DeskPilot's app-data folder; nothing leaves the machine.
 //! - Entries are recorded by the backend after a successful launch, never supplied by
@@ -34,6 +34,12 @@ pub const HISTORY_FILE_NAME: &str = "launch-history.json";
 /// On-disk format version. Bump when the schema changes.
 const FORMAT_VERSION: u32 = 1;
 
+/// Launches closer together than this belong to the same sitting, so reopening an app several
+/// times in one evening does not look like a habit.
+const SITTING_MS: u64 = 6 * 60 * 60 * 1000;
+
+const MS_PER_HOUR: u64 = 60 * 60 * 1000;
+
 /// Files written before launch counts existed hold one launch per entry.
 fn one_launch() -> u32 {
     1
@@ -50,6 +56,25 @@ pub struct LaunchHistoryEntry {
     /// How many times this app was launched from DeskPilot.
     #[serde(default = "one_launch")]
     pub launch_count: u32,
+    /// How many sittings started in each UTC hour of the day (0-23). The frontend shifts them
+    /// to local time. Counts only: no dates are kept.
+    #[serde(default)]
+    pub hour_counts: [u16; 24],
+}
+
+impl LaunchHistoryEntry {
+    /// An entry for a single launch.
+    fn single(application_id: String, display_name: String, launched_at_ms: u64) -> Self {
+        let mut hour_counts = [0; 24];
+        hour_counts[(launched_at_ms / MS_PER_HOUR % 24) as usize] = 1;
+        Self {
+            application_id,
+            display_name,
+            launched_at_ms,
+            launch_count: 1,
+            hour_counts,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -85,6 +110,7 @@ fn sanitize_entry(entry: LaunchHistoryEntry) -> Option<LaunchHistoryEntry> {
         display_name,
         launched_at_ms: entry.launched_at_ms,
         launch_count: entry.launch_count.max(1),
+        hour_counts: entry.hour_counts,
     })
 }
 
@@ -114,6 +140,14 @@ pub fn push_entry(
     let id = entry.application_id.clone();
     if let Some(older) = entries.iter().find(|e| e.application_id == id) {
         entry.launch_count = entry.launch_count.saturating_add(older.launch_count);
+        let same_sitting = entry.launched_at_ms < older.launched_at_ms.saturating_add(SITTING_MS);
+        for (count, earlier) in entry.hour_counts.iter_mut().zip(older.hour_counts) {
+            *count = if same_sitting {
+                earlier
+            } else {
+                count.saturating_add(earlier)
+            };
+        }
     }
     out.push(entry);
     out.extend(
@@ -220,12 +254,8 @@ impl LaunchHistoryStore {
         let display_name = sanitize_display_name(display_name).ok_or_else(|| {
             DomainError::InvalidInput("Display name is empty after sanitization.".to_string())
         })?;
-        let entry = LaunchHistoryEntry {
-            application_id: application_id.to_string(),
-            display_name,
-            launched_at_ms,
-            launch_count: 1,
-        };
+        let entry =
+            LaunchHistoryEntry::single(application_id.to_string(), display_name, launched_at_ms);
 
         let mut guard = self.lock()?;
         let updated = push_entry(&guard, entry);
@@ -275,12 +305,7 @@ mod tests {
     }
 
     fn entry(n: u8, at: u64) -> LaunchHistoryEntry {
-        LaunchHistoryEntry {
-            application_id: id(n),
-            display_name: format!("App {n}"),
-            launched_at_ms: at,
-            launch_count: 1,
-        }
+        LaunchHistoryEntry::single(id(n), format!("App {n}"), at)
     }
 
     fn temp_path(name: &str) -> PathBuf {
@@ -300,6 +325,24 @@ mod tests {
         let ids: Vec<_> = out.iter().map(|e| e.application_id.clone()).collect();
         assert_eq!(ids, vec![id(2), id(1), id(3)]);
         assert_eq!(out[0].launched_at_ms, 99);
+    }
+
+    #[test]
+    fn hours_count_sittings_not_every_launch() {
+        const DAY: u64 = 24 * MS_PER_HOUR;
+        let store = LaunchHistoryStore::in_memory();
+        // Day 1 at 20:00 and again at 21:00: one sitting. Day 2 at 20:30: another.
+        for at in [
+            20 * MS_PER_HOUR,
+            21 * MS_PER_HOUR,
+            DAY + 20 * MS_PER_HOUR + 30 * 60 * 1000,
+        ] {
+            store.record(&id(1), "Music", at).unwrap();
+        }
+        let entries = store.entries().unwrap();
+        assert_eq!(entries[0].launch_count, 3);
+        assert_eq!(entries[0].hour_counts[20], 2);
+        assert_eq!(entries[0].hour_counts.iter().sum::<u16>(), 2);
     }
 
     #[test]
@@ -332,12 +375,14 @@ mod tests {
             display_name: "Evil".to_string(),
             launched_at_ms: 1,
             launch_count: 1,
+            hour_counts: [0; 24],
         };
         let empty_name = LaunchHistoryEntry {
             application_id: id(5),
             display_name: "\u{0001}".to_string(),
             launched_at_ms: 2,
             launch_count: 1,
+            hour_counts: [0; 24],
         };
         let out = sanitize_entries(vec![
             entry(1, 50),
@@ -424,6 +469,7 @@ mod tests {
         assert_eq!(entries[0].application_id, id(7));
         // Files from before launch counts were stored still load.
         assert_eq!(entries[0].launch_count, 1);
+        assert_eq!(entries[0].hour_counts, [0; 24]);
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

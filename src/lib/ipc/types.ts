@@ -203,7 +203,7 @@ export interface SystemMetricsDto {
 
 /**
  * One recent launch from the local history (most recent first).
- * Holds only the application id, its display name, the last launch time and a count; never paths.
+ * Holds only the application id, its display name, the last launch time and counts; never paths.
  */
 export interface LaunchHistoryEntryDto {
   applicationId: string;
@@ -212,6 +212,8 @@ export interface LaunchHistoryEntryDto {
   launchedAtMs: number;
   /** How many times DeskPilot opened this app since the history was last cleared. */
   launchCount: number;
+  /** Sittings started in each UTC hour of the day (24 counts); missing in older data. */
+  hourCounts?: number[];
 }
 
 /** What the user chose for one app. Only apps with a choice are listed; pins are in order. */

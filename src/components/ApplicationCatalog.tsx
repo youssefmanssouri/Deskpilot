@@ -11,7 +11,7 @@ import { ApplicationCard } from './ApplicationCard';
 import { ApplicationInspector } from './ApplicationInspector';
 import { HomeView, pushRecentEntry } from './HomeView';
 import { SettingsView } from './SettingsView';
-import { ProcessMonitor } from './ProcessMonitor';
+import { ProcessMonitor, type ProcessFocus } from './ProcessMonitor';
 import { SystemMonitor } from './SystemMonitor';
 import { useApplicationLauncher } from './useApplicationLauncher';
 import { useAppPreferences } from './useAppPreferences';
@@ -257,6 +257,26 @@ export function ApplicationCatalog({
       .finally(() => setHistoryLoaded(true));
   }, [activeView]);
 
+  // The quick launcher records launches too, so read the history again when this window gets focus.
+  useEffect(() => {
+    if (activeView !== 'home') return;
+    const reload = () => {
+      if (!historyRequestedRef.current) return;
+      deskpilotApi
+        .getLaunchHistory()
+        .then((entries) => Array.isArray(entries) && setHistory(entries))
+        .catch(() => {});
+    };
+    window.addEventListener('focus', reload);
+    return () => window.removeEventListener('focus', reload);
+  }, [activeView]);
+
+  // Set when Pip points at a process; forgotten once another view is shown.
+  const [processFocus, setProcessFocus] = useState<ProcessFocus | null>(null);
+  useEffect(() => {
+    if (activeView !== 'processes') setProcessFocus(null);
+  }, [activeView]);
+
   const clearHistory = useCallback(() => {
     setHistoryError(null);
     deskpilotApi
@@ -484,6 +504,10 @@ export function ApplicationCatalog({
           onShowApp={showApp}
           onShowApps={showApps}
           onShowSystem={() => onViewChange?.('system')}
+          onShowProcess={(focus) => {
+            setProcessFocus(focus);
+            onViewChange?.('processes');
+          }}
           onClearHistory={clearHistory}
         />
       ) : activeView === 'system' ? (
@@ -493,7 +517,7 @@ export function ApplicationCatalog({
       ) : activeView === 'processes' ? (
         <div id="panel-processes" role="region" aria-label={t('Processes')}>
           {/* Refreshes every 5 s so the CPU % column (measured between snapshots) fills in. */}
-          <ProcessMonitor pollingIntervalMs={5000} />
+          <ProcessMonitor pollingIntervalMs={5000} focus={processFocus ?? undefined} />
         </div>
       ) : (
         <div id="panel-applications" role="region" aria-label={t('Apps')} className="catalog-tab-content">
