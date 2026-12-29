@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.2.0"><strong>Download v0.2.0 (MSI, Windows x64)</strong></a>
+  <a href="https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.5.0"><strong>Download v0.5.0 (MSI, Windows x64)</strong></a>
   ·
   <a href="https://deskpilot.youssefmanssouri.site">Website</a>
   ·
@@ -35,9 +35,9 @@
 
 ## Why DeskPilot
 
-- **Small and quick.** A ~4.3 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
+- **Small and quick.** A ~4.8 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
 - **Private by design.** No accounts, no telemetry, no network calls. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Settings, launch history and app choices are three local JSON files you can delete.
-- **Auditable.** MIT licensed. 570 automated tests on `main` (299 Rust + 271 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
+- **Auditable.** MIT licensed. 683 automated tests (346 Rust + 337 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
 
@@ -75,8 +75,6 @@ The captures below are real Windows screenshots of DeskPilot, with installed app
 ---
 
 ## Features
-
-> This section describes `main`. Pinned apps, aliases, hidden apps, the calculator and shortcut arguments arrive with v0.3.0. File search, window switching, Windows settings pages and "Run as administrator" arrive with v0.4.0. French and Store apps on by default arrive with v0.5.0. None of these are in v0.2.0.
 
 DeskPilot combines a modern, monochrome command center with low-level Windows integration across four primary interfaces: **Home**, **Applications**, **Processes**, and **System Intelligence**, supplemented by a global **Quick Launcher** and **System Tray** presence.
 
@@ -171,15 +169,15 @@ To set accurate expectations for this preview:
 
 ## Release status
 
-**Current release: [`v0.2.0`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.2.0)** (unsigned), built by the release workflow from commit `ff344a9` ([run 47366037154](https://github.com/youssefmanssouri/Deskpilot/actions/runs/47366037154)).
+**Current release: [`v0.5.0`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.5.0)** (unsigned), built by the release workflow from commit `64d0d45` ([run 52615542979](https://github.com/youssefmanssouri/Deskpilot/actions/runs/52615542979)). It includes everything prepared as v0.3.0 and v0.4.0, which were not published separately.
 
-| | v0.2.0 |
+| | v0.5.0 |
 | :--- | :--- |
-| MSI | `deskpilot_0.2.0_x64_en-US.msi`, 4,509,696 bytes, SHA-256 `6975536e65eae4734d7789ed03b8dda9f984e1fc92053c064b46a486c723a206` |
-| Portable executable | `deskpilot.exe`, 5,194,240 bytes, SHA-256 `90a885fbd01c2d5bb4e5ba434eb854e4dadacff4ebdf24dd0c0b58f2083d310f` |
-| New since v0.1.1 | Experimental *Microsoft Store apps* setting (off by default), better search ranking, current CPU % per process |
+| MSI | `deskpilot_0.5.0_x64_en-US.msi`, 4,759,552 bytes, SHA-256 `e27e9de9b84ef1c622bd76e1e76922ea3f2b0a1a55b476362d89cf12769352e4` |
+| Portable executable | `deskpilot.exe`, 5,425,664 bytes, SHA-256 `bc47495b078fdbb6ba7ed7d883e2d25d1f4f5a34077154b46bf4ea66473b9563` |
+| New since v0.2.0 | Files, open windows and Windows settings in the launcher, run as administrator, French, Store apps on by default, pinned apps, aliases, hidden apps, calculator (release notes: [v0.5.0](RELEASE_NOTES_v0.5.0.md), [v0.4.0](RELEASE_NOTES_v0.4.0.md), [v0.3.0](RELEASE_NOTES_v0.3.0.md)) |
 | Automated checks | Windows CI, installer smoke test, CodeQL, Semgrep, OSV-Scanner and Gitleaks passed on the release commit |
-| Physical desktop validation | **Not repeated for v0.2.0.** The Windows 11 desktop evidence below was gathered on v0.1.1. Store apps are verified only on Windows Server CI runners ([#48](https://github.com/youssefmanssouri/Deskpilot/issues/48)). |
+| Physical desktop validation | **Not repeated for v0.5.0.** The Windows 11 desktop evidence below was gathered on v0.1.1. Store apps are verified only on Windows Server CI runners ([#48](https://github.com/youssefmanssouri/Deskpilot/issues/48)). |
 
 ### v0.1.1 validation record
 
@@ -206,7 +204,7 @@ This table describes the `v0.1.1-preview.3` build; it is kept as the record of t
 
 Choose one:
 
-- **MSI installer (recommended):** download `deskpilot_0.2.0_x64_en-US.msi` from [v0.2.0](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.2.0), check its SHA-256 (see [Verifying a download](#verifying-a-download)), then run it.
+- **MSI installer (recommended):** download `deskpilot_0.5.0_x64_en-US.msi` from [v0.5.0](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.5.0), check its SHA-256 (see [Verifying a download](#verifying-a-download)), then run it.
 - **Scoop** (per-user, no administrator rights, uses the standalone `deskpilot.exe`; Scoop checks the SHA-256):
   ```powershell
   scoop install https://raw.githubusercontent.com/youssefmanssouri/Deskpilot/main/distribution/scoop/deskpilot.json
@@ -218,7 +216,7 @@ Choose one:
 All binaries are **unsigned**: Windows may warn before running them (see [Unsigned binaries](#unsigned-binaries-smartscreen-and-application-control)).
 
 > [!NOTE]
-> The installer details below were validated on the v0.1.1 MSI (`effdb099`, run `45693205561`, [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.1.1-preview.3)). The v0.2.0 MSI uses the same WiX template and upgrade code; only the file name and version differ.
+> The installer details below were validated on the v0.1.1 MSI (`effdb099`, run `45693205561`, [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.1.1-preview.3)). The v0.5.0 MSI uses the same WiX template and upgrade code; only the file name and version differ.
 
 ### Installer behavior
 
@@ -434,11 +432,11 @@ DeskPilot distinguishes **automated tests** (logic verified without a real deskt
 
 | Suite | Runner | Test cases defined | Where |
 | :--- | :--- | ---: | :--- |
-| Frontend components, launcher, search, and IPC contracts | Vitest (jsdom) | 271 in 24 files | `src/components/__tests__`, `src/launcher/__tests__`, `src/lib/ipc/__tests__` |
-| Backend unit tests | `cargo test` | 221 | `#[cfg(test)]` modules in `src-tauri/src` |
-| Backend integration tests | `cargo test` | 78 in 3 files | `src-tauri/tests` (one file also compiles some `src` modules, so their tests run twice) |
+| Frontend components, launcher, search, and IPC contracts | Vitest (jsdom) | 337 in 28 files | `src/components/__tests__`, `src/launcher/__tests__`, `src/lib/ipc/__tests__` |
+| Backend unit tests | `cargo test` | 259 | `#[cfg(test)]` modules in `src-tauri/src` |
+| Backend integration tests | `cargo test` | 87 in 3 files | `src-tauri/tests` (one file also compiles some `src` modules, so their tests run twice) |
 
-Total automated tests passing on `main` (commit `7f77950`): **570** (**299** Rust + **271** frontend), counted from the Windows CI log ([run 46476288134](https://github.com/youssefmanssouri/Deskpilot/actions/runs/46476288134)). The `v0.1.1-preview.3` release build passed **511** (**260** Rust + **251** frontend) in CI (`45692834705`) and pre-build release gates (`45693205561`), alongside CodeQL (`45692835764`).
+Total automated tests passing on the `v0.5.0` commit: **683** (**346** Rust + **337** frontend), counted from its Windows CI log. The `v0.1.1-preview.3` release build passed **511** (**260** Rust + **251** frontend) in CI (`45692834705`) and pre-build release gates (`45693205561`), alongside CodeQL (`45692835764`).
 
 The release workflow ([`build-release.yml`](.github/workflows/build-release.yml)) runs `npm test` and `cargo test --locked` as gates before building the MSI; any failure stops the build. The workflow runs on manual dispatch only — it is not triggered by pushes or pull requests.
 
@@ -556,9 +554,6 @@ Planned, **not implemented**:
 
 Next, in rough order (no dates committed):
 
-- Release v0.3.0 ([draft notes](RELEASE_NOTES_v0.3.0.md)): pins, aliases, hidden apps, calculator, shortcut arguments
-- Release v0.5.0 ([draft notes](RELEASE_NOTES_v0.5.0.md)): French, Store apps on by default
-- Release v0.4.0 ([draft notes](RELEASE_NOTES_v0.4.0.md)): files, open windows, Windows settings, run as administrator
 - Distribution through **winget** and **Scoop** (hash-verified; the binaries stay unsigned)
 - Windows 11 validation of Store apps and Windows 10 test reports ([help wanted](https://github.com/youssefmanssouri/Deskpilot/labels/needs%20windows%20test))
 - Cleaner uninstall of the startup entry and local data
@@ -590,9 +585,9 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
-- [Release notes — v0.5.0 (draft)](RELEASE_NOTES_v0.5.0.md)
-- [Release notes — v0.4.0 (draft)](RELEASE_NOTES_v0.4.0.md)
-- [Release notes — v0.3.0 (draft)](RELEASE_NOTES_v0.3.0.md)
+- [Release notes — v0.5.0](RELEASE_NOTES_v0.5.0.md)
+- [Release notes — v0.4.0](RELEASE_NOTES_v0.4.0.md)
+- [Release notes — v0.3.0](RELEASE_NOTES_v0.3.0.md)
 - [Release notes — v0.2.0](RELEASE_NOTES_v0.2.0.md)
 - [Release notes — v0.1.1 preview](RELEASE_NOTES_v0.1.1_PREVIEW.md)
 - [Privacy statement](PRIVACY.md)
