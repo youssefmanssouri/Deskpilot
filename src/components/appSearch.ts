@@ -5,13 +5,14 @@ import type { ApplicationDto } from '../lib/ipc';
  * tie-breaker, so a weak fuzzy match can never outrank a real name match.
  */
 export const MatchTier = {
-  Exact: 0,
-  Prefix: 1,
-  WordPrefix: 2,
-  Acronym: 3,
-  Substring: 4,
-  Publisher: 5,
-  Fuzzy: 6,
+  Alias: 0,
+  Exact: 1,
+  Prefix: 2,
+  WordPrefix: 3,
+  Acronym: 4,
+  Substring: 5,
+  Publisher: 6,
+  Fuzzy: 7,
 } as const;
 export type MatchTier = (typeof MatchTier)[keyof typeof MatchTier];
 
@@ -59,11 +60,13 @@ export interface SearchMatch {
   span: number;
 }
 
-/** Classifies how `app` matches an already-folded, non-empty `query`, or null. */
-export function matchApplication(app: ApplicationDto, query: string): SearchMatch | null {
+/** Classifies how `app` (or its alias) matches an already-folded, non-empty `query`, or null. */
+export function matchApplication(app: ApplicationDto, query: string, alias?: string): SearchMatch | null {
   const name = foldText(app.displayName);
+  const foldedAlias = alias ? foldText(alias) : '';
+  if (foldedAlias === query) return { tier: MatchTier.Alias, span: 0 };
   if (name === query) return { tier: MatchTier.Exact, span: 0 };
-  if (name.startsWith(query)) return { tier: MatchTier.Prefix, span: 0 };
+  if (name.startsWith(query) || foldedAlias.startsWith(query)) return { tier: MatchTier.Prefix, span: 0 };
 
   const words = nameWords(app.displayName);
   if (words.slice(1).some((w) => w.startsWith(query))) return { tier: MatchTier.WordPrefix, span: 0 };
@@ -90,7 +93,7 @@ export function matchApplication(app: ApplicationDto, query: string): SearchMatc
  * Fuzzy matches are a fallback: they are returned only when nothing matches the name or
  * publisher directly, so letters scattered across long names never pad real results.
  *
- * Order: tier (exact, prefix, word prefix, acronym, substring, publisher, fuzzy), then
+ * Order: tier (the user's own alias, exact, prefix, word prefix, acronym, substring, publisher, fuzzy), then
  * fuzzy span (tighter first), then how often the app was launched (`launchCounts`, local
  * history only), then the input order, which keeps the result stable.
  *
@@ -99,14 +102,15 @@ export function matchApplication(app: ApplicationDto, query: string): SearchMatc
 export function rankApplications(
   applications: ApplicationDto[],
   searchQuery: string,
-  launchCounts?: ReadonlyMap<string, number>
+  launchCounts?: ReadonlyMap<string, number>,
+  aliases?: ReadonlyMap<string, string>
 ): ApplicationDto[] {
   const query = foldText(searchQuery.trim()).replace(/\s+/g, ' ');
   if (!query) return applications;
 
   const ranked: { app: ApplicationDto; match: SearchMatch; launches: number; index: number }[] = [];
   applications.forEach((app, index) => {
-    const match = matchApplication(app, query);
+    const match = matchApplication(app, query, aliases?.get(app.id));
     if (match) ranked.push({ app, match, launches: launchCounts?.get(app.id) ?? 0, index });
   });
 
@@ -126,9 +130,9 @@ export function rankApplications(
   return ranked.map((r) => r.app);
 }
 
-/** Counts launches per application ID from local launch history entries. */
-export function countLaunches(history: ReadonlyArray<{ applicationId: string }>): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const h of history) counts.set(h.applicationId, (counts.get(h.applicationId) ?? 0) + 1);
-  return counts;
+/** Launches per application ID, from the local launch history (one entry per app). */
+export function countLaunches(
+  history: ReadonlyArray<{ applicationId: string; launchCount: number }>
+): Map<string, number> {
+  return new Map(history.map((h) => [h.applicationId, h.launchCount]));
 }

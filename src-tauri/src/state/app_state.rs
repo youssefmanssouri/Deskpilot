@@ -450,6 +450,7 @@ mod tests {
             availability: AvailabilityState::Available,
             discovered_at: 1000,
             package_aumid: None,
+            shortcut: None,
         }
     }
 

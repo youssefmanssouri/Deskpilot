@@ -1,15 +1,15 @@
-import type { ApplicationDto, LaunchHistoryEntryDto } from '../lib/ipc';
+import type { AppPreferenceDto, ApplicationDto, LaunchHistoryEntryDto } from '../lib/ipc';
 import { AppIcon } from './AppIcon';
 import { getAppInitials } from './appInitials';
 import { CpuSparkline } from './CpuSparkline';
-import { canLaunchWithClick } from './launchPolicy';
+import { canLaunch } from './launchPolicy';
 import { formatBytes, formatUptime } from './SystemMonitor';
 import type { ActiveLaunchState } from './useApplicationLauncher';
 import { useSharedSystemMetrics } from './useSystemMetrics';
 import './HomeView.css';
 
 /** Maximum recent launches kept, matching the backend's MAX_HISTORY_ENTRIES. */
-export const MAX_RECENT_ENTRIES = 10;
+export const MAX_RECENT_ENTRIES = 100;
 /** Recent apps shown as cards on Home. */
 export const RECENT_CARDS_SHOWN = 6;
 /** Drives at or above this usage appear under "Needs attention". */
@@ -38,36 +38,29 @@ export function formatRelativeTime(thenMs: number, nowMs: number = Date.now()): 
 
 /**
  * Frontend mirror of the backend's push rule: newest first, one entry per app,
- * at most MAX_RECENT_ENTRIES. Used to update Home immediately after a launch;
+ * launch counts added up, at most MAX_RECENT_ENTRIES. Used to update Home immediately after a launch;
  * the backend file stays the source of truth on the next load.
  */
 export function pushRecentEntry(
   entries: LaunchHistoryEntryDto[],
   entry: LaunchHistoryEntryDto
 ): LaunchHistoryEntryDto[] {
-  return [entry, ...entries.filter((e) => e.applicationId !== entry.applicationId)].slice(
-    0,
-    MAX_RECENT_ENTRIES
-  );
-}
-
-function attentionReason(app: ApplicationDto): string {
-  switch (app.availability) {
-    case 'MissingTarget':
-      return 'Program file is missing';
-    case 'Unverified':
-      return "DeskPilot couldn't confirm its program file";
-    case 'IncompleteMetadata':
-      return 'No publisher or version listed';
-    default:
-      return '';
-  }
+  const earlier = entries.find((e) => e.applicationId === entry.applicationId)?.launchCount ?? 0;
+  return [
+    { ...entry, launchCount: entry.launchCount + earlier },
+    ...entries.filter((e) => e.applicationId !== entry.applicationId),
+  ].slice(0, MAX_RECENT_ENTRIES);
 }
 
 export interface HomeViewProps {
+  /** Apps to summarize; hidden ones are left out by the caller. */
   applications: ApplicationDto[];
   hasDiscovered: boolean;
   history: LaunchHistoryEntryDto[];
+  /** Pinned apps in order, including any that are no longer installed. */
+  pinned?: AppPreferenceDto[];
+  onUnpin?: (applicationId: string) => void;
+  pinError?: string | null;
   historyLoaded: boolean;
   historyError: string | null;
   activeLaunch: ActiveLaunchState | null;
@@ -88,6 +81,9 @@ export function HomeView({
   applications,
   hasDiscovered,
   history,
+  pinned = [],
+  onUnpin,
+  pinError,
   historyLoaded,
   historyError,
   activeLaunch,
@@ -102,13 +98,82 @@ export function HomeView({
   const metrics = shared?.metrics ?? null;
   const now = nowMs ?? Date.now();
 
-  const readyCount = applications.filter((a) => a.availability === 'Available').length;
-  const attentionApps = applications.filter((a) => a.availability !== 'Available');
+  const readyCount = applications.filter(canLaunch).length;
+  const attentionApps = applications.filter((a) => a.availability === 'MissingTarget');
   const fullDrives = (metrics?.storage.drives ?? []).filter(
     (d) => d.usedPercent >= DRIVE_ATTENTION_PERCENT
   );
   const appsById = new Map(applications.map((a) => [a.id, a]));
   const recent = history.slice(0, RECENT_CARDS_SHOWN);
+
+  /** One app card: icon, name, a line of text and an Open button. */
+  const appTile = (
+    entry: { applicationId: string; displayName: string },
+    note: string,
+    onRemove?: () => void
+  ) => {
+    const app = appsById.get(entry.applicationId);
+    const status = activeLaunch?.applicationId === entry.applicationId ? activeLaunch.status : null;
+    const isGone = hasDiscovered && !app;
+    const canOpen = hasDiscovered && !!app && canLaunch(app);
+    return (
+      <li key={entry.applicationId} className="home-recent-card">
+        {/* Ask for the real icon only once the app is in the catalog: before
+            discovery finishes the backend cannot know its executable yet. */}
+        {app ? (
+          <AppIcon
+            applicationId={entry.applicationId}
+            displayName={entry.displayName}
+            className="home-recent-tile"
+          />
+        ) : (
+          <span className="home-recent-tile" aria-hidden="true">
+            {getAppInitials(entry.displayName)}
+          </span>
+        )}
+        <span className="home-recent-name">{entry.displayName}</span>
+        <span className="home-recent-when">
+          {status === 'launching'
+            ? 'Opening…'
+            : status === 'launched'
+              ? 'Opened just now'
+              : isGone
+                ? 'No longer found'
+                : note}
+        </span>
+        {status === 'failed' && (
+          <button
+            type="button"
+            className="home-recent-failed"
+            onClick={() => onShowApp(entry.applicationId)}
+          >
+            Couldn't open · Details
+          </button>
+        )}
+        {isGone && onRemove && (
+          <button
+            type="button"
+            className="home-recent-failed"
+            onClick={onRemove}
+            aria-label={`Unpin ${entry.displayName}`}
+          >
+            Unpin
+          </button>
+        )}
+        <button
+          type="button"
+          className="home-recent-open"
+          disabled={!canOpen || status === 'launching'}
+          onClick={() => onOpenApp(entry.applicationId)}
+          aria-label={`Open ${entry.displayName}`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7M9 7h8v8" />
+          </svg>
+        </button>
+      </li>
+    );
+  };
 
   const cpu = metrics?.cpu.utilizationPercent ?? null;
   const memPct = metrics?.memory.usedPercent ?? null;
@@ -199,6 +264,28 @@ export function HomeView({
           </button>
         </section>
 
+        {pinned.length > 0 && (
+          <section className="home-card home-card--full home-pinned" aria-labelledby="home-pinned-title">
+            <h2 id="home-pinned-title" className="home-card-title">
+              Pinned apps
+            </h2>
+            {pinError && (
+              <p className="home-error" role="alert">
+                {pinError}
+              </p>
+            )}
+            <ul className="home-recent-list">
+              {pinned.map((p) =>
+                appTile(
+                  p,
+                  p.alias ? `Alias: ${p.alias}` : (appsById.get(p.applicationId)?.publisher ?? ''),
+                  onUnpin && (() => onUnpin(p.applicationId))
+                )
+              )}
+            </ul>
+          </section>
+        )}
+
         {/* Needs attention */}
         <section className="home-card" aria-labelledby="home-attention-title">
           <div className="home-card-head">
@@ -216,7 +303,7 @@ export function HomeView({
                   <span className={`home-attention-dot home-attention-dot--${app.availability}`} aria-hidden="true" />
                   <span className="home-attention-text">
                     <span className="home-attention-name">{app.displayName}</span>
-                    <span className="home-attention-why">{attentionReason(app)}</span>
+                    <span className="home-attention-why">Program file is missing</span>
                   </span>
                   <button
                     type="button"
@@ -287,59 +374,9 @@ export function HomeView({
             </p>
           ) : (
             <ul className="home-recent-list">
-              {recent.map((entry) => {
-                const app = appsById.get(entry.applicationId);
-                const status =
-                  activeLaunch?.applicationId === entry.applicationId ? activeLaunch.status : null;
-                const canOpen = hasDiscovered && !!app && canLaunchWithClick(app);
-                return (
-                  <li key={entry.applicationId} className="home-recent-card">
-                    {/* Ask for the real icon only once the app is in the catalog: before
-                        discovery finishes the backend cannot know its executable yet. */}
-                    {app ? (
-                      <AppIcon
-                        applicationId={entry.applicationId}
-                        displayName={entry.displayName}
-                        className="home-recent-tile"
-                      />
-                    ) : (
-                      <span className="home-recent-tile" aria-hidden="true">
-                        {getAppInitials(entry.displayName)}
-                      </span>
-                    )}
-                    <span className="home-recent-name">{entry.displayName}</span>
-                    <span className="home-recent-when">
-                      {status === 'launching'
-                        ? 'Opening…'
-                        : status === 'launched'
-                          ? 'Opened just now'
-                          : hasDiscovered && !app
-                            ? 'No longer found'
-                            : formatRelativeTime(entry.launchedAtMs, now)}
-                    </span>
-                    {status === 'failed' && (
-                      <button
-                        type="button"
-                        className="home-recent-failed"
-                        onClick={() => onShowApp(entry.applicationId)}
-                      >
-                        Couldn't open · Details
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="home-recent-open"
-                      disabled={!canOpen || status === 'launching'}
-                      onClick={() => onOpenApp(entry.applicationId)}
-                      aria-label={`Open ${entry.displayName}`}
-                    >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M7 17 17 7M9 7h8v8" />
-                      </svg>
-                    </button>
-                  </li>
-                );
-              })}
+              {recent.map((entry) =>
+                appTile(entry, formatRelativeTime(entry.launchedAtMs, now))
+              )}
             </ul>
           )}
         </section>

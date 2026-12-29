@@ -273,3 +273,47 @@
   align-items: flex-start;
   gap: var(--dp-space-2);
 }
+
+/* The user's choices for this app: pin, hide, search alias */
+.app-inspector-preferences {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-3);
+  border-top: 1px solid var(--dp-border-subtle);
+  padding-top: var(--dp-space-3);
+}
+
+.app-inspector-preference-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dp-space-2);
+}
+
+.app-inspector-alias {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--dp-space-1) var(--dp-space-2);
+}
+
+.app-inspector-alias label {
+  grid-column: 1 / -1;
+  font-size: var(--dp-font-size-sm);
+  color: var(--dp-text-muted);
+}
+
+.app-inspector-alias input {
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--dp-space-3);
+  border: 1px solid var(--dp-border-medium);
+  border-radius: var(--dp-radius-pill);
+  background-color: var(--dp-surface-card);
+  color: var(--dp-text-primary);
+  font-family: var(--dp-font-sans);
+  font-size: var(--dp-font-size-sm);
+}
+
+.app-inspector-alias input:focus-visible {
+  outline: 2px solid var(--dp-focus-ring);
+  outline-offset: 2px;
+}

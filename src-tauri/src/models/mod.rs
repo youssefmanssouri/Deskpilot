@@ -8,7 +8,7 @@ pub mod system;
 pub mod system_dto;
 
 pub use application::{
-    AvailabilityState, DiscoveredApplication, DiscoverySource, RawPackagedEntry,
+    AvailabilityState, DiscoveredApplication, DiscoverySource, RawPackagedEntry, ShortcutLaunch,
 };
 pub use application_dto::{
     ApplicationDto, AvailabilityStateDto, DiscoveryResultDto, LaunchResultDto,

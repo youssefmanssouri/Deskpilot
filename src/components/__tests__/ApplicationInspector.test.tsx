@@ -85,7 +85,7 @@ describe('ApplicationInspector Component', () => {
       expect(screen.getByText('Minimal Utility')).toBeDefined();
       expect(screen.getAllByText('Unknown Publisher').length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText('Unspecified')).toBeDefined();
-      expect(screen.getAllByText('Unverified').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Listed only').length).toBeGreaterThanOrEqual(1);
     });
 
     it('renders launch button enabled for Available application', () => {

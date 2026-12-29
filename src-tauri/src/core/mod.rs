@@ -1,4 +1,5 @@
 pub mod app_icons;
+pub mod app_preferences;
 pub mod application_discovery;
 pub mod application_identity;
 pub mod application_launcher;
@@ -8,6 +9,7 @@ pub mod persistence;
 pub mod process_cpu;
 pub mod process_service;
 pub mod settings;
+pub mod shell_link;
 pub mod status_service;
 pub mod system_service;
 

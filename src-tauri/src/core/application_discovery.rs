@@ -203,6 +203,7 @@ impl ApplicationDiscoveryService {
                 availability: AvailabilityState::Available,
                 discovered_at: now,
                 package_aumid: Some(aumid.to_string()),
+                shortcut: None,
             });
         }
 
@@ -413,6 +414,14 @@ impl ApplicationDiscoveryService {
                     }
                 }
 
+                // 5. Two shortcuts that start the same program with different arguments
+                // (e.g. browser profiles or command prompts) open different things
+                if let (Some(es), Some(ns)) = (&existing.shortcut, &entry.shortcut)
+                    && es.arguments != ns.arguments
+                {
+                    continue;
+                }
+
                 // Matches cleanly with no conflicting publisher or binary
                 matched_idx = Some(idx);
                 break;
@@ -438,6 +447,10 @@ impl ApplicationDiscoveryService {
                 }
                 if existing.target_path.is_none() && target_path.is_some() {
                     existing.target_path = target_path;
+                }
+                // Start the app the way its shortcut does. Registry entries have no arguments.
+                if existing.shortcut.is_none() {
+                    existing.shortcut = entry.shortcut;
                 }
 
                 // Merge availability
@@ -468,9 +481,12 @@ impl ApplicationDiscoveryService {
                     availability,
                     discovered_at: now,
                     package_aumid: None,
+                    shortcut: entry.shortcut,
                 });
             }
         }
+
+        Self::separate_ids_by_arguments(&mut apps);
 
         // Sort applications deterministically by display name (case-insensitive), then by ID
         apps.sort_by(|a, b| {
@@ -483,14 +499,36 @@ impl ApplicationDiscoveryService {
         apps
     }
 
+    /// Gives entries that differ only in their shortcut arguments their own IDs. Arguments are
+    /// part of an ID only when needed, so an app keeps its ID when its arguments change.
+    fn separate_ids_by_arguments(apps: &mut [DiscoveredApplication]) {
+        let mut uses: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for app in apps.iter() {
+            *uses.entry(app.id.clone()).or_default() += 1;
+        }
+        for app in apps.iter_mut().filter(|a| uses[&a.id] > 1) {
+            if let Some(args) = app.shortcut.as_ref().and_then(|s| s.arguments.as_deref()) {
+                app.id = ApplicationIdentity::generate_variant_id(&app.id, args);
+            }
+        }
+    }
+
     /// Assesses whether an application's target is present, missing, unverified, or incomplete.
     pub fn assess_availability(
         target_path: Option<&str>,
         install_location: Option<&str>,
     ) -> AvailabilityState {
         if let Some(target) = target_path {
-            if Path::new(target).is_file() {
+            let path = Path::new(target);
+            let is_exe = path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"));
+            if path.is_file() && is_exe {
                 AvailabilityState::Available
+            } else if path.exists() {
+                // A document, script or folder. DeskPilot only starts `.exe` files, so calling
+                // it available would promise a launch that is always refused.
+                AvailabilityState::IncompleteMetadata
             } else {
                 AvailabilityState::MissingTarget
             }
@@ -534,6 +572,7 @@ mod tests {
                 "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe".to_string(),
             ),
             source: DiscoverySource::RegistryHklm32,
+            shortcut: None,
         };
 
         let entry2 = RawDiscoveredEntry {
@@ -546,6 +585,7 @@ mod tests {
                 "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe".to_string(),
             ),
             source: DiscoverySource::StartMenuCommon,
+            shortcut: None,
         };
 
         let results = ApplicationDiscoveryService::process_raw_entries(vec![entry1, entry2]);
@@ -561,6 +601,78 @@ mod tests {
         assert_eq!(app.sources.len(), 2);
         assert!(app.sources.contains(&DiscoverySource::RegistryHklm32));
         assert!(app.sources.contains(&DiscoverySource::StartMenuCommon));
+    }
+
+    fn shortcut_entry(name: &str, target: &str, arguments: Option<&str>) -> RawDiscoveredEntry {
+        RawDiscoveredEntry {
+            raw_display_name: Some(name.to_string()),
+            raw_publisher: None,
+            raw_version: None,
+            raw_install_location: None,
+            raw_display_icon: None,
+            raw_target_path: Some(target.to_string()),
+            source: DiscoverySource::StartMenuUser,
+            shortcut: Some(crate::models::application::ShortcutLaunch {
+                arguments: arguments.map(str::to_string),
+                working_directory: None,
+            }),
+        }
+    }
+
+    #[test]
+    fn registry_entry_takes_over_its_shortcuts_arguments() {
+        let exe = r"C:\Apps\Chat\Update.exe";
+        let mut registry = shortcut_entry("Chat", exe, None);
+        registry.source = DiscoverySource::RegistryHkcu;
+        registry.raw_publisher = Some("Chat Inc.".to_string());
+        registry.shortcut = None;
+        let shortcut = shortcut_entry("Chat", exe, Some("--processStart Chat.exe"));
+
+        let apps = ApplicationDiscoveryService::process_raw_entries(vec![registry, shortcut]);
+        assert_eq!(apps.len(), 1);
+        assert_eq!(apps[0].publisher.as_deref(), Some("Chat Inc."));
+        assert_eq!(
+            apps[0].shortcut.as_ref().unwrap().arguments.as_deref(),
+            Some("--processStart Chat.exe")
+        );
+    }
+
+    #[test]
+    fn shortcuts_with_different_arguments_stay_separate_with_stable_ids() {
+        let exe = r"C:\Windows\System32\cmd.exe";
+        let plain = shortcut_entry("Prompt", exe, None);
+        let one = shortcut_entry("Prompt", exe, Some("/k one.bat"));
+        let two = shortcut_entry("Prompt", exe, Some("/k two.bat"));
+
+        let ids = |entries: Vec<RawDiscoveredEntry>| {
+            let mut ids: Vec<String> = ApplicationDiscoveryService::process_raw_entries(entries)
+                .into_iter()
+                .map(|a| a.id)
+                .collect();
+            ids.sort();
+            ids
+        };
+        let forward = ids(vec![plain.clone(), one.clone(), two.clone()]);
+        let mut unique = forward.clone();
+        unique.dedup();
+        assert_eq!(unique.len(), 3);
+        assert_eq!(forward, ids(vec![two, one.clone(), plain.clone()]));
+        // Alone, an entry keeps the ID it has always had.
+        assert_eq!(ids(vec![one]), ids(vec![plain]));
+    }
+
+    #[test]
+    fn only_programs_count_as_available() {
+        let dir = std::env::temp_dir().join(format!("deskpilot-avail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = |name: &str| {
+            let file = dir.join(name);
+            std::fs::write(&file, b"x").unwrap();
+            ApplicationDiscoveryService::assess_availability(file.to_str(), None)
+        };
+        assert_eq!(state("a.EXE"), AvailabilityState::Available);
+        assert_eq!(state("a.msc"), AvailabilityState::IncompleteMetadata);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -601,6 +713,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: Some(r"C:\Program Files\Microsoft VS Code\Code.exe".to_string()),
             source: DiscoverySource::RegistryHkcu,
+            shortcut: None,
         };
 
         let entry_shortcut = RawDiscoveredEntry {
@@ -612,6 +725,7 @@ mod tests {
             // Different drive-letter casing and folder casing
             raw_target_path: Some(r"c:\program files\microsoft vs code\code.exe".to_string()),
             source: DiscoverySource::StartMenuUser,
+            shortcut: None,
         };
 
         let results =
@@ -634,6 +748,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: Some(r"C:\Python311\python.exe".to_string()),
             source: DiscoverySource::RegistryHklm64,
+            shortcut: None,
         };
 
         let entry2 = RawDiscoveredEntry {
@@ -644,6 +759,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: Some(r"C:\Python312\python.exe".to_string()),
             source: DiscoverySource::RegistryHklm64,
+            shortcut: None,
         };
 
         let results = ApplicationDiscoveryService::process_raw_entries(vec![entry1, entry2]);
@@ -665,6 +781,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: Some(r"C:\Programme\ÜberApp\App.exe".to_string()),
             source: DiscoverySource::RegistryHklm64,
+            shortcut: None,
         };
 
         let entry2 = RawDiscoveredEntry {
@@ -675,6 +792,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: Some(r"c:\programme\überapp\app.exe".to_string()),
             source: DiscoverySource::StartMenuCommon,
+            shortcut: None,
         };
 
         let results = ApplicationDiscoveryService::process_raw_entries(vec![entry1, entry2]);
@@ -722,6 +840,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: None,
             source: DiscoverySource::RegistryHkcu,
+            shortcut: None,
         };
 
         let entry_b = RawDiscoveredEntry {
@@ -732,6 +851,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: None,
             source: DiscoverySource::RegistryHkcu,
+            shortcut: None,
         };
 
         let results = ApplicationDiscoveryService::process_raw_entries(vec![entry_a, entry_b]);
@@ -749,6 +869,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: Some(r"C:\Apps\Teams\teams.exe".to_string()),
             source: DiscoverySource::RegistryHkcu,
+            shortcut: None,
         };
 
         let entry_word = RawDiscoveredEntry {
@@ -759,6 +880,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: Some(r"C:\Apps\Office\winword.exe".to_string()),
             source: DiscoverySource::RegistryHkcu,
+            shortcut: None,
         };
 
         let results =
@@ -781,6 +903,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: None,
             source: DiscoverySource::RegistryHklm64,
+            shortcut: None,
         };
 
         let whitespace_only = RawDiscoveredEntry {
@@ -791,6 +914,7 @@ mod tests {
             raw_display_icon: None,
             raw_target_path: None,
             source: DiscoverySource::RegistryHklm64,
+            shortcut: None,
         };
 
         let results =
@@ -842,6 +966,7 @@ mod tests {
             availability: AvailabilityState::Available,
             discovered_at: 1,
             package_aumid: None,
+            shortcut: None,
         }
     }
 

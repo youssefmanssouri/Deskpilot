@@ -36,7 +36,7 @@
 ## Why DeskPilot
 
 - **Small and quick.** A ~4.3 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
-- **Private by design.** No accounts, no telemetry, no network calls. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Settings and launch history are two local JSON files you can delete.
+- **Private by design.** No accounts, no telemetry, no network calls. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Settings, launch history and app choices are three local JSON files you can delete.
 - **Auditable.** MIT licensed. 570 automated tests on `main` (299 Rust + 271 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
@@ -76,12 +76,15 @@ The captures below are real Windows screenshots of DeskPilot, with installed app
 
 ## Features
 
+> This section describes `main`. Pinned apps, aliases, hidden apps, the calculator and shortcut arguments are not in v0.2.0; they arrive with v0.3.0.
+
 DeskPilot combines a modern, monochrome command center with low-level Windows integration across four primary interfaces: **Home**, **Applications**, **Processes**, and **System Intelligence**, supplemented by a global **Quick Launcher** and **System Tray** presence.
 
 ### Home: overview and quick actions
 - **PC Summary:** Host system health, active Windows build, and real-time CPU and memory telemetry sparklines.
 - **Recent Apps:** Shows recently launched applications with direct one-click or keyboard relaunching (stored locally in `launch-history.json`, disabled or cleared anytime).
-- **Needs Attention:** Proactive status flags for unverified targets or partial catalog read warnings.
+- **Pinned Apps:** Up to 12 apps you choose, in the order you pinned them.
+- **Needs Attention:** Apps whose program file is missing, and drives that are 75% full or more.
 
 ### Applications: discovery, search, and safe launch
 - **Discovery Sources:** Reads installed-application metadata from:
@@ -92,19 +95,22 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
   - *Optional, experimental (off by default):* Microsoft Store / MSIX apps listed in the Shell `AppsFolder` (Settings → Apps → *Microsoft Store apps*). Only entries with a valid packaged AppUserModelID are added.
 - **Memory-Safe Shortcut Parsing:** `.lnk` files are parsed by a bounded binary parser (64 KiB read limit, Shell Link CLSID check, UTF-16LE and ANSI path support). No COM or shell handlers are invoked, and nothing is executed during discovery.
 - **Deduplication with Stable IDs:** Entries found across multiple sources are merged under a deterministic `app_<32 hex>` identifier (first 128 bits of SHA-256 over normalized publisher, name, and executable metadata).
-- **Availability States:** Each entry is classified as `Available`, `Unverified`, `IncompleteMetadata`, or `MissingTarget`. Overlapping scans are prevented.
+- **Availability States:** *Ready* (can be opened), *Missing* (program file gone) or *Listed only* (Windows lists it, but there is no program to open, as with drivers, runtimes and updates). Overlapping scans are prevented.
 - **Real Application Icons:** Reads native 64×64 32bpp RGBA icons directly from `.exe` resources via Win32 Shell APIs (`SHDefExtractIconW`), rendered via HTML5 canvas. Packaged (Store) apps, when enabled, get their icons from the Windows shell (`IShellItemImageFactory`). Entries without a usable icon show a two-letter monogram.
-- **Search & Filter:** Instant keyboard-first filtering. Ranking: exact name → prefix → start of a later word (including camelCase, `shell` → PowerShell) → acronym (`vsc` → Visual Studio Code) → substring → publisher. Accents are ignored. Typo-tolerant matching (3+ letters) is used only when nothing matches directly. In the quick launcher, ties go to apps you launch more often (local history only). `Ctrl+K` focuses search, arrow keys move selection, `Enter` launches, `Esc` clears.
-- **Safe Launching:** Target must be an existing local `.exe` (UNC, device, and temp/Downloads paths rejected); started directly with Rust's `std::process::Command` without shell interpretation. Packaged (Store) apps are started with Windows' `IApplicationActivationManager`, using only the identifier DeskPilot itself discovered.
+- **Search & Filter:** Instant keyboard-first filtering. Ranking: your own alias → exact name → prefix → start of a later word (including camelCase, `shell` → PowerShell) → acronym (`vsc` → Visual Studio Code) → substring → publisher. Accents are ignored. Typo-tolerant matching (3+ letters) is used only when nothing matches directly. Ties go to apps you launch more often (local history only). `Ctrl+K` focuses search, arrow keys move selection, `Enter` launches, `Esc` clears.
+- **Pins, Aliases, Hidden Apps:** Pin an app to Home and the quick launcher, give it a short search alias (`ps` → Photoshop), or hide it from every list. Hidden apps stay available under the *Hidden* filter.
+- **Safe Launching:** Target must be an existing local `.exe` (UNC, device, and temp/Downloads paths rejected); started directly with Rust's `std::process::Command` without shell interpretation. Start menu shortcuts open with their own arguments and working folder, as in Windows; these stay in the backend and the UI can neither see nor supply them. Packaged (Store) apps are started with Windows' `IApplicationActivationManager`, using only the identifier DeskPilot itself discovered.
 
 ### Quick Launcher (`Ctrl+Alt+Space`)
 - Borderless, centered floating palette accessible globally from any Windows application via customizable hotkey (`Ctrl+Alt+Space`).
 - Win32 `SetForegroundWindow` activation and 400ms dismissal grace period to ignore transient creation blur events.
+- Shows pinned and recent apps before you type.
+- Calculator: type a sum such as `12*8` or `200+10%` and press `Enter` to copy the result.
 - Type to search apps, arrow keys to navigate, `Enter` to launch, `Ctrl+Enter` to inspect in DeskPilot, `Esc` to clear query or close.
 
 ### Processes: strictly read-only monitor
 - Enumerates running processes with a Toolhelp32 snapshot on a dedicated background worker pool.
-- Shows PID, parent PID, name, executable path, start time, working-set memory, session ID, current CPU % (measured between refreshes from the same `GetProcessTimes` data, no extra access rights), and cumulative CPU time.
+- Shows PID, parent PID, name, executable path, start time, working-set memory, session ID, current CPU % (measured between refreshes from the same `GetProcessTimes` data, no extra access rights), and cumulative CPU time. Sorted by memory at first; click a column to sort by it.
 - Queries each process with `PROCESS_QUERY_LIMITED_INFORMATION` only.
 - **Strictly read-only:** DeskPilot cannot end, suspend, or modify processes; zero process termination or modification code exists in the application.
 
@@ -141,9 +147,9 @@ GitHub Actions Windows runner (see .github/workflows/screenshots.yml).
 To set accurate expectations for this preview:
 
 - **No process termination**, suspension, or priority changes. DeskPilot is strictly a monitor, not a task killer.
-- **No cloud accounts, sync, or telemetry** — all state is local; settings and launch history live in `%APPDATA%\com.deskpilot.app` (`settings.json` and `launch-history.json`) and can be disabled or deleted anytime.
+- **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`) and can be deleted anytime.
 - **No Microsoft Store manifest parsing** — the optional Store-app source reads names and icons from the Windows shell, not from Appx manifests.
-- **No launch arguments**, no "run as administrator", no launching from Downloads or temp folders.
+- **No custom launch arguments** (only those stored in a Start menu shortcut), no "run as administrator", no launching from Downloads or temp folders.
 - **No auto-update mechanism.**
 - **No ARM64 build.**
 
@@ -275,7 +281,7 @@ Digests reflect the verified preview release compiled from commit `effdb09971edf
 ### Upgrading and downgrading
 
 - Installing v0.1.1 over an existing installation performs a standard Windows Installer major upgrade (`msiexec /i ...`, observed in Phases 16.38 & 18.4).
-- Normal MSI upgrades do **not** explicitly manage, migrate, or delete DeskPilot's persistent JSON data (`%APPDATA%\com.deskpilot.app\settings.json` and `%APPDATA%\com.deskpilot.app\launch-history.json`), the WebView2 profile (`%LOCALAPPDATA%\com.deskpilot.app\EBWebView\`), or the optional startup registry value (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot`); these items sit outside the MSI's upgrade-removal scope. Automatic migration across arbitrary future schema changes is not guaranteed.
+- Normal MSI upgrades do **not** explicitly manage, migrate, or delete DeskPilot's persistent JSON data (`settings.json`, `launch-history.json` and `app-preferences.json` in `%APPDATA%\com.deskpilot.app\`), the WebView2 profile (`%LOCALAPPDATA%\com.deskpilot.app\EBWebView\`), or the optional startup registry value (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot`); these items sit outside the MSI's upgrade-removal scope. Automatic migration across arbitrary future schema changes is not guaranteed.
 - The v0.1.1 installer includes a downgrade guard, but **the older v0.1.0 MSI does not. Do not run the v0.1.0 MSI over v0.1.1** — in testing it downgraded the installation without warning.
 
 ### Uninstalling
@@ -288,7 +294,7 @@ msiexec /x deskpilot_0.1.1_x64_en-US.msi
 
 Uninstallation removes the program binaries (`C:\Program Files\deskpilot`), Start Menu and Desktop shortcuts, and the *Installed apps* entry, but does **not** automatically remove:
 
-- **Application JSON data:** `%APPDATA%\com.deskpilot.app\settings.json` and `%APPDATA%\com.deskpilot.app\launch-history.json`
+- **Application JSON data:** `settings.json`, `launch-history.json` and `app-preferences.json` in `%APPDATA%\com.deskpilot.app\`
 - **WebView2 profile data:** `%LOCALAPPDATA%\com.deskpilot.app\EBWebView\` (managed by Microsoft Edge WebView2 via Tauri; about 8 MB / 192 files in historical Phase 10.9C testing)
 - **Optional startup registry value:** `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` (present only if *Start with Windows* was enabled). Installers newer than v0.2.0 remove it for the user who uninstalls, and only when it starts the installation being removed; it is kept on upgrades. A per-machine uninstall cannot reach other users' values, and v0.2.0 and older installers never remove it. A leftover value points to the removed executable.
 
@@ -342,7 +348,7 @@ We encourage testers to exercise and report findings on these core capabilities:
 **Source-code inspection** (inspected DeskPilot Rust backend and React frontend code):
 
 - identified no application-level HTTP/WebSocket clients, telemetry implementation, socket implementation, crash reporting, or update check in the inspected application code;
-- writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to two schema-bounded local JSON files (`settings.json` and `launch-history.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`) and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
+- writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to three schema-bounded local JSON files (`settings.json`, `launch-history.json` and `app-preferences.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`) and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
 - serves its UI from assets embedded in the executable, under a Content Security Policy that only allows same-origin resources.
 
 This is a source-inspection finding, not proof of runtime behavior across all execution conditions or platform dependencies.
@@ -366,11 +372,11 @@ The web UI is treated as untrusted; the Rust backend decides what is allowed.
 
 | Control | Implementation |
 | :--- | :--- |
-| Minimal IPC surface | 20 typed commands: app status, intent validation, elevation check, discover applications, launch application, get application icon, get/clear launch history, list applications, hide launcher, show main window, get/set launcher shortcut, get/set settings (theme, history enabled, start with Windows, glass effect), list processes, get system metrics. |
+| Minimal IPC surface | 25 typed commands: app status, intent validation, elevation check, discover applications, launch application, get application icon, get/clear launch history, get app choices, set pinned/hidden/alias, list applications, hide launcher, show main window, get/set launcher shortcut, get/set settings (theme, history enabled, start with Windows, glass effect), list processes, get system metrics. |
 | Minimal WebView permissions | Tauri capability set is `core:default` only — no filesystem, shell, or opener plugins. |
 | Content Security Policy | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self';` |
 | Opaque application IDs | The UI receives application IDs, names, publishers, versions, sources, and availability — not executable paths. Launch requests carry only an ID, validated as `app_` + 32 lowercase hex characters. |
-| No shell execution | Processes are created directly without `cmd.exe`/PowerShell and without arguments. |
+| No shell execution | Processes are created directly without wrapping them in `cmd.exe`/PowerShell. Arguments come only from the Start menu shortcut that was opened, never from the UI. |
 | Launch-target validation | See [Launching](#applications-discovery-search-and-safe-launch): local `.exe` only, canonicalized, temp/Downloads refused, re-checked at launch. |
 | Least-privilege process queries | `PROCESS_QUERY_LIMITED_INFORMATION` only; no write or terminate access is requested. |
 | Error sanitization | Backend errors are mapped to structured codes with messages stripped of filesystem paths and OS internals. |
@@ -532,7 +538,7 @@ docs/                    Architecture notes and screenshots
 - **Windows 10 untested (minimum build undetermined)** — Windows 10 has not been tested on physical or virtual desktop hardware, and Windows 7, 8, 8.1, and ARM64 are outside scope. Physical desktop validation covered **Windows 11 Pro 25H2** (Phase 16.38), **Windows 11 Enterprise Build 26100 Windows Sandbox** (Phase 16.29) tested MSI lifecycle only (execution blocked by container WDAC), and **Windows Server 2022** CI (`installer-smoke-test.yml`) provides automated installer smoke-test evidence only.
 - **Third-party app launching** from the catalog was verified on the physical **Windows 11 Pro 25H2** host (`About Java` in Phase 16.38), but was blocked in **Windows 11 Enterprise Build 26100 Windows Sandbox** by container WDAC.
 - **v0.1.0 → downgrade risk** — do not run the v0.1.0 MSI over v0.1.1.
-- **Leftover data after uninstall** — uninstalling does not remove `%APPDATA%\com.deskpilot.app\settings.json`, `%APPDATA%\com.deskpilot.app\launch-history.json` or `%LOCALAPPDATA%\com.deskpilot.app\EBWebView\` (see [Uninstalling](#uninstalling)). Installers newer than v0.2.0 remove the uninstalling user's own `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` value; other users' values, and any value with v0.2.0 or older, remain unless **Start with Windows** is turned off first.
+- **Leftover data after uninstall** — uninstalling does not remove the JSON files in `%APPDATA%\com.deskpilot.app\` or `%LOCALAPPDATA%\com.deskpilot.app\EBWebView\` (see [Uninstalling](#uninstalling)). Installers newer than v0.2.0 remove the uninstalling user's own `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPilot` value; other users' values, and any value with v0.2.0 or older, remain unless **Start with Windows** is turned off first.
 - **Store/MSIX apps are off by default.** The experimental *Microsoft Store apps* setting adds them. Automated Windows CI has verified discovery and icons for the packaged Settings app (Windows Server 2022 and 2025) and activation of Settings and Windows Terminal (Windows Server 2025, build 26100, elevated runner). It has **not** been validated on a physical Windows 11 or Windows 10 desktop, for apps such as Calculator or Photos, or from a standard (non-administrator) account. A packaged app's returned process ID can belong to an already-running instance.
 - **Availability is a scan-time snapshot**; use **Refresh** after installing or removing software.
 - **Process CPU %** is measured between refreshes (share of all logical processors, same definition as Task Manager). The Processes view refreshes every 5 seconds while it is open (paused while the window is hidden), so a process shows `—` for its first few seconds only; processes whose CPU time Windows does not report show `—` permanently. On machines with more than 64 logical processors the percentage may be understated (only the first processor group is counted). The separate *Total CPU time* column remains cumulative.
@@ -546,7 +552,7 @@ Planned, **not implemented**:
 
 Next, in rough order (no dates committed):
 
-- A new release with the Store-apps setting, search ranking and CPU % column
+- Release v0.3.0 ([draft notes](RELEASE_NOTES_v0.3.0.md)): pins, aliases, hidden apps, calculator, shortcut arguments
 - Distribution through **winget** and **Scoop** (hash-verified; the binaries stay unsigned)
 - Windows 11 validation of Store apps and Windows 10 test reports ([help wanted](https://github.com/youssefmanssouri/Deskpilot/labels/needs%20windows%20test))
 - Cleaner uninstall of the startup entry and local data
@@ -578,6 +584,8 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.3.0 (draft)](RELEASE_NOTES_v0.3.0.md)
+- [Release notes — v0.2.0](RELEASE_NOTES_v0.2.0.md)
 - [Release notes — v0.1.1 preview](RELEASE_NOTES_v0.1.1_PREVIEW.md)
 - [Privacy statement](PRIVACY.md)
 - [Security policy](SECURITY.md)

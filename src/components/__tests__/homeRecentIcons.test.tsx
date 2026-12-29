@@ -27,7 +27,7 @@ function props(over: Partial<HomeViewProps>): HomeViewProps {
   return {
     applications: [],
     hasDiscovered: false,
-    history: [{ applicationId: ID, displayName: 'Visual Studio Code', launchedAtMs: 1_000 }],
+    history: [{ applicationId: ID, displayName: 'Visual Studio Code', launchedAtMs: 1_000, launchCount: 1 }],
     historyLoaded: true,
     historyError: null,
     activeLaunch: null,

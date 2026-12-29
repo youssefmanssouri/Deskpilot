@@ -34,7 +34,7 @@ pub enum AvailabilityState {
     Available,
     /// A target path or installation folder was specified, but is missing from disk.
     MissingTarget,
-    /// The application was recorded without target executable or folder metadata.
+    /// The application was recorded without a program DeskPilot can start.
     IncompleteMetadata,
     /// A shortcut or record exists, but the target has not yet been resolved or verified.
     Unverified,
@@ -72,6 +72,18 @@ pub struct DiscoveredApplication {
     /// Packaged apps are launched by activation, never by executable path.
     #[serde(default)]
     pub package_aumid: Option<String>,
+    /// How the app's Start menu shortcut starts `target_path`. `None` when no shortcut was found.
+    #[serde(default)]
+    pub shortcut: Option<ShortcutLaunch>,
+}
+
+/// Launch details read from a Start menu shortcut. Internal only: never sent to the frontend.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShortcutLaunch {
+    /// Command-line arguments exactly as stored in the shortcut.
+    pub arguments: Option<String>,
+    /// "Start in" folder, with environment variables expanded.
+    pub working_directory: Option<String>,
 }
 
 /// A packaged app as reported by the platform scanner, before normalization.

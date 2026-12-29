@@ -77,6 +77,7 @@ fn make_discovered_app(
         availability,
         discovered_at: 12345,
         package_aumid: None,
+        shortcut: None,
     }
 }
 

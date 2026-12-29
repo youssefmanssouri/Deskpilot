@@ -45,10 +45,16 @@ describe('Apps view (Phase 2)', () => {
     expect(getAppInitials('  ')).toBe('?');
   });
 
-  it('matchesStatusFilter splits Ready from everything that needs attention', () => {
+  it('matchesStatusFilter separates openable, broken, listed-only and hidden apps', () => {
     expect(matchesStatusFilter(apps[0], 'ready')).toBe(true);
     expect(matchesStatusFilter(apps[2], 'ready')).toBe(false);
-    expect(matchesStatusFilter(apps[2], 'attention')).toBe(true);
+    expect(matchesStatusFilter(apps[2], 'attention')).toBe(false);
+    expect(matchesStatusFilter(apps[2], 'listed')).toBe(true);
+    expect(matchesStatusFilter(apps[4], 'listed')).toBe(true);
+    expect(matchesStatusFilter(apps[3], 'listed')).toBe(false);
+    expect(matchesStatusFilter(apps[0], 'all', true)).toBe(false);
+    expect(matchesStatusFilter(apps[0], 'hidden', true)).toBe(true);
+    expect(matchesStatusFilter(apps[0], 'hidden')).toBe(false);
     expect(matchesStatusFilter(apps[3], 'attention')).toBe(true);
     expect(matchesStatusFilter(apps[0], 'all')).toBe(true);
   });
@@ -77,7 +83,9 @@ describe('Apps view (Phase 2)', () => {
     const ready = within(group).getByRole('button', { name: /^Ready/ });
     const attention = within(group).getByRole('button', { name: /^Needs attention/ });
     expect(ready.textContent).toContain('2');
-    expect(attention.textContent).toContain('3');
+    expect(attention.textContent).toContain('1');
+    expect(within(group).getByRole('button', { name: /^Listed only/ }).textContent).toContain('2');
+    expect(within(group).queryByRole('button', { name: /^Hidden/ })).toBeNull();
 
     fireEvent.click(ready);
     expect(ready.getAttribute('aria-pressed')).toBe('true');
@@ -88,7 +96,7 @@ describe('Apps view (Phase 2)', () => {
     expect(screen.getByText('Showing 2 of 5 apps')).toBeDefined();
 
     fireEvent.click(attention);
-    expect(rows()).toHaveLength(3);
+    expect(rows()).toHaveLength(1);
   });
 
   it('combines the source dropdown with status chips', () => {

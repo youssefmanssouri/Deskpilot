@@ -22,7 +22,7 @@
 DeskPilot is an open-source, MIT-licensed Windows desktop utility built with Tauri 2, Rust, and React.
 - **Quick Launcher (`Ctrl+Alt+Space`):** Search and launch Win32 and Microsoft Store apps with fuzzy ranking.
 - **Read-Only Process Monitor:** Inspect running processes and per-process CPU/memory without termination/mutation risk.
-- **Local-First & Zero Telemetry:** Zero network requests, zero accounts, two plain local JSON files for settings and history.
+- **Local-First & Zero Telemetry:** Zero network requests, zero accounts, three plain local JSON files for settings, history and app choices.
 - **Verifiable Builds:** Published with `SHA256SUMS.txt` and `build-manifest.json` from GitHub Actions.
 - **Honest Preview Notice:** Developer Preview builds are currently unsigned (`NotSigned`). Always verify the SHA-256 checksum before running.
 

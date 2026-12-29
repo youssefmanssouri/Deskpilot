@@ -31,6 +31,8 @@ pub mod core {
     pub mod application_discovery;
     #[path = "../../src/core/application_identity.rs"]
     pub mod application_identity;
+    #[path = "../../src/core/shell_link.rs"]
+    pub mod shell_link;
 }
 
 use core::application_discovery::ApplicationDiscoveryService;
@@ -96,6 +98,7 @@ pub fn test_deduplication_and_cross_source_merging() {
             r"C:\Users\user\AppData\Local\Programs\Microsoft VS Code\Code.exe".to_string(),
         ),
         source: DiscoverySource::RegistryHkcu,
+        shortcut: None,
     };
 
     let entry_shortcut = RawDiscoveredEntry {
@@ -108,6 +111,7 @@ pub fn test_deduplication_and_cross_source_merging() {
             r"C:\Users\user\AppData\Local\Programs\Microsoft VS Code\Code.exe".to_string(),
         ),
         source: DiscoverySource::StartMenuUser,
+        shortcut: None,
     };
 
     // Invokes actual production ApplicationDiscoveryService directly
@@ -146,6 +150,7 @@ pub fn test_deduplication_case_insensitive_windows_paths() {
         raw_display_icon: None,
         raw_target_path: Some(r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string()),
         source: DiscoverySource::RegistryHklm32,
+        shortcut: None,
     };
 
     let entry2 = RawDiscoveredEntry {
@@ -157,6 +162,7 @@ pub fn test_deduplication_case_insensitive_windows_paths() {
         // Lowercase drive letter and folder names
         raw_target_path: Some(r"c:\program files\google\chrome\application\chrome.exe".to_string()),
         source: DiscoverySource::StartMenuCommon,
+        shortcut: None,
     };
 
     let apps = ApplicationDiscoveryService::process_raw_entries(vec![entry1, entry2]);
@@ -178,6 +184,7 @@ pub fn test_deduplication_distinct_installation_directories() {
         raw_display_icon: None,
         raw_target_path: Some(r"C:\Python311\python.exe".to_string()),
         source: DiscoverySource::RegistryHklm64,
+        shortcut: None,
     };
 
     let entry_b = RawDiscoveredEntry {
@@ -188,6 +195,7 @@ pub fn test_deduplication_distinct_installation_directories() {
         raw_display_icon: None,
         raw_target_path: Some(r"C:\Python312\python.exe".to_string()),
         source: DiscoverySource::RegistryHklm64,
+        shortcut: None,
     };
 
     let apps = ApplicationDiscoveryService::process_raw_entries(vec![entry_a, entry_b]);
@@ -209,6 +217,7 @@ pub fn test_missing_and_malformed_metadata_handling() {
         raw_display_icon: None,
         raw_target_path: None,
         source: DiscoverySource::RegistryHklm64,
+        shortcut: None,
     };
 
     let empty_name = RawDiscoveredEntry {
@@ -219,6 +228,7 @@ pub fn test_missing_and_malformed_metadata_handling() {
         raw_display_icon: None,
         raw_target_path: None,
         source: DiscoverySource::RegistryHklm64,
+        shortcut: None,
     };
 
     let valid = RawDiscoveredEntry {
@@ -229,6 +239,7 @@ pub fn test_missing_and_malformed_metadata_handling() {
         raw_display_icon: None,
         raw_target_path: None,
         source: DiscoverySource::RegistryHklm64,
+        shortcut: None,
     };
 
     let apps =
@@ -247,6 +258,7 @@ pub fn test_stale_target_handling() {
         raw_display_icon: None,
         raw_target_path: Some("C:\\NonExistentPath\\deleted_app.exe".to_string()),
         source: DiscoverySource::RegistryHklm64,
+        shortcut: None,
     };
 
     let apps = ApplicationDiscoveryService::process_raw_entries(vec![missing_target_entry]);
