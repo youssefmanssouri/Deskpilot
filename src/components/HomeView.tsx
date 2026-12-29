@@ -1,5 +1,7 @@
 import type { AppPreferenceDto, ApplicationDto, LaunchHistoryEntryDto } from '../lib/ipc';
 import { AppIcon } from './AppIcon';
+import { CoPilot } from './CoPilot';
+import { usePipEnabled } from './coPilot';
 import { getAppInitials } from './appInitials';
 import { CpuSparkline } from './CpuSparkline';
 import { canLaunch } from './launchPolicy';
@@ -96,6 +98,7 @@ export function HomeView({
   nowMs,
 }: HomeViewProps) {
   const shared = useSharedSystemMetrics();
+  const showPip = usePipEnabled();
   const metrics = shared?.metrics ?? null;
   const now = nowMs ?? Date.now();
 
@@ -184,6 +187,16 @@ export function HomeView({
   return (
     <div className="home-view" role="region" aria-label={t('Home')}>
       <div className="home-grid">
+        {showPip && (
+          <CoPilot
+            flights={history.reduce((sum, e) => sum + e.launchCount, 0)}
+            launching={activeLaunch?.status === 'launching'}
+            justLaunched={activeLaunch?.status === 'launched'}
+            cpuHistory={shared?.cpuHistory ?? []}
+            memoryPercent={metrics?.memory.usedPercent ?? null}
+            now={new Date(now)}
+          />
+        )}
         {/* At a glance */}
         <section className="home-card home-card--ink" aria-labelledby="home-glance-title">
           <h2 id="home-glance-title" className="home-card-title">
