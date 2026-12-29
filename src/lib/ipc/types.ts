@@ -299,12 +299,8 @@ export interface SettingsDto {
   startWithWindows: boolean | null;
   /** Detailed sanitized startup status. */
   startupStatus: StartupStatusDto;
-  /** Saved preference (applies after restart). */
+  /** Translucent cards over a coloured background. */
   glassEffect: boolean;
-  /** True on Windows 11. */
-  glassSupported: boolean;
-  /** True if glass is on in this session. */
-  glassActive: boolean;
   /** List packaged (Microsoft Store / MSIX) apps. On by default. */
   storeApps: boolean;
   /** Interface language. */

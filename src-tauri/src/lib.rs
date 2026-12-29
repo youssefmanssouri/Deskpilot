@@ -8,15 +8,12 @@ pub mod state;
 pub mod tray;
 
 use crate::commands::launcher::register_launcher_shortcut;
-use crate::commands::settings::GlassState;
 use crate::core::app_preferences::{APP_PREFERENCES_FILE_NAME, AppPreferencesStore};
 use crate::core::launcher::{LAUNCHER_WINDOW_LABEL, LauncherShortcutState};
-use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore, supports_glass};
+use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore};
 use crate::core::{FileSearchStore, HISTORY_FILE_NAME, LaunchHistoryStore};
 use state::AppState;
 use std::ffi::OsString;
-use std::sync::atomic::Ordering;
-use tauri::window::{Effect, EffectsBuilder};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Argument the "Start with Windows" entry passes, so DeskPilot can start in the tray at login.
@@ -50,7 +47,6 @@ pub fn run() {
         .manage(AppPreferencesStore::in_memory())
         .manage(SettingsStore::in_memory())
         .manage(FileSearchStore::new())
-        .manage(GlassState::default())
         .manage(crate::core::AppIconCache::new())
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
@@ -98,33 +94,16 @@ pub fn run() {
             app.state::<FileSearchStore>()
                 .set_enabled(settings.file_search);
 
-            // 2. Main window. Built here instead of tauri.conf.json because transparency
-            //    (needed for Mica) can only be chosen when a window is created. Glass is only
-            //    used on Windows 11; elsewhere a transparent window would be see-through.
-            #[cfg(target_os = "windows")]
-            let build = platform::windows_build_number();
-            #[cfg(not(target_os = "windows"))]
-            let build = None;
-            let glass_supported = supports_glass(build);
-            let glass_active = settings.glass_effect && glass_supported;
-            let glass = app.state::<GlassState>();
-            glass.supported.store(glass_supported, Ordering::Relaxed);
-            glass.active.store(glass_active, Ordering::Relaxed);
-
-            let mut main = WebviewWindowBuilder::new(
+            // 2. Main window. Built here, after the settings are loaded.
+            WebviewWindowBuilder::new(
                 app,
                 tray::MAIN_WINDOW_LABEL,
                 WebviewUrl::App("index.html".into()),
             )
             .title("DeskPilot")
             .inner_size(960.0, 680.0)
-            .min_inner_size(520.0, 450.0);
-            if glass_active {
-                main = main
-                    .transparent(true)
-                    .effects(EffectsBuilder::new().effect(Effect::Mica).build());
-            }
-            main.build()?;
+            .min_inner_size(520.0, 450.0)
+            .build()?;
 
             // 3. Launcher shortcut from settings. A conflict is reported in the UI
             //    instead of failing startup.

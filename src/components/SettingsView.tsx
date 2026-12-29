@@ -7,6 +7,7 @@ import {
   type ThemePreference,
 } from '../lib/ipc';
 import { applyAppearance } from '../lib/appearance';
+import { setSkyPreference, SKIES, useSkyPreference, type SkyPreference } from '../lib/sky';
 import { setPipEnabled, usePipEnabled } from './pipRules';
 import './SettingsView.css';
 import { applyLanguage, t, translateMessage, type LanguagePreference } from '../lib/i18n';
@@ -41,6 +42,16 @@ export function shortcutFromKeyEvent(e: {
   parts.push(key);
   return parts.join('+');
 }
+
+const SKY_LABELS: Record<SkyPreference, string> = {
+  auto: 'Auto',
+  aurora: 'Aurora',
+  sunset: 'Sunset',
+  ocean: 'Ocean',
+  violet: 'Violet',
+  mono: 'Mono',
+};
+const SKY_CHOICES = (['auto', ...SKIES] as const).map((id) => ({ id, label: SKY_LABELS[id] }));
 
 const THEMES: { id: ThemePreference; label: string }[] = [
   { id: 'system', label: 'Use Windows setting' },
@@ -127,12 +138,13 @@ export interface SettingsViewProps {
 }
 
 /**
- * Settings: theme, glass effect, Store apps, launcher shortcut, start with Windows, launch history.
+ * Settings: theme, sky, glass effect, Store apps, launcher shortcut, start with Windows, launch history.
  * Every change is saved by the backend immediately; errors are shown next to the setting.
  */
 export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
   const [settings, setSettings] = useState<SettingsDto | null>(null);
   const showPip = usePipEnabled();
+  const sky = useSkyPreference();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Section, string>>>({});
   const [notice, setNotice] = useState<Partial<Record<Section, string>>>({});
@@ -231,7 +243,6 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
     );
   }
 
-  const glassPending = settings.glassSupported && settings.glassEffect !== settings.glassActive;
   const startupState = settings.startupStatus.state;
   const canToggleStartup =
     !startupUnconfirmed && (startupState === 'disabled' || startupState === 'enabled');
@@ -270,6 +281,31 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
                 onClick={() => settings.theme !== theme.id && run('appearance', () => deskpilotApi.setTheme(theme.id))}
               >
                 {t(theme.label)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-sky-label">
+              {t('Sky')}
+            </span>
+            <span className="settings-row-help">
+              {t('Colours the background, buttons and charts. Auto follows the time of day.')}
+            </span>
+          </div>
+          <div className="settings-skies" role="radiogroup" aria-labelledby="settings-sky-label">
+            {SKY_CHOICES.map((choice) => (
+              <button
+                key={choice.id}
+                type="button"
+                role="radio"
+                aria-checked={sky === choice.id}
+                onClick={() => setSkyPreference(choice.id)}
+              >
+                <span className="settings-sky-swatch" data-sky={choice.id} aria-hidden="true" />
+                {t(choice.label)}
               </button>
             ))}
           </div>
@@ -324,9 +360,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
               {t('Glass effect')}
             </span>
             <span className="settings-row-help">
-              {settings.glassSupported
-                ? t('Frosted window background (Windows 11 Mica). Applies the next time DeskPilot starts.')
-                : t('Needs Windows 11. DeskPilot uses a solid background on this PC.')}
+              {t('See-through cards over the sky you choose.')}
             </span>
           </div>
           <button
@@ -335,17 +369,10 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
             className="settings-switch"
             aria-checked={settings.glassEffect}
             aria-labelledby="settings-glass-label"
-            disabled={!settings.glassSupported || busy === 'appearance'}
+            disabled={busy === 'appearance'}
             onClick={() => run('appearance', () => deskpilotApi.setGlassEffect(!settings.glassEffect))}
           />
         </div>
-        {glassPending && (
-          <p className="settings-note" role="status">
-            {settings.glassEffect
-              ? t('Restart DeskPilot to turn on the glass effect.')
-              : t('Restart DeskPilot to turn off the glass effect.')}
-          </p>
-        )}
         {errors.appearance && (
           <p className="settings-error" role="alert">
             {errors.appearance}
