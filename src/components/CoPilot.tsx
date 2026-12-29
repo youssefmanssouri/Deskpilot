@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { deskpilotApi, type ApplicationDto, type DriveMetricsDto, type LaunchHistoryEntryDto } from '../lib/ipc';
 import { t } from '../lib/i18n';
+import type { ProcessFocus } from './ProcessMonitor';
 import {
   getPilotRank,
   getPipMood,
@@ -10,22 +12,61 @@ import {
   rankName,
   type PipMood,
 } from './pipRules';
+import { findHeaviestProgram, findUsualApp, getPipTip } from './pipTips';
 import './CoPilot.css';
 
 /** How long a clicked line stays before Pip goes back to the current mood. */
 export const POKE_LINE_MS = 4000;
 
+/** While the PC struggles, how often Pip checks which program is behind it. */
+export const HEAVIEST_CHECK_MS = 5000;
+
+/** Tips the user closed. Kept until DeskPilot closes, so Pip does not nag. */
+const dismissedTips = new Set<string>();
+
+/**
+ * The program behind a "hot" or "heavy" mood. Processes are only listed during those moods.
+ * Processor use is measured between two lists, so that answer arrives with the second one.
+ */
+function useHeaviestProgram(mood: PipMood): ProcessFocus | null {
+  const [heaviest, setHeaviest] = useState<ProcessFocus | null>(null);
+  const sortBy = mood === 'hot' ? 'cpuNow' : mood === 'heavy' ? 'memory' : null;
+  useEffect(() => {
+    setHeaviest(null);
+    if (!sortBy) return;
+    let isCurrent = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const result = await deskpilotApi.listProcesses().catch(() => null);
+      if (!isCurrent) return;
+      setHeaviest(findHeaviestProgram(result?.processes ?? [], sortBy));
+      timer = setTimeout(check, HEAVIEST_CHECK_MS);
+    };
+    void check();
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [sortBy]);
+  return heaviest?.sortBy === sortBy ? heaviest : null;
+}
+
 const STARS = [[53, 70], [56, 16], [59, 44], [63, 24], [65, 78], [82, 14], [86, 76], [90, 60], [97, 22], [96, 82]];
 const CONFETTI = Array.from({ length: 14 }, (_, i) => i);
 
 export interface CoPilotProps {
-  /** Apps opened from DeskPilot, from the local history. */
-  flights: number;
+  applications: ApplicationDto[];
+  /** Apps opened from DeskPilot; every launch is a flight. */
+  history: LaunchHistoryEntryDto[];
   launching: boolean;
   justLaunched: boolean;
   cpuHistory: number[];
   memoryPercent: number | null;
+  drives: DriveMetricsDto[];
   now: Date;
+  onOpenApp: (applicationId: string) => void;
+  onShowProcess: (focus: ProcessFocus) => void;
+  onShowSystem: () => void;
 }
 
 /** Pip, a penguin, and the plane, facing right. The face follows the mood. */
@@ -76,11 +117,25 @@ function PipPlane({ mood }: { mood: PipMood }) {
 
 /**
  * Pip, the co-pilot: a small character on Home that reacts to this PC (time of day, processor,
- * memory, opened apps). Decorative: everything it says is also shown elsewhere in the app.
+ * memory, opened apps) and points out what is worth a look.
  */
-export function CoPilot({ flights, launching, justLaunched, cpuHistory, memoryPercent, now }: CoPilotProps) {
+export function CoPilot({
+  applications,
+  history,
+  launching,
+  justLaunched,
+  cpuHistory,
+  memoryPercent,
+  drives,
+  now,
+  onOpenApp,
+  onShowProcess,
+  onShowSystem,
+}: CoPilotProps) {
+  const flights = history.reduce((sum, e) => sum + e.launchCount, 0);
   const [pokes, setPokes] = useState(0);
   const [isPoked, setIsPoked] = useState(false);
+  const [, setDismissCount] = useState(0);
 
   useEffect(() => {
     if (!isPoked) return;
@@ -91,11 +146,23 @@ export function CoPilot({ flights, launching, justLaunched, cpuHistory, memoryPe
   const period = getSkyPeriod(now);
   const { level, toNext } = getPilotRank(flights);
   const actual = getPipMood({ launching, justLaunched, flights, cpuHistory, memoryPercent, period });
-  // A click wakes Pip up for a moment.
-  const mood = isPoked && actual === 'asleep' ? 'calm' : actual;
+  const heaviest = useHeaviestProgram(actual);
+  const tip = getPipTip({
+    mood: actual,
+    heaviest,
+    drives,
+    usualApp: findUsualApp(history, applications, now),
+    dismissed: dismissedTips,
+    onOpenApp,
+    onShowProcess,
+    onShowSystem,
+  });
+  // A click, or something to say, wakes Pip up.
+  const mood = actual === 'asleep' && (isPoked || tip) ? 'calm' : actual;
   const isFlyingOff = mood === 'takeoff' || mood === 'promoted';
   const lines = pokeLines();
   const pokeLine = isPoked && !isFlyingOff ? lines[(pokes - 1) % lines.length] : null;
+  const shownTip = isFlyingOff || pokeLine ? null : tip;
   const from = RANK_FLIGHTS[level];
   const progress = toNext === null ? 100 : ((flights - from) / (toNext + flights - from)) * 100;
 
@@ -111,7 +178,24 @@ export function CoPilot({ flights, launching, justLaunched, cpuHistory, memoryPe
       </div>
 
       <div className="copilot-text">
-        <p className="copilot-line">{pokeLine ?? moodText(mood, period, level)}</p>
+        <p className="copilot-line">{pokeLine ?? shownTip?.text ?? moodText(mood, period, level)}</p>
+        {shownTip && (
+          <div className="copilot-actions">
+            <button type="button" className="copilot-action" onClick={shownTip.action}>
+              {shownTip.actionLabel}
+            </button>
+            <button
+              type="button"
+              className="copilot-dismiss"
+              onClick={() => {
+                dismissedTips.add(shownTip.key);
+                setDismissCount((n) => n + 1);
+              }}
+            >
+              {t('Not now')}
+            </button>
+          </div>
+        )}
         <div className="copilot-rank">
           <span className="copilot-badge">
             <span className="copilot-stripes" aria-hidden="true">

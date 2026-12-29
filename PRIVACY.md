@@ -20,7 +20,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 
 ### Local Launch History ("Recent apps")
 - After an application launches successfully, DeskPilot records it so the Home view can show recently opened apps.
-- Each entry contains only the application's catalog identifier (`app_` followed by 32 hexadecimal characters), its display name, the time it was last opened, and how many times DeskPilot opened it. No executable paths, arguments, working directories, or usernames are stored.
+- Each entry contains only the application's catalog identifier (`app_` followed by 32 hexadecimal characters), its display name, the time it was last opened, how many times DeskPilot opened it, and a count for each hour of the day (0 to 23) so Pip, the co-pilot on Home, can suggest an app at its usual time. The hour counts hold no dates. No executable paths, arguments, working directories, or usernames are stored.
 - At most 100 entries are kept, newest first, one per application.
 - The history is stored in a single file, `launch-history.json`, in DeskPilot's application data folder (on Windows: `%APPDATA%\com.deskpilot.app\`). It never leaves the machine.
 - The **Clear** button in the Recent apps section deletes all entries from memory and from the file. Deleting the file manually has the same effect; a missing or damaged file is treated as an empty history.

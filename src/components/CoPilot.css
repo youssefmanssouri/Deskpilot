@@ -106,6 +106,38 @@
   line-height: 1.2;
 }
 
+.copilot-actions {
+  display: flex;
+  gap: var(--dp-space-2);
+}
+
+.copilot-action,
+.copilot-dismiss {
+  padding: 6px 14px;
+  border: 1px solid var(--dp-sky-text);
+  border-radius: var(--dp-radius-pill);
+  background-color: var(--dp-sky-text);
+  color: var(--dp-pip-ink);
+  font-family: var(--dp-font-sans);
+  font-size: var(--dp-font-size-sm);
+  font-weight: var(--dp-font-weight-semibold);
+  cursor: pointer;
+}
+
+.copilot-dismiss {
+  background-color: transparent;
+  color: var(--dp-sky-text);
+}
+
+.copilot-action:hover,
+.copilot-dismiss:hover { opacity: 0.88; }
+
+.copilot-action:focus-visible,
+.copilot-dismiss:focus-visible {
+  outline: 2px solid var(--dp-sky-text);
+  outline-offset: 2px;
+}
+
 .copilot-rank {
   display: flex;
   flex-wrap: wrap;
