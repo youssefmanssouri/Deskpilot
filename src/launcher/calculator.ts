@@ -75,8 +75,9 @@ class Parser {
       if (!this.take(')')) throw new SyntaxError('missing )');
     } else {
       const token = this.tokens[this.pos++];
-      if (token === undefined || !/^[\d.]/.test(token)) throw new SyntaxError('number expected');
       value = Number(token);
+      // Also rejects operators, "1.2.3", "." and a missing number.
+      if (Number.isNaN(value)) throw new SyntaxError('number expected');
     }
     return this.take('%') ? { value: value / 100, percent: true } : { value, percent: false };
   }
@@ -92,8 +93,8 @@ export function calculate(input: string): string | null {
   const text = input.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
   if (text.length > MAX_EXPRESSION_LENGTH || !/\d/.test(text)) return null;
   // Anything that is not a number, operator or space (letters, commas) means "not a sum".
-  if (!/^(?:\d+\.?\d*|\.\d+|[-+*/^()%\s])+$/.test(text)) return null;
-  const parser = new Parser(text.match(/\d+\.?\d*|\.\d+|[-+*/^()%]/g) ?? []);
+  if (!/^[\d.\-+*/^()%\s]+$/.test(text)) return null;
+  const parser = new Parser(text.match(/[\d.]+|[-+*/^()%]/g) ?? []);
   try {
     const value = parser.parse();
     if (!parser.calculated || !Number.isFinite(value)) return null;
