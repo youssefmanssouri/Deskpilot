@@ -12,7 +12,7 @@ use crate::commands::settings::GlassState;
 use crate::core::app_preferences::{APP_PREFERENCES_FILE_NAME, AppPreferencesStore};
 use crate::core::launcher::{LAUNCHER_WINDOW_LABEL, LauncherShortcutState};
 use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore, supports_glass};
-use crate::core::{HISTORY_FILE_NAME, LaunchHistoryStore};
+use crate::core::{FileSearchStore, HISTORY_FILE_NAME, LaunchHistoryStore};
 use state::AppState;
 use std::ffi::OsString;
 use std::sync::atomic::Ordering;
@@ -49,6 +49,7 @@ pub fn run() {
         .manage(LaunchHistoryStore::in_memory())
         .manage(AppPreferencesStore::in_memory())
         .manage(SettingsStore::in_memory())
+        .manage(FileSearchStore::new())
         .manage(GlassState::default())
         .manage(crate::core::AppIconCache::new())
         .on_window_event(|window, event| match event {
@@ -94,6 +95,8 @@ pub fn run() {
                     .attach_file(dir.join(APP_PREFERENCES_FILE_NAME));
             }
             history.set_enabled(settings.history_enabled);
+            app.state::<FileSearchStore>()
+                .set_enabled(settings.file_search);
 
             // 2. Main window. Built here instead of tauri.conf.json because transparency
             //    (needed for Mica) can only be chosen when a window is created. Glass is only
@@ -146,6 +149,7 @@ pub fn run() {
             commands::status::is_running_elevated,
             commands::applications::discover_applications,
             commands::applications::launch_application,
+            commands::applications::run_application_as_admin,
             commands::icons::get_application_icon,
             commands::history::get_launch_history,
             commands::history::clear_launch_history,
@@ -164,6 +168,14 @@ pub fn run() {
             commands::settings::set_start_with_windows,
             commands::settings::set_glass_effect,
             commands::settings::set_store_apps,
+            commands::settings::set_file_search,
+            commands::quick_search::refresh_file_index,
+            commands::quick_search::search_files,
+            commands::quick_search::open_file,
+            commands::quick_search::show_file_in_folder,
+            commands::quick_search::list_open_windows,
+            commands::quick_search::switch_to_window,
+            commands::quick_search::open_windows_setting,
             commands::processes::list_processes,
             commands::system::get_system_metrics
         ])

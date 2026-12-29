@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
-import type { AppPreferenceDto, ApplicationDto, IpcError } from '../lib/ipc';
+import { deskpilotApi, IpcError, type AppPreferenceDto, type ApplicationDto } from '../lib/ipc';
 import { LaunchButton, type LaunchStatus } from './LaunchButton';
 import { AppIcon } from './AppIcon';
 import { getAvailabilityBadgeClass, getAvailabilityLabel } from './ApplicationCard';
-import { canLaunch } from './launchPolicy';
+import { canLaunch, canRunAsAdmin } from './launchPolicy';
 import type { PreferenceEdit } from './useAppPreferences';
 import { describeLaunchError } from './launchErrorDescription';
 import './ApplicationInspector.css';
@@ -62,6 +62,39 @@ function AliasForm({
         Save alias
       </button>
     </form>
+  );
+}
+
+/** Starts the app as administrator. Keyed by app, so an error never carries over. */
+function RunAsAdminButton({ application }: { application: ApplicationDto }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="settings-button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            await deskpilotApi.runApplicationAsAdmin(application.id);
+          } catch (err) {
+            setError(IpcError.fromResponse(err).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? 'Waiting for Windows…' : 'Run as administrator'}
+      </button>
+      {error && (
+        <p className="home-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -191,6 +224,7 @@ export function ApplicationInspector({
               </button>
             </div>
           )}
+          {canRunAsAdmin(application) && <RunAsAdminButton key={application.id} application={application} />}
           <p className="app-inspector-shortcut-hint">
             {!isLaunchDisabled ? (
               <>

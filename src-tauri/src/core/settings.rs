@@ -48,6 +48,8 @@ pub struct Settings {
     pub glass_effect: bool,
     /// Experimental, off by default: also list packaged (Microsoft Store / MSIX) apps.
     pub store_apps: bool,
+    /// Find files and folders by name in the quick launcher.
+    pub file_search: bool,
 }
 
 impl Default for Settings {
@@ -58,6 +60,7 @@ impl Default for Settings {
             launcher_shortcut: DEFAULT_SHORTCUT.to_string(),
             glass_effect: false,
             store_apps: false,
+            file_search: true,
         }
     }
 }
@@ -90,6 +93,9 @@ pub fn settings_from_json(value: &Value) -> Settings {
     }
     if let Some(b) = obj.get("storeApps").and_then(Value::as_bool) {
         s.store_apps = b;
+    }
+    if let Some(b) = obj.get("fileSearch").and_then(Value::as_bool) {
+        s.file_search = b;
     }
     s
 }

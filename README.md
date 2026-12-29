@@ -76,7 +76,7 @@ The captures below are real Windows screenshots of DeskPilot, with installed app
 
 ## Features
 
-> This section describes `main`. Pinned apps, aliases, hidden apps, the calculator and shortcut arguments are not in v0.2.0; they arrive with v0.3.0.
+> This section describes `main`. Pinned apps, aliases, hidden apps, the calculator and shortcut arguments arrive with v0.3.0. File search, window switching, Windows settings pages and "Run as administrator" arrive with v0.4.0. None of these are in v0.2.0.
 
 DeskPilot combines a modern, monochrome command center with low-level Windows integration across four primary interfaces: **Home**, **Applications**, **Processes**, and **System Intelligence**, supplemented by a global **Quick Launcher** and **System Tray** presence.
 
@@ -106,7 +106,10 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - Win32 `SetForegroundWindow` activation and 400ms dismissal grace period to ignore transient creation blur events.
 - Shows pinned and recent apps before you type.
 - Calculator: type a sum such as `12*8` or `200+10%` and press `Enter` to copy the result.
-- Type to search apps, arrow keys to navigate, `Enter` to launch, `Ctrl+Enter` to inspect in DeskPilot, `Esc` to clear query or close.
+- Files and folders: finds names in Desktop, Documents, Downloads, Pictures, Music and Videos (local drives only, up to 50,000 items and 8 levels deep, hidden items skipped). `Enter` opens the item with its default app, `Ctrl+Enter` shows it in its folder. Programs, scripts and shortcuts are never opened from here, only shown in their folder. The list is kept in memory, refreshed when the launcher opens, and can be turned off in Settings.
+- Open windows: type part of a title or app name and press `Enter` to switch to it.
+- Windows settings: type for example `bluetooth`, `display` or `windows update` to open that page.
+- Arrow keys to navigate, `Enter` to open, `Ctrl+Enter` to inspect an app in DeskPilot, `Ctrl+Shift+Enter` to run an app as administrator (Windows asks for permission; not available for Store apps), `Esc` to clear the query or close.
 
 ### Processes: strictly read-only monitor
 - Enumerates running processes with a Toolhelp32 snapshot on a dedicated background worker pool.
@@ -123,7 +126,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 
 ### Settings & Local Preferences
 - Monochrome UI theme selection: Light, Dark, or System matching.
-- Quick Launcher global shortcut configuration.
+- Quick Launcher global shortcut configuration, and a switch for file search.
 - Optional "Start with Windows" per-user startup entry (`HKCU\...\Run`).
 - Recent apps history toggle (clearing history deletes `launch-history.json`).
 - Windows 11 Mica glass effect toggle (`supports_glass` guards against non-Windows 11 hosts).
@@ -149,7 +152,7 @@ To set accurate expectations for this preview:
 - **No process termination**, suspension, or priority changes. DeskPilot is strictly a monitor, not a task killer.
 - **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`) and can be deleted anytime.
 - **No Microsoft Store manifest parsing** — the optional Store-app source reads names and icons from the Windows shell, not from Appx manifests.
-- **No custom launch arguments** (only those stored in a Start menu shortcut), no "run as administrator", no launching from Downloads or temp folders.
+- **No custom launch arguments** (only those stored in a Start menu shortcut), no launching from Downloads or temp folders.
 - **No auto-update mechanism.**
 - **No ARM64 build.**
 
@@ -372,11 +375,12 @@ The web UI is treated as untrusted; the Rust backend decides what is allowed.
 
 | Control | Implementation |
 | :--- | :--- |
-| Minimal IPC surface | 25 typed commands: app status, intent validation, elevation check, discover applications, launch application, get application icon, get/clear launch history, get app choices, set pinned/hidden/alias, list applications, hide launcher, show main window, get/set launcher shortcut, get/set settings (theme, history enabled, start with Windows, glass effect), list processes, get system metrics. |
+| Minimal IPC surface | 34 typed commands: app status, intent validation, elevation check, discover applications, launch application, get application icon, get/clear launch history, get app choices, set pinned/hidden/alias, list applications, hide launcher, show main window, get/set launcher shortcut, run application as administrator, refresh file index, search files, open file, show file in folder, list open windows, switch to window, open Windows settings page, get/set settings (theme, history enabled, start with Windows, glass effect, Store apps, file search), list processes, get system metrics. |
 | Minimal WebView permissions | Tauri capability set is `core:default` only — no filesystem, shell, or opener plugins. |
 | Content Security Policy | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self';` |
 | Opaque application IDs | The UI receives application IDs, names, publishers, versions, sources, and availability — not executable paths. Launch requests carry only an ID, validated as `app_` + 32 lowercase hex characters. |
-| No shell execution | Processes are created directly without wrapping them in `cmd.exe`/PowerShell. Arguments come only from the Start menu shortcut that was opened, never from the UI. |
+| Opaque file and window IDs | File results carry an ID, a name and a folder label, never a full path. Only an item that was just returned can be opened, after checking that it still exists inside a searched local folder. |
+| No command interpreter | Processes are created directly without wrapping them in `cmd.exe`/PowerShell. `ShellExecuteExW` is used only for documents and folders, a fixed list of `ms-settings:` pages, and administrator starts of validated programs. Arguments come only from the Start menu shortcut that was opened, never from the UI. |
 | Launch-target validation | See [Launching](#applications-discovery-search-and-safe-launch): local `.exe` only, canonicalized, temp/Downloads refused, re-checked at launch. |
 | Least-privilege process queries | `PROCESS_QUERY_LIMITED_INFORMATION` only; no write or terminate access is requested. |
 | Error sanitization | Backend errors are mapped to structured codes with messages stripped of filesystem paths and OS internals. |
@@ -553,6 +557,7 @@ Planned, **not implemented**:
 Next, in rough order (no dates committed):
 
 - Release v0.3.0 ([draft notes](RELEASE_NOTES_v0.3.0.md)): pins, aliases, hidden apps, calculator, shortcut arguments
+- Release v0.4.0 ([draft notes](RELEASE_NOTES_v0.4.0.md)): files, open windows, Windows settings, run as administrator
 - Distribution through **winget** and **Scoop** (hash-verified; the binaries stay unsigned)
 - Windows 11 validation of Store apps and Windows 10 test reports ([help wanted](https://github.com/youssefmanssouri/Deskpilot/labels/needs%20windows%20test))
 - Cleaner uninstall of the startup entry and local data
@@ -584,6 +589,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.4.0 (draft)](RELEASE_NOTES_v0.4.0.md)
 - [Release notes — v0.3.0 (draft)](RELEASE_NOTES_v0.3.0.md)
 - [Release notes — v0.2.0](RELEASE_NOTES_v0.2.0.md)
 - [Release notes — v0.1.1 preview](RELEASE_NOTES_v0.1.1_PREVIEW.md)

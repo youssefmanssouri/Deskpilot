@@ -9,6 +9,10 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 
 ## 1. DeskPilot Application Core
 
+### File Names and Open Windows
+- When **Find files and folders** is on (the default), DeskPilot reads the names, locations and modification times of items in Desktop, Documents, Downloads, Pictures, Music and Videos when the quick launcher opens. It never reads file contents. The list exists only in memory, is never written to disk or sent anywhere, and is deleted when you turn the setting off or quit.
+- When the quick launcher opens, DeskPilot reads the titles and program names of open windows so you can switch to them. They are kept only in memory and never stored.
+
 ### In-Memory Application State
 - In the audited application codebase (including application discovery, search indexing, launcher execution, process management, system monitoring, and system tray lifecycle), all application runtime state (indexed application catalog entries, active process cache, and system metrics) is held exclusively in volatile host memory (`AppState` guarded by standard concurrency primitives).
 - Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices and the settings file described below.

@@ -8,3 +8,8 @@ import type { ApplicationDto } from '../lib/ipc';
 export function canLaunch(application: Pick<ApplicationDto, 'availability'>): boolean {
   return application.availability === 'Available';
 }
+
+/** Store apps are started by Windows itself, which has no "as administrator" option for them. */
+export function canRunAsAdmin(application: Pick<ApplicationDto, 'availability' | 'sources'>): boolean {
+  return canLaunch(application) && !application.sources.includes('Packaged apps');
+}
