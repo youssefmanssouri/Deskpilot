@@ -19,7 +19,7 @@ import {
 import { applyAppearance } from '../lib/appearance';
 import type { SettingsDto } from '../lib/ipc';
 import { filterApplications } from '../components/ApplicationCatalog';
-import { countLaunches } from '../components/appSearch';
+import { countLaunches, foldText, matchApplication, MatchTier } from '../components/appSearch';
 import { AppIcon } from '../components/AppIcon';
 import { canLaunch, canRunAsAdmin } from '../components/launchPolicy';
 import { aliasMap } from '../components/useAppPreferences';
@@ -81,8 +81,10 @@ function matchWindows(query: string, windows: OpenWindowDto[]): OpenWindowDto[] 
  * Builds the result groups shown in the launcher.
  * - Empty query: pinned apps, then other recent apps, then the DeskPilot actions.
  * - With a query: the result if it is a sum, then matching apps (ranked as in the Apps view),
- *   open windows, DeskPilot actions and Windows settings. Files come last because they arrive
- *   a moment later: nothing above them moves, so the selected row stays the same.
+ *   open windows, DeskPilot actions and Windows settings. Apps that only contain the typed
+ *   letters scattered in order are a guess, so they go below those real matches. Files come
+ *   last because they arrive a moment later: nothing above them moves, so the selected row
+ *   stays the same.
  * Only apps that can be opened and are not hidden are listed.
  */
 export function buildLauncherGroups(
@@ -120,11 +122,17 @@ export function buildLauncherGroups(
     groups.push({ label: t('Calculator'), items: [{ kind: 'calculation', expression: query.trim(), result }] });
   }
 
-  const matches = filterApplications(launchable, q, countLaunches(history), aliasMap(preferences)).slice(
+  const aliases = aliasMap(preferences);
+  const matches = filterApplications(launchable, q, countLaunches(history), aliases).slice(
     0,
     MAX_APP_RESULTS
   );
-  if (matches.length) groups.push({ label: t('Apps'), items: matches.map((app) => ({ kind: 'app', app })) });
+  const appGroup: LauncherGroup = { label: t('Apps'), items: matches.map((app) => ({ kind: 'app', app })) };
+  // Fuzzy matches are returned only when no app matches directly, so the first one tells.
+  const folded = foldText(q).replace(/\s+/g, ' ');
+  const onlyGuesses =
+    matches.length > 0 && matchApplication(matches[0], folded, aliases.get(matches[0].id))?.tier === MatchTier.Fuzzy;
+  if (matches.length && !onlyGuesses) groups.push(appGroup);
 
   const openWindows = matchWindows(q, windows);
   if (openWindows.length) {
@@ -141,6 +149,8 @@ export function buildLauncherGroups(
 
   const pages = matchSettingsPages(q);
   if (pages.length) groups.push({ label: t('Windows settings'), items: pages.map((page) => ({ kind: 'setting', page })) });
+
+  if (onlyGuesses) groups.push(appGroup);
 
   if (files.length) groups.push({ label: t('Files and folders'), items: files.map((file) => ({ kind: 'file', file })) });
   return groups;
