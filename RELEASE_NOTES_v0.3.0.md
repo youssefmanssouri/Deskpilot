@@ -1,6 +1,6 @@
 # DeskPilot v0.3.0 — Developer Preview
 
-**Status:** draft, not yet published. Unsigned developer preview for Windows x64.
+**Status:** not published separately; included in v0.5.0. Unsigned developer preview for Windows x64.
 
 ## What's new
 
