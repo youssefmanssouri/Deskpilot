@@ -1,0 +1,85 @@
+name: Attach files to release
+
+# Copies the files of a finished "Build Release Windows MSI" run to a release that already exists.
+# It never creates a release, never rebuilds, and never replaces a file. Start it by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to add the files to
+        required: true
+        default: v0.5.0
+      run_id:
+        description: Build run that made the files
+        required: true
+        default: '52615542979'
+      sums_sha256:
+        description: SHA-256 of that build's SHA256SUMS.txt
+        required: true
+        default: 5fa6431a1758fc34700087a546578f86651e0f21d5f6c6f8329a73d5205d7800
+
+permissions: {}
+
+concurrency:
+  group: attach-release-files
+  cancel-in-progress: false
+
+jobs:
+  attach:
+    name: Attach checked files
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read # read the build run and download its files
+      contents: write # add files to the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      RUN_ID: ${{ inputs.run_id }}
+      SUMS_SHA256: ${{ inputs.sums_sha256 }}
+    steps:
+      - name: Check the build and the release belong together
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "The release must look like v1.2.3."
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || fail "The build run must be a number."
+          [[ "$SUMS_SHA256" =~ ^[0-9a-f]{64}$ ]] || fail "The SHA-256 must be 64 lower-case hex characters."
+
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          [ "$(jq -r .path <<<"$run")" = ".github/workflows/build-release.yml" ] || fail "Run $RUN_ID is not a release build."
+          [ "$(jq -r .conclusion <<<"$run")" = "success" ] || fail "Run $RUN_ID did not succeed."
+          [ "$(jq -r .head_branch <<<"$run")" = "main" ] || fail "Run $RUN_ID was not built from main."
+
+          built=$(jq -r .head_sha <<<"$run")
+          tagged=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          [ "$built" = "$tagged" ] || fail "$TAG is commit $tagged, but the files were built from $built."
+          echo "BUILT=$built" >> "$GITHUB_ENV"
+
+          gh release view "$TAG" --json tagName > /dev/null || fail "Release $TAG does not exist."
+
+      - name: Download and check the files
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          gh run download "$RUN_ID" --name "deskpilot-$TAG-windows-msi" --dir build
+          mkdir files
+          for name in "deskpilot_${TAG#v}_x64_en-US.msi" deskpilot.exe SHA256SUMS.txt build-manifest.json; do
+            path=$(find build -type f -name "$name")
+            [ "$(grep -c . <<<"$path")" = 1 ] || fail "Expected exactly one $name in the build."
+            mv "$path" files/
+          done
+          cd files
+          echo "$SUMS_SHA256  SHA256SUMS.txt" | sha256sum --check --strict
+          [ "$(cut -c67- SHA256SUMS.txt | sort)" = "$(printf '%s\n' deskpilot.exe "deskpilot_${TAG#v}_x64_en-US.msi" | sort)" ] || fail "SHA256SUMS.txt does not list exactly the installer and the exe."
+          sha256sum --check --strict SHA256SUMS.txt
+          [ "$(jq -r .application.source_commit build-manifest.json)" = "$BUILT" ] || fail "build-manifest.json names another commit."
+
+      - name: Attach the files
+        run: |
+          set -euo pipefail
+          # Without --clobber, a file that is already on the release is an error, not replaced.
+          gh release upload "$TAG" files/*
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name)  \(.size) bytes"' | tee -a "$GITHUB_STEP_SUMMARY"
