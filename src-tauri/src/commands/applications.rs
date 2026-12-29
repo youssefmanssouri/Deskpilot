@@ -80,6 +80,20 @@ pub fn launch_application(
     Ok(result)
 }
 
+/// Starts a catalog application as administrator. Windows shows its own permission prompt.
+/// Takes the same ID and runs the same checks as `launch_application`.
+#[tauri::command(async)]
+pub fn run_application_as_admin(
+    state: State<'_, AppState>,
+    history: State<'_, LaunchHistoryStore>,
+    application_id: String,
+) -> Result<LaunchResultDto, IpcErrorDto> {
+    let result = ApplicationLauncherService::launch_as_admin(&state, &application_id)
+        .map_err(IpcErrorDto::from)?;
+    record_launch(&state, &history, &result.application_id, now_unix_ms());
+    Ok(LaunchResultDto::from(result))
+}
+
 /// Records a successful launch in the local history, using the display name from the
 /// in-memory catalog (never a name supplied by the frontend).
 ///

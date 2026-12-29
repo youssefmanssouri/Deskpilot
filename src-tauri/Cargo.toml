@@ -1,6 +1,6 @@
 [package]
 name = "deskpilot"
-version = "0.3.0"
+version = "0.4.0"
 description = "DeskPilot Desktop Command Center"
 authors = ["DeskPilot Contributors"]
 edition = "2024"
@@ -37,17 +37,22 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
     "Win32_Storage_FileSystem",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 tauri-plugin-global-shortcut = "2"
-# COM interfaces for packaged (Microsoft Store / MSIX) app discovery, icons and
-# activation. Same version Tauri/wry already compile (see Cargo.lock): no new crates.
+# COM interfaces for packaged (Microsoft Store / MSIX) apps, and the shell functions that
+# open files, folders and Settings pages. Same version Tauri/wry already compile (see Cargo.lock): no new crates.
 windows = { version = "=0.62.2", features = [
     "Win32_Foundation",
     "Win32_System_Com",
+    "Win32_System_Registry", # required by ShellExecuteExW
+    "Win32_System_Threading",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Gdi",
 ] }
 

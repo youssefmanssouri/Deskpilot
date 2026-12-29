@@ -6,7 +6,8 @@ import * as tauriEvent from '@tauri-apps/api/event';
 import { LauncherApp, buildLauncherGroups, MAX_APP_RESULTS, LAUNCHER_ACTIONS } from '../LauncherApp';
 import { isTauriRuntime, onTauriEvent, NAVIGATE_EVENT } from '../../lib/tauriEnv';
 import App from '../../App';
-import type { ApplicationDto, AppPreferenceDto, LaunchHistoryEntryDto } from '../../lib/ipc';
+import type { ApplicationDto, AppPreferenceDto, FileResultDto, LaunchHistoryEntryDto, OpenWindowDto } from '../../lib/ipc';
+import { matchSettingsPages } from '../settingsPages';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -309,7 +310,7 @@ describe('LauncherApp', () => {
     render(<LauncherApp />);
     await screen.findByText('Visual Studio Code');
     fireEvent.change(input(), { target: { value: 'zzzz' } });
-    expect(screen.getByText(/No apps you can open match/)).toBeDefined();
+    expect(screen.getByText(/Nothing matches/)).toBeDefined();
   });
 });
 
@@ -355,5 +356,101 @@ describe('Main window navigation from the launcher', () => {
       listeners.get(NAVIGATE_EVENT)!({ payload: { view: 'settings', applicationId: null } });
     });
     expect(screen.getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
+  });
+});
+
+describe('files, windows and Windows settings', () => {
+  const pdf: FileResultDto = { id: `file_${'a'.repeat(32)}`, name: 'Invoice.pdf', folder: 'Documents › 2026', isFolder: false, canOpen: true };
+  const setup: FileResultDto = { ...pdf, id: `file_${'b'.repeat(32)}`, name: 'invoice-setup.exe', canOpen: false };
+  const open: OpenWindowDto = { id: 'win_1a_2b', title: 'Invoice draft - Word', appName: 'Word', applicationId: null };
+
+  beforeEach(() => vi.mocked(tauriCore.invoke).mockReset());
+  afterEach(cleanup);
+
+  const type = (value: string) => fireEvent.change(input(), { target: { value } });
+  const enter = (mods = {}) => fireEvent.keyDown(input(), { key: 'Enter', ...mods });
+
+  it('lists files last, so results above them never move', () => {
+    const labels = buildLauncherGroups('vis', apps, [], [], [{ ...open, title: 'vis' }], [pdf]).map((g) => g.label);
+    expect(labels).toEqual(['Apps', 'Open windows', 'Files and folders']);
+  });
+
+  it('finds settings pages by label or keyword, label first', () => {
+    expect(matchSettingsPages('blue').map((p) => p.id)).toEqual(['bluetooth', 'night-light']);
+    expect(matchSettingsPages('wallpaper').map((p) => p.id)).toEqual(['background']);
+    expect(matchSettingsPages('wi-fi').map((p) => p.id)).toEqual(['wifi']);
+    expect(matchSettingsPages('b')).toEqual([]);
+    expect(matchSettingsPages('')).toEqual([]);
+  });
+
+  it('opens a file with Enter and shows it in its folder with Ctrl+Enter, by ID only', async () => {
+    backend({ search_files: () => [pdf] });
+    render(<LauncherApp />);
+    type('invoice');
+    await screen.findByText('Invoice.pdf');
+    enter({ ctrlKey: true });
+    await waitFor(() => expect(calls('show_file_in_folder')).toEqual([['show_file_in_folder', { fileId: pdf.id }]]));
+    expect(calls('open_file')).toEqual([]);
+
+    await waitFor(() => expect(calls('hide_launcher')).toHaveLength(1));
+    type('invoice');
+    await screen.findByText('Invoice.pdf');
+    enter();
+    await waitFor(() => expect(calls('open_file')).toEqual([['open_file', { fileId: pdf.id }]]));
+  });
+
+  it('never opens a program from file results, only its folder', async () => {
+    backend({ search_files: () => [setup] });
+    render(<LauncherApp />);
+    type('invoice');
+    await screen.findByText('invoice-setup.exe');
+    enter();
+    await waitFor(() => expect(calls('show_file_in_folder')).toHaveLength(1));
+    expect(calls('open_file')).toEqual([]);
+  });
+
+  it('does not show files that belong to an earlier query', async () => {
+    backend({ search_files: (a) => ((a as { query: string }).query === 'invoice' ? [pdf] : new Promise(() => {})) });
+    render(<LauncherApp />);
+    type('invoice');
+    await screen.findByText('Invoice.pdf');
+    type('invoices');
+    expect(screen.queryByText('Invoice.pdf')).toBeNull();
+  });
+
+  it('switches to an open window and explains when it is gone', async () => {
+    backend({
+      list_open_windows: () => [open],
+      switch_to_window: () => Promise.reject({ code: 'NOT_FOUND', message: 'This window has been closed.' }),
+    });
+    render(<LauncherApp />);
+    type('draft');
+    await screen.findByText('Invoice draft - Word');
+    enter();
+    expect((await screen.findByRole('alert')).textContent).toContain('This window has been closed.');
+    expect(calls('switch_to_window')).toEqual([['switch_to_window', { windowId: 'win_1a_2b' }]]);
+    expect(calls('hide_launcher')).toEqual([]);
+  });
+
+  it('opens a Windows settings page by ID', async () => {
+    backend();
+    render(<LauncherApp />);
+    type('bluetooth');
+    enter();
+    await waitFor(() => expect(calls('open_windows_setting')).toEqual([['open_windows_setting', { pageId: 'bluetooth' }]]));
+  });
+
+  it('runs an app as administrator with Ctrl+Shift+Enter, but not a Store app', async () => {
+    const store = { ...app(9, 'Photos'), sources: ['Packaged apps'] };
+    backend({ list_applications: () => [app(5, 'Visual Studio Code'), store] });
+    render(<LauncherApp />);
+    await screen.findByText('Visual Studio Code');
+    type('photos');
+    enter({ ctrlKey: true, shiftKey: true });
+    expect((await screen.findByRole('alert')).textContent).toContain("Store apps can't be started as administrator");
+    type('visual');
+    enter({ ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(calls('run_application_as_admin')).toEqual([['run_application_as_admin', { applicationId: id(5) }]]));
+    expect(calls('launch_application')).toEqual([]);
   });
 });

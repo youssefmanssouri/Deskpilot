@@ -8,8 +8,10 @@ import type {
   ApplicationDto,
   CommandIntentDto,
   DiscoveryResultDto,
+  FileResultDto,
   LaunchHistoryEntryDto,
   NavigableView,
+  OpenWindowDto,
   SettingsDto,
   ShortcutStatusDto,
   ThemePreference,
@@ -74,6 +76,43 @@ export const deskpilotApi = {
    */
   launchApplication(applicationId: string): Promise<LaunchResultDto> {
     return invokeSafe<LaunchResultDto>('launch_application', { applicationId });
+  },
+
+  /** Like `launchApplication`, but Windows asks for administrator permission first. */
+  runApplicationAsAdmin(applicationId: string): Promise<LaunchResultDto> {
+    return invokeSafe<LaunchResultDto>('run_application_as_admin', { applicationId });
+  },
+
+  /** Brings the in-memory file index up to date. Resolves once searches use it. */
+  refreshFileIndex(): Promise<void> {
+    return invokeSafe<void>('refresh_file_index');
+  },
+
+  /** Files and folders whose name matches. Empty while file search is off. */
+  searchFiles(query: string): Promise<FileResultDto[]> {
+    return invokeSafe<FileResultDto[]>('search_files', { query });
+  },
+
+  /** Opens a folder, or a file with its default app. Takes the ID of a search result only. */
+  openFile(fileId: string): Promise<void> {
+    return invokeSafe<void>('open_file', { fileId });
+  },
+
+  showFileInFolder(fileId: string): Promise<void> {
+    return invokeSafe<void>('show_file_in_folder', { fileId });
+  },
+
+  listOpenWindows(): Promise<OpenWindowDto[]> {
+    return invokeSafe<OpenWindowDto[]>('list_open_windows');
+  },
+
+  switchToWindow(windowId: string): Promise<void> {
+    return invokeSafe<void>('switch_to_window', { windowId });
+  },
+
+  /** Opens a Windows Settings page from the backend's fixed list. */
+  openWindowsSetting(pageId: string): Promise<void> {
+    return invokeSafe<void>('open_windows_setting', { pageId });
   },
 
   /**
@@ -172,6 +211,11 @@ export const deskpilotApi = {
   /** Saves the preference and rebuilds the app catalog with or without Store apps. */
   setStoreApps(enabled: boolean): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_store_apps', { enabled });
+  },
+
+  /** Turning file search off also forgets the in-memory index. */
+  setFileSearch(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_file_search', { enabled });
   },
 };
 
