@@ -22,8 +22,8 @@ const apps: ApplicationDto[] = [
 
 const NOW = Date.UTC(2026, 10, 20, 12, 0, 0);
 const history: LaunchHistoryEntryDto[] = [
-  { applicationId: id(1), displayName: 'Visual Studio Code', launchedAtMs: NOW - 5 * 60_000 },
-  { applicationId: id(9), displayName: 'Removed App', launchedAtMs: NOW - 2 * 86_400_000 },
+  { applicationId: id(1), displayName: 'Visual Studio Code', launchedAtMs: NOW - 5 * 60_000, launchCount: 1 },
+  { applicationId: id(9), displayName: 'Removed App', launchedAtMs: NOW - 2 * 86_400_000, launchCount: 1 },
 ];
 
 type Handler = (cmd: string, args?: unknown) => unknown;
@@ -71,13 +71,14 @@ describe('Home helpers', () => {
       applicationId: id(i + 1),
       displayName: `App ${i + 1}`,
       launchedAtMs: i,
+      launchCount: 1,
     }));
-    const out = pushRecentEntry(many, { applicationId: id(3), displayName: 'App 3', launchedAtMs: 99 });
+    const out = pushRecentEntry(many, { applicationId: id(3), displayName: 'App 3', launchedAtMs: 99, launchCount: 1 });
     expect(out).toHaveLength(MAX_RECENT_ENTRIES);
-    expect(out[0]).toMatchObject({ applicationId: id(3), launchedAtMs: 99 });
+    expect(out[0]).toMatchObject({ applicationId: id(3), launchedAtMs: 99, launchCount: 2 });
     expect(out.filter((e) => e.applicationId === id(3))).toHaveLength(1);
 
-    const capped = pushRecentEntry(many, { applicationId: id(50), displayName: 'New', launchedAtMs: 1 });
+    const capped = pushRecentEntry(many, { applicationId: id(500), displayName: 'New', launchedAtMs: 1, launchCount: 1 });
     expect(capped).toHaveLength(MAX_RECENT_ENTRIES);
     expect(capped.some((e) => e.applicationId === id(MAX_RECENT_ENTRIES))).toBe(false);
   });
@@ -109,7 +110,7 @@ describe('Home view', () => {
     expect((screen.getByRole('button', { name: 'Open Visual Studio Code' }) as HTMLButtonElement).disabled).toBe(false);
 
     // Switching away and back does not reload.
-    fireEvent.click(screen.getByRole('button', { name: 'View Slack' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View Legacy CAD' }));
     expect(screen.getByTestId('view').textContent).toBe('applications');
     expect(calls('get_launch_history')).toHaveLength(1);
   });
@@ -196,7 +197,8 @@ describe('Home view', () => {
     render(<Harness />);
 
     const region = screen.getByRole('region', { name: 'Needs attention' });
-    expect(within(region).getByText('Slack')).toBeDefined();
+    // Listed by Windows without a program: normal, so nothing to act on.
+    expect(within(region).queryByText('Slack')).toBeNull();
     expect(within(region).getByText('Legacy CAD')).toBeDefined();
     expect(within(region).queryByText('Visual Studio Code')).toBeNull();
 
@@ -209,7 +211,7 @@ describe('Home view', () => {
     mockBackend((cmd) => (cmd === 'get_launch_history' ? [] : undefined));
     render(<Harness />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^2\s*Need attention/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^1\s*Need attention/ }));
     expect(screen.getByTestId('view').textContent).toBe('applications');
     const group = screen.getByRole('group', { name: 'Filter by status' });
     expect(within(group).getByRole('button', { name: /^Needs attention/ }).getAttribute('aria-pressed')).toBe('true');

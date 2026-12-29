@@ -480,7 +480,8 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
               Remember recent apps
             </span>
             <span className="settings-row-help">
-              Keeps the last 10 apps you opened, on this PC only. Turning this off also deletes the list.
+              Remembers up to 100 apps you opened, when and how often, on this PC only. Turning this off also
+              deletes the list.
             </span>
           </div>
           <button

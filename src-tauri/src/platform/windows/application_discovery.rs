@@ -1,13 +1,9 @@
-use crate::models::application::DiscoverySource;
+use crate::core::shell_link::{SHELL_LINK_CLSID, expand_environment, parse_shell_link_details};
+use crate::models::application::{DiscoverySource, ShortcutLaunch};
 use std::convert::TryInto;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-
-/// Expected CLSID for Windows Shell Links (.lnk): 00021401-0000-0000-C000-000000000046
-const SHELL_LINK_CLSID: [u8; 16] = [
-    0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46,
-];
 
 /// Raw discovered entry extracted directly from Windows registry or Start Menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +15,8 @@ pub struct RawDiscoveredEntry {
     pub raw_display_icon: Option<String>,
     pub raw_target_path: Option<String>,
     pub source: DiscoverySource,
+    /// Launch details, for entries that come from a Start menu shortcut.
+    pub shortcut: Option<ShortcutLaunch>,
 }
 
 /// Windows native application discovery implementation.
@@ -133,6 +131,7 @@ impl WindowsApplicationScanner {
                     raw_display_icon: display_icon,
                     raw_target_path: target_path,
                     source: source.clone(),
+                    shortcut: None,
                 });
             }
         }
@@ -207,7 +206,7 @@ impl WindowsApplicationScanner {
             return None;
         }
 
-        let target_path = Self::parse_lnk_target(path);
+        let (target_path, shortcut) = Self::read_shortcut(path);
 
         Some(RawDiscoveredEntry {
             raw_display_name: Some(file_stem.to_string()),
@@ -217,19 +216,39 @@ impl WindowsApplicationScanner {
             raw_display_icon: None,
             raw_target_path: target_path,
             source: source.clone(),
+            shortcut: Some(shortcut),
         })
     }
 
-    /// Safe binary parser for Windows Shell Link (MS-SHLLINK) to read local base target path.
+    /// Reads a shortcut's target, arguments and working directory. Never executes the link or
+    /// loads COM libraries.
     ///
-    /// Never executes the link or loads COM libraries.
-    pub fn parse_lnk_target(path: &Path) -> Option<String> {
-        let file = File::open(path).ok()?;
+    /// The target is `None` when it does not exist, or when the shortcut's arguments cannot be
+    /// read: starting the program without them would open something else.
+    fn read_shortcut(path: &Path) -> (Option<String>, ShortcutLaunch) {
         let mut buffer = Vec::new();
         // Bounded read up to 64KB protects memory against corrupted or malicious files
-        file.take(65536).read_to_end(&mut buffer).ok()?;
+        let read = File::open(path).and_then(|f| f.take(65536).read_to_end(&mut buffer));
+        let Some(details) = read.ok().and_then(|_| parse_shell_link_details(&buffer)) else {
+            return (None, ShortcutLaunch::default());
+        };
 
-        Self::parse_lnk_target_from_bytes(&buffer, true)
+        let lookup = |name: &str| std::env::var(name).ok();
+        let target = Self::parse_lnk_target_from_bytes(&buffer, true).or_else(|| {
+            details
+                .environment_target
+                .as_deref()
+                .and_then(|raw| expand_environment(raw, lookup))
+                // Drive paths only, so a shortcut to a network share is never contacted.
+                .filter(|p| p.as_bytes().get(1) == Some(&b':') && Path::new(p).is_file())
+        });
+        let shortcut = ShortcutLaunch {
+            arguments: details.arguments,
+            working_directory: details
+                .working_directory
+                .and_then(|raw| expand_environment(&raw, lookup)),
+        };
+        (target, shortcut)
     }
 
     /// Pure parser for Shell Link binary data.
@@ -370,6 +389,53 @@ impl WindowsApplicationScanner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inspect_shortcut_reads_environment_target_arguments_and_folder() {
+        // Header, then UTF-16 working directory and arguments, then the environment target.
+        let string = |text: &str| -> Vec<u8> {
+            let units: Vec<u16> = text.encode_utf16().collect();
+            let mut out = (units.len() as u16).to_le_bytes().to_vec();
+            out.extend(units.iter().flat_map(|u| u.to_le_bytes()));
+            out
+        };
+        let mut lnk = vec![0u8; 76];
+        lnk[0..4].copy_from_slice(&76u32.to_le_bytes());
+        lnk[4..20].copy_from_slice(&SHELL_LINK_CLSID);
+        lnk[20..24].copy_from_slice(&0xB0u32.to_le_bytes());
+        lnk.extend(string("%windir%"));
+        lnk.extend(string("/k echo hi"));
+        let mut block = vec![0u8; 0x314];
+        block[0..4].copy_from_slice(&0x314u32.to_le_bytes());
+        block[4..8].copy_from_slice(&0xA000_0001u32.to_le_bytes());
+        for (i, unit) in r"%windir%\System32\cmd.exe".encode_utf16().enumerate() {
+            block[268 + 2 * i..270 + 2 * i].copy_from_slice(&unit.to_le_bytes());
+        }
+        lnk.extend(block);
+        lnk.extend([0u8; 4]);
+
+        let path = std::env::temp_dir().join(format!("deskpilot-lnk-{}.lnk", std::process::id()));
+        std::fs::write(&path, &lnk).unwrap();
+        let entry =
+            WindowsApplicationScanner::inspect_shortcut(&path, &DiscoverySource::StartMenuUser)
+                .unwrap();
+        // Cut inside the arguments: the target must not be offered without them.
+        std::fs::write(&path, &lnk[..100]).unwrap();
+        let cut =
+            WindowsApplicationScanner::inspect_shortcut(&path, &DiscoverySource::StartMenuUser)
+                .unwrap();
+        std::fs::remove_file(&path).unwrap();
+
+        let target = entry.raw_target_path.unwrap().to_lowercase();
+        assert!(target.ends_with(r"\system32\cmd.exe"), "{target}");
+        let shortcut = entry.shortcut.unwrap();
+        assert_eq!(shortcut.arguments.as_deref(), Some("/k echo hi"));
+        assert_eq!(
+            shortcut.working_directory,
+            Some(std::env::var("windir").unwrap())
+        );
+        assert_eq!(cut.raw_target_path, None);
+    }
 
     #[test]
     fn test_inspect_shortcut_filters_uninstallers() {

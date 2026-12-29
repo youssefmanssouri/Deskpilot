@@ -71,6 +71,13 @@ impl ApplicationIdentity {
         format!("app_{}", hex_id)
     }
 
+    /// ID for an entry that shares `base_id` with another one but starts it with other arguments.
+    pub fn generate_variant_id(base_id: &str, arguments: &str) -> String {
+        let hash = Sha256::digest(format!("variant:{base_id}:args:{arguments}").as_bytes());
+        let hex_id: String = hash[..16].iter().map(|b| format!("{:02x}", b)).collect();
+        format!("app_{}", hex_id)
+    }
+
     /// Normalizes display name by trimming, lowercasing, and collapsing whitespace.
     pub fn normalize_display_name(name: &str) -> String {
         name.split_whitespace()

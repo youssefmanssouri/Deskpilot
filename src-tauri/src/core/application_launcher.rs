@@ -15,6 +15,8 @@ pub struct ValidatedLaunchTarget {
     pub display_name: String,
     pub executable_path: PathBuf,
     pub working_directory: Option<PathBuf>,
+    /// Arguments from the app's own Start menu shortcut, exactly as stored there.
+    pub arguments: Option<String>,
 }
 
 /// Result of a successful native process spawn operation.
@@ -92,7 +94,9 @@ impl From<LaunchResult> for LaunchResultDto {
 /// ## 6. Direct Native Execution, Environment Inheritance, and Zero Caller Arguments
 /// Processes are created directly via `std::process::Command::new` without shells (`cmd.exe`,
 /// `powershell.exe`). The child inherits the standard parent environment without caller-controlled
-/// variables or PATH injections. Zero caller arguments are accepted in Phase 4.2.1.
+/// variables or PATH injections. Zero caller arguments are accepted: the only arguments ever
+/// passed are those stored in the app's own Start menu shortcut, read during discovery and kept
+/// in the backend. The frontend can neither supply nor see them.
 pub struct ApplicationLauncherService;
 
 impl ApplicationLauncherService {
@@ -160,15 +164,39 @@ impl ApplicationLauncherService {
         // 12. Verify target consistency between raw target and canonical target
         Self::validate_target_consistency(raw_target, &clean_path)?;
 
-        // 13. Compute working directory from the validated executable parent folder
-        let working_directory = clean_path.parent().map(|p| p.to_path_buf());
+        // 13. Working directory: the shortcut's "Start in" folder when it is a usable local
+        // folder, otherwise the validated executable's parent folder
+        let shortcut = app.shortcut.unwrap_or_default();
+        let working_directory = shortcut
+            .working_directory
+            .as_deref()
+            .and_then(Self::resolve_working_directory)
+            .or_else(|| clean_path.parent().map(|p| p.to_path_buf()));
 
         Ok(ValidatedLaunchTarget {
             application_id: app.id,
             display_name: app.display_name,
             executable_path: clean_path,
             working_directory,
+            arguments: shortcut.arguments,
         })
+    }
+
+    /// Returns a shortcut's "Start in" folder if it is an existing folder on a local drive.
+    fn resolve_working_directory(raw: &str) -> Option<PathBuf> {
+        let bytes = raw.as_bytes();
+        // `X:\...` only: checked before any file access so network shares are never contacted.
+        if !(bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && matches!(bytes[2], b'\\' | b'/'))
+        {
+            return None;
+        }
+        let canonical = std::fs::canonicalize(raw).ok()?;
+        Self::validate_canonical_prefix(&canonical).ok()?;
+        let clean = Self::normalize_verbatim_path(canonical);
+        clean.is_dir().then_some(clean)
     }
 
     /// Resolves an application from the in-memory catalog and launches it natively.
@@ -187,7 +215,7 @@ impl ApplicationLauncherService {
     ///    - Post-canonicalization `.exe` extension re-verification
     ///    - Transient/user-writable directory policy validation
     ///    - Catalog target consistency verification
-    /// 5. Derives working directory strictly from canonical executable parent.
+    /// 5. Derives working directory from the shortcut, or from the canonical executable parent.
     /// 6. Spawns child process directly via `execute_target`.
     pub fn launch(state: &AppState, application_id: &str) -> Result<LaunchResult, DomainError> {
         InputGuard::validate_application_id(application_id)?;
@@ -247,8 +275,8 @@ impl ApplicationLauncherService {
     /// # Security & Architectural Boundaries:
     /// - Executable path is supplied directly as the program argument to `Command::new`.
     /// - Shell execution (`cmd.exe`, `powershell.exe`, shell strings) is strictly prohibited.
-    /// - Working directory is set strictly to the canonical parent folder.
-    /// - Zero caller arguments: no command-line arguments are accepted or forwarded.
+    /// - Working directory is the shortcut's local "Start in" folder or the canonical parent folder.
+    /// - Zero caller arguments: only the arguments of the app's own shortcut are used.
     /// - Zero environment manipulation: normal process environment is inherited without
     ///   caller overrides or untrusted `PATH` injections.
     /// - Non-blocking: spawns child process without awaiting exit.
@@ -268,7 +296,7 @@ impl ApplicationLauncherService {
             ));
         }
 
-        // 4. Working directory must be the canonical parent folder
+        // 4. A working directory is always required
         let working_dir = target.working_directory.as_deref().ok_or_else(|| {
             DomainError::InvalidInput(
                 "Target executable does not specify a working directory.".to_string(),
@@ -278,6 +306,12 @@ impl ApplicationLauncherService {
         // 5. Construct direct native command without shell expansion
         let mut cmd = std::process::Command::new(&target.executable_path);
         cmd.current_dir(working_dir);
+        #[cfg(target_os = "windows")]
+        if let Some(arguments) = &target.arguments {
+            use std::os::windows::process::CommandExt;
+            // Passed on unquoted and unparsed, as Windows does when the shortcut is opened.
+            cmd.raw_arg(arguments);
+        }
 
         // 6. Spawn process directly
         let child = cmd.spawn().map_err(Self::sanitize_spawn_error)?;
@@ -658,6 +692,7 @@ mod tests {
             availability,
             discovered_at: 1000,
             package_aumid: None,
+            shortcut: None,
         }
     }
 
@@ -1256,6 +1291,7 @@ mod tests {
             display_name: "Transient Test".to_string(),
             executable_path: temp_exe.clone(),
             working_directory: temp_exe.parent().map(|p| p.to_path_buf()),
+            arguments: None,
         };
 
         let err = ApplicationLauncherService::execute_target(&target).unwrap_err();
@@ -1277,6 +1313,7 @@ mod tests {
             display_name: "Missing Target".to_string(),
             executable_path: PathBuf::from(r"C:\Program Files\DeskPilot_Missing_12345\missing.exe"),
             working_directory: Some(PathBuf::from(r"C:\Program Files\DeskPilot_Missing_12345")),
+            arguments: None,
         };
 
         let err = ApplicationLauncherService::execute_target(&target).unwrap_err();
@@ -1324,6 +1361,45 @@ mod tests {
     }
 
     #[test]
+    fn shortcut_arguments_and_folder_reach_the_launch_target() {
+        let exe = get_test_system_executable();
+        let folder = std::env::temp_dir();
+        let id = "app_15151515151515151515151515151515";
+        let mut app = make_app_with_target(
+            id,
+            Some(exe.to_string_lossy().to_string()),
+            AvailabilityState::Available,
+        );
+        app.shortcut = Some(crate::models::ShortcutLaunch {
+            arguments: Some(r#"/user "a b""#.to_string()),
+            working_directory: Some(folder.to_string_lossy().to_string()),
+        });
+        let state = AppState::new("DeskPilotTest", "0.1.0");
+        state.update_catalog(vec![app.clone()]).unwrap();
+        let target = ApplicationLauncherService::resolve_and_validate(&state, id).unwrap();
+        assert_eq!(target.arguments.as_deref(), Some(r#"/user "a b""#));
+        assert_eq!(
+            target
+                .working_directory
+                .map(std::fs::canonicalize)
+                .unwrap()
+                .unwrap(),
+            std::fs::canonicalize(&folder).unwrap()
+        );
+
+        // Network, relative and missing folders fall back to the program's own folder.
+        for bad in [r"\\server\share", "relative", r"C:\DeskPilot_Missing_98765"] {
+            app.shortcut.as_mut().unwrap().working_directory = Some(bad.to_string());
+            state.update_catalog(vec![app.clone()]).unwrap();
+            let target = ApplicationLauncherService::resolve_and_validate(&state, id).unwrap();
+            assert_eq!(
+                target.working_directory.as_deref(),
+                target.executable_path.parent()
+            );
+        }
+    }
+
+    #[test]
     fn test_execute_target_no_caller_arguments_or_env_override() {
         let sys_exe = get_test_system_executable();
         let target = ValidatedLaunchTarget {
@@ -1331,6 +1407,7 @@ mod tests {
             display_name: "Direct Spawn".to_string(),
             executable_path: sys_exe.clone(),
             working_directory: sys_exe.parent().map(|p| p.to_path_buf()),
+            arguments: None,
         };
 
         // Notice: execute_target takes ONLY &ValidatedLaunchTarget.

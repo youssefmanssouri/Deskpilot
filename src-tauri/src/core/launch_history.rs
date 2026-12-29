@@ -1,7 +1,8 @@
 //! Local launch history ("Recent apps").
 //!
 //! Privacy and safety boundaries:
-//! - Stores only the opaque application id, its display name and the launch time.
+//! - Stores only the opaque application id, its display name, the last launch time and how
+//!   many times it was launched.
 //!   Never paths, arguments, working directories or usernames.
 //! - Lives in a single JSON file in DeskPilot's app-data folder; nothing leaves the machine.
 //! - Entries are recorded by the backend after a successful launch, never supplied by
@@ -20,8 +21,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// Maximum number of entries kept (most recent first).
-pub const MAX_HISTORY_ENTRIES: usize = 10;
+/// Maximum number of apps remembered (most recent first). Views show only the first few; the
+/// rest are kept so launch counts can rank search results.
+pub const MAX_HISTORY_ENTRIES: usize = 100;
 
 /// Maximum stored length of a display name, in characters.
 pub const MAX_DISPLAY_NAME_CHARS: usize = 256;
@@ -32,7 +34,12 @@ pub const HISTORY_FILE_NAME: &str = "launch-history.json";
 /// On-disk format version. Bump when the schema changes.
 const FORMAT_VERSION: u32 = 1;
 
-/// One recent launch, as stored on disk and sent over IPC.
+/// Files written before launch counts existed hold one launch per entry.
+fn one_launch() -> u32 {
+    1
+}
+
+/// One recently launched app, as stored on disk and sent over IPC.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchHistoryEntry {
@@ -40,6 +47,9 @@ pub struct LaunchHistoryEntry {
     pub display_name: String,
     /// Milliseconds since the Unix epoch.
     pub launched_at_ms: u64,
+    /// How many times this app was launched from DeskPilot.
+    #[serde(default = "one_launch")]
+    pub launch_count: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -74,6 +84,7 @@ fn sanitize_entry(entry: LaunchHistoryEntry) -> Option<LaunchHistoryEntry> {
         application_id: entry.application_id,
         display_name,
         launched_at_ms: entry.launched_at_ms,
+        launch_count: entry.launch_count.max(1),
     })
 }
 
@@ -93,14 +104,17 @@ pub fn sanitize_entries(entries: Vec<LaunchHistoryEntry>) -> Vec<LaunchHistoryEn
     out
 }
 
-/// Returns a new list with `entry` first, any older entry for the same app removed,
-/// and the length capped at `MAX_HISTORY_ENTRIES`.
+/// Returns a new list with `entry` first, any older entry for the same app folded into its
+/// launch count, and the length capped at `MAX_HISTORY_ENTRIES`.
 pub fn push_entry(
     entries: &[LaunchHistoryEntry],
-    entry: LaunchHistoryEntry,
+    mut entry: LaunchHistoryEntry,
 ) -> Vec<LaunchHistoryEntry> {
     let mut out = Vec::with_capacity(MAX_HISTORY_ENTRIES);
     let id = entry.application_id.clone();
+    if let Some(older) = entries.iter().find(|e| e.application_id == id) {
+        entry.launch_count = entry.launch_count.saturating_add(older.launch_count);
+    }
     out.push(entry);
     out.extend(
         entries
@@ -210,6 +224,7 @@ impl LaunchHistoryStore {
             application_id: application_id.to_string(),
             display_name,
             launched_at_ms,
+            launch_count: 1,
         };
 
         let mut guard = self.lock()?;
@@ -264,6 +279,7 @@ mod tests {
             application_id: id(n),
             display_name: format!("App {n}"),
             launched_at_ms: at,
+            launch_count: 1,
         }
     }
 
@@ -288,11 +304,11 @@ mod tests {
 
     #[test]
     fn push_entry_caps_length() {
-        let list: Vec<_> = (1..=10).map(|n| entry(n, n as u64)).collect();
-        let out = push_entry(&list, entry(42, 1000));
+        let list: Vec<_> = (1..=100).map(|n| entry(n, n as u64)).collect();
+        let out = push_entry(&list, entry(142, 1000));
         assert_eq!(out.len(), MAX_HISTORY_ENTRIES);
-        assert_eq!(out[0].application_id, id(42));
-        assert!(!out.iter().any(|e| e.application_id == id(10)));
+        assert_eq!(out[0].application_id, id(142));
+        assert!(!out.iter().any(|e| e.application_id == id(100)));
     }
 
     #[test]
@@ -315,11 +331,13 @@ mod tests {
             application_id: "C:\\Windows\\evil.exe".to_string(),
             display_name: "Evil".to_string(),
             launched_at_ms: 1,
+            launch_count: 1,
         };
         let empty_name = LaunchHistoryEntry {
             application_id: id(5),
             display_name: "\u{0001}".to_string(),
             launched_at_ms: 2,
+            launch_count: 1,
         };
         let out = sanitize_entries(vec![
             entry(1, 50),
@@ -356,6 +374,8 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].application_id, id(1));
         assert_eq!(entries[0].launched_at_ms, 300);
+        assert_eq!(entries[0].launch_count, 2);
+        assert_eq!(entries[1].launch_count, 1);
         assert_eq!(entries[1].display_name, "Windows Terminal");
         assert!(
             !path.with_extension("json.tmp").exists(),
@@ -402,6 +422,8 @@ mod tests {
         let entries = LaunchHistoryStore::load(path.clone()).entries().unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].application_id, id(7));
+        // Files from before launch counts were stored still load.
+        assert_eq!(entries[0].launch_count, 1);
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
