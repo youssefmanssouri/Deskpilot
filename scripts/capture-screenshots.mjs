@@ -306,6 +306,8 @@ try {
       await launcher.getByText('Réseau et Internet').waitFor({ timeout: 10_000 });
       await sleep(600);
       await shot(launcher, 'real_launcher_fr.png');
+      const first = await launcher.getByRole('option').first().innerText();
+      if (!first.includes('Réseau et Internet')) throw new Error(`"reseau" lists "${first}" first`);
       console.log('check passed: French in both windows');
     } catch (err) {
       checksFailed = true;

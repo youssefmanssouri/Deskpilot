@@ -8,6 +8,7 @@ import { isTauriRuntime, onTauriEvent, NAVIGATE_EVENT } from '../../lib/tauriEnv
 import App from '../../App';
 import type { ApplicationDto, AppPreferenceDto, FileResultDto, LaunchHistoryEntryDto, OpenWindowDto } from '../../lib/ipc';
 import { matchSettingsPages } from '../settingsPages';
+import { applyLanguage } from '../../lib/i18n';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -373,6 +374,21 @@ describe('files, windows and Windows settings', () => {
   it('lists files last, so results above them never move', () => {
     const labels = buildLauncherGroups('vis', apps, [], [], [{ ...open, title: 'vis' }], [pdf]).map((g) => g.label);
     expect(labels).toEqual(['Apps', 'Open windows', 'Files and folders']);
+  });
+
+  it('puts apps that only share scattered letters below real matches, but above files', () => {
+    const reset = { ...apps[0], id: 'reset', displayName: 'Reset the Visual Studio 2022 Experimental Instance', publisher: undefined };
+    const groups = (query: string, preferences: AppPreferenceDto[] = []) =>
+      buildLauncherGroups(query, [reset], [], preferences, [{ ...open, title: 'Reseau' }], [pdf]).map((g) => g.label);
+    applyLanguage('fr');
+    try {
+      expect(groups('reseau')).toEqual(['Fenêtres ouvertes', 'Paramètres Windows', 'Applications', 'Fichiers et dossiers']);
+      expect(groups('reset')[0]).toBe('Applications');
+      // The user's own alias is never a guess.
+      expect(groups('reseau', [{ applicationId: 'reset', pinned: false, hidden: false, alias: 'réseau', displayName: reset.displayName }])[0]).toBe('Applications');
+    } finally {
+      applyLanguage('en');
+    }
   });
 
   it('finds settings pages by label or keyword, label first', () => {
