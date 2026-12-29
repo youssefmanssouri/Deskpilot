@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.5.0"><strong>Download v0.5.0 (MSI, Windows x64)</strong></a>
+  <a href="https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.6.0"><strong>Download v0.6.0 (MSI, Windows x64)</strong></a>
   ·
   <a href="https://deskpilot.youssefmanssouri.site">Website</a>
   ·
@@ -37,7 +37,7 @@
 
 - **Small and quick.** A ~4.8 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
 - **Private by design.** No accounts, no telemetry, no network calls. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Settings, launch history and app choices are three local JSON files you can delete.
-- **Auditable.** MIT licensed. 683 automated tests (346 Rust + 337 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
+- **Auditable.** MIT licensed. 695 automated tests (347 Rust + 348 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
 
@@ -89,7 +89,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - **Recent Apps:** Shows recently launched applications with direct one-click or keyboard relaunching (stored locally in `launch-history.json`, disabled or cleared anytime).
 - **Pinned Apps:** Up to 12 apps you choose, in the order you pinned them.
 - **Needs Attention:** Apps whose program file is missing, and drives that are 75% full or more.
-- **Pip, the co-pilot (v0.6.0):** A small animated pilot that reacts to the time of day, processor and memory. Names the program slowing the PC down, warns about drives that are 90% full, and suggests apps you usually open around this hour. Can be turned off in Settings.
+- **Pip, the co-pilot:** A small animated pilot that reacts to the time of day, processor and memory. Names the program slowing the PC down, warns about drives that are 90% full, and suggests apps you usually open around this hour. Can be turned off in Settings.
 
 ### Applications: discovery, search, and safe launch
 - **Discovery Sources:** Reads installed-application metadata from:
@@ -176,15 +176,15 @@ To set accurate expectations for this preview:
 
 ## Release status
 
-**Current release: [`v0.5.0`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.5.0)** (unsigned), built by the release workflow from commit `64d0d45` ([run 52615542979](https://github.com/youssefmanssouri/Deskpilot/actions/runs/52615542979)). It includes everything prepared as v0.3.0 and v0.4.0, which were not published separately.
+**Current release: [`v0.6.0`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.6.0)** (unsigned), built by the release workflow from commit `8092c0c` ([run 52635513869](https://github.com/youssefmanssouri/Deskpilot/actions/runs/52635513869)).
 
-| | v0.5.0 |
+| | v0.6.0 |
 | :--- | :--- |
-| MSI | `deskpilot_0.5.0_x64_en-US.msi`, 4,759,552 bytes, SHA-256 `e27e9de9b84ef1c622bd76e1e76922ea3f2b0a1a55b476362d89cf12769352e4` |
-| Portable executable | `deskpilot.exe`, 5,425,664 bytes, SHA-256 `bc47495b078fdbb6ba7ed7d883e2d25d1f4f5a34077154b46bf4ea66473b9563` |
-| New since v0.2.0 | Files, open windows and Windows settings in the launcher, run as administrator, French, Store apps on by default, pinned apps, aliases, hidden apps, calculator (release notes: [v0.5.0](RELEASE_NOTES_v0.5.0.md), [v0.4.0](RELEASE_NOTES_v0.4.0.md), [v0.3.0](RELEASE_NOTES_v0.3.0.md)) |
+| MSI | `deskpilot_0.6.0_x64_en-US.msi`, 4,771,840 bytes, SHA-256 `9bf350d51e6db54c658b843aac5339b7599756db037763823dc789e87c1f5590` |
+| Portable executable | `deskpilot.exe`, 5,437,952 bytes, SHA-256 `df9aff83d6866ac8a5e1f2c75c45320fb0e3e35c32da4d11909baa7e61cadb65` |
+| New since v0.2.0 | Pip the co-pilot, files, open windows and Windows settings in the launcher, run as administrator, French, Store apps on by default, pinned apps, aliases, hidden apps, calculator (release notes: [v0.6.0](RELEASE_NOTES_v0.6.0.md), [v0.5.0](RELEASE_NOTES_v0.5.0.md), [v0.4.0](RELEASE_NOTES_v0.4.0.md), [v0.3.0](RELEASE_NOTES_v0.3.0.md)) |
 | Automated checks | Windows CI, installer smoke test, CodeQL, Semgrep, OSV-Scanner and Gitleaks passed on the release commit |
-| Physical desktop validation | **Not repeated for v0.5.0.** The Windows 11 desktop evidence below was gathered on v0.1.1. Store apps are verified only on Windows Server CI runners ([#48](https://github.com/youssefmanssouri/Deskpilot/issues/48)). |
+| Physical desktop validation | **Not repeated for v0.6.0.** The Windows 11 desktop evidence below was gathered on v0.1.1. Store apps are verified only on Windows Server CI runners ([#48](https://github.com/youssefmanssouri/Deskpilot/issues/48)). |
 
 ### v0.1.1 validation record
 
@@ -211,7 +211,7 @@ This table describes the `v0.1.1-preview.3` build; it is kept as the record of t
 
 Choose one:
 
-- **MSI installer (recommended):** download `deskpilot_0.5.0_x64_en-US.msi` from [v0.5.0](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.5.0), check its SHA-256 (see [Verifying a download](#verifying-a-download)), then run it.
+- **MSI installer (recommended):** download `deskpilot_0.6.0_x64_en-US.msi` from [v0.6.0](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.6.0), check its SHA-256 (see [Verifying a download](#verifying-a-download)), then run it.
 - **Scoop** (per-user, no administrator rights, uses the standalone `deskpilot.exe`; Scoop checks the SHA-256):
   ```powershell
   scoop install https://raw.githubusercontent.com/youssefmanssouri/Deskpilot/main/distribution/scoop/deskpilot.json
@@ -223,7 +223,7 @@ Choose one:
 All binaries are **unsigned**: Windows may warn before running them (see [Unsigned binaries](#unsigned-binaries-smartscreen-and-application-control)).
 
 > [!NOTE]
-> The installer details below were validated on the v0.1.1 MSI (`effdb099`, run `45693205561`, [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.1.1-preview.3)). The v0.5.0 MSI uses the same WiX template and upgrade code; only the file name and version differ.
+> The installer details below were validated on the v0.1.1 MSI (`effdb099`, run `45693205561`, [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.1.1-preview.3)). The v0.6.0 MSI uses the same WiX template and upgrade code; only the file name and version differ.
 
 ### Installer behavior
 
@@ -439,11 +439,11 @@ DeskPilot distinguishes **automated tests** (logic verified without a real deskt
 
 | Suite | Runner | Test cases defined | Where |
 | :--- | :--- | ---: | :--- |
-| Frontend components, launcher, search, and IPC contracts | Vitest (jsdom) | 337 in 28 files | `src/components/__tests__`, `src/launcher/__tests__`, `src/lib/ipc/__tests__` |
-| Backend unit tests | `cargo test` | 259 | `#[cfg(test)]` modules in `src-tauri/src` |
+| Frontend components, launcher, search, and IPC contracts | Vitest (jsdom) | 348 in 29 files | `src/components/__tests__`, `src/launcher/__tests__`, `src/lib/ipc/__tests__` |
+| Backend unit tests | `cargo test` | 260 | `#[cfg(test)]` modules in `src-tauri/src` |
 | Backend integration tests | `cargo test` | 87 in 3 files | `src-tauri/tests` (one file also compiles some `src` modules, so their tests run twice) |
 
-Total automated tests passing on the `v0.5.0` commit: **683** (**346** Rust + **337** frontend), counted from its Windows CI log. The `v0.1.1-preview.3` release build passed **511** (**260** Rust + **251** frontend) in CI (`45692834705`) and pre-build release gates (`45693205561`), alongside CodeQL (`45692835764`).
+Total automated tests passing on the `v0.6.0` commit: **695** (**347** Rust + **348** frontend), counted from its Windows CI log. The `v0.1.1-preview.3` release build passed **511** (**260** Rust + **251** frontend) in CI (`45692834705`) and pre-build release gates (`45693205561`), alongside CodeQL (`45692835764`).
 
 The release workflow ([`build-release.yml`](.github/workflows/build-release.yml)) runs `npm test` and `cargo test --locked` as gates before building the MSI; any failure stops the build. The workflow runs on manual dispatch only — it is not triggered by pushes or pull requests.
 
@@ -592,7 +592,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
-- [Release notes — v0.6.0 (draft)](RELEASE_NOTES_v0.6.0.md)
+- [Release notes — v0.6.0](RELEASE_NOTES_v0.6.0.md)
 - [Release notes — v0.5.0](RELEASE_NOTES_v0.5.0.md)
 - [Release notes — v0.4.0](RELEASE_NOTES_v0.4.0.md)
 - [Release notes — v0.3.0](RELEASE_NOTES_v0.3.0.md)
