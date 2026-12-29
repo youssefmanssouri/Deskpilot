@@ -8,7 +8,8 @@
 //   node scripts/capture-screenshots.mjs <path-to-deskpilot.exe> <output-dir>
 
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
@@ -94,6 +95,88 @@ async function shot(page, name) {
   writeFileSync(path, Buffer.from(data, 'base64'));
   console.log('saved', path);
 }
+
+// Personal files for the launcher's file search. The names are made up.
+const documents = join(homedir(), 'Documents', 'Work');
+const downloads = join(homedir(), 'Downloads');
+mkdirSync(documents, { recursive: true });
+mkdirSync(downloads, { recursive: true });
+for (const name of ['Budget 2026.txt', 'Budget meeting notes.txt', 'Résumé.txt']) {
+  writeFileSync(join(documents, name), 'Sample file for the DeskPilot screenshots.\r\n');
+}
+copyFileSync(join(process.env.SystemRoot, 'System32', 'whoami.exe'), join(downloads, 'budget-tool-setup.exe'));
+
+/**
+ * Uses the launcher's file, window, settings and administrator features for real, through the
+ * same commands its page calls, and throws if one of them does not work on Windows.
+ */
+async function checkLauncherFeatures(launcher) {
+  const call = (cmd, args) =>
+    launcher.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a).then(
+      (value) => ({ value }), (error) => ({ error })
+    ), [cmd, args]);
+  const expect = (ok, what, detail) => {
+    if (!ok) throw new Error(`CHECK FAILED: ${what}: ${JSON.stringify(detail)}`);
+    console.log(`check passed: ${what}`);
+  };
+  const windowNamed = async (pattern) => {
+    let titles = [];
+    for (let i = 0; i < 40; i++) {
+      const { value = [] } = await call('list_open_windows');
+      titles = value.map((w) => `${w.title} (${w.appName})`);
+      const found = value.find((w) => pattern.test(w.title));
+      if (found) return found;
+      await sleep(500);
+    }
+    throw new Error(`CHECK FAILED: no window matches ${pattern}; open: ${JSON.stringify(titles)}`);
+  };
+
+  await call('refresh_file_index');
+  const { value: files } = await call('search_files', { query: 'budget' });
+  const file = files.find((f) => f.name === 'Budget 2026.txt');
+  const program = files.find((f) => f.name === 'budget-tool-setup.exe');
+  expect(file?.canOpen && file.folder === 'Documents › Work', 'file search finds a document', files);
+  expect(program && !program.canOpen, 'a program in Downloads is marked as not openable', files);
+  expect(!JSON.stringify(files).includes(':\\\\'), 'no full path reaches the page', files);
+  const { value: accents } = await call('search_files', { query: 'resume' });
+  expect(accents.some((f) => f.name === 'Résumé.txt'), 'accents are ignored', accents);
+
+  const refused = await call('open_file', { fileId: program.id });
+  expect(refused.error?.code === 'PERMISSION_DENIED', 'opening a program is refused', refused);
+  const opened = await call('open_file', { fileId: file.id });
+  expect(!opened.error, 'opening a document', opened);
+  const notepad = await windowNamed(/Budget 2026/);
+  const shown = await call('show_file_in_folder', { fileId: file.id });
+  expect(!shown.error, 'showing a document in its folder', shown);
+  await windowNamed(/^Work\b/);
+
+  const switched = await call('switch_to_window', { windowId: notepad.id });
+  expect(!switched.error, 'switching to an open window', switched);
+  await sleep(1000);
+  // The list is ordered front to back.
+  const { value: order } = await call('list_open_windows');
+  expect(order[0]?.id === notepad.id, 'the chosen window is in front', order.map((w) => w.title));
+  const closed = await call('switch_to_window', { windowId: 'win_1_1' });
+  expect(closed.error?.code === 'NOT_FOUND', 'a window that is gone is reported', closed);
+
+  const settings = await call('open_windows_setting', { pageId: 'bluetooth' });
+  expect(!settings.error, 'opening a Windows settings page', settings);
+  await windowNamed(/Settings/);
+  const unknown = await call('open_windows_setting', { pageId: 'calc.exe' });
+  expect(unknown.error?.code === 'INVALID_INPUT', 'an unknown settings page is refused', unknown);
+
+  const { value: apps } = await call('list_applications');
+  const app = apps.find((a) => a.displayName === '7-Zip File Manager' && a.availability === 'Available');
+  if (app) {
+    const admin = await call('run_application_as_admin', { applicationId: app.id });
+    expect(!admin.error, 'starting an app as administrator', admin);
+    await windowNamed(/7-Zip/);
+  } else {
+    console.log('administrator start not checked: 7-Zip is not on this machine');
+  }
+}
+
+let checksFailed = false;
 
 // Start DeskPilot as a standard user, like a normal double-click, so the administrator
 // banner does not appear just because the CI runner is elevated. `runas /trustlevel`
@@ -189,6 +272,21 @@ try {
     await sleep(800);
     await shot(launcher, 'real_launcher.png');
 
+    try {
+      await checkLauncherFeatures(launcher);
+    } catch (err) {
+      checksFailed = true;
+      console.error(err.message);
+    }
+    await launcher.reload();
+    await input.waitFor({ timeout: 15_000 });
+    await sleep(1500);
+    for (const [query, name] of [['budget', 'files'], ['blue', 'windows_settings']]) {
+      await input.fill(query);
+      await sleep(1200);
+      await shot(launcher, `real_launcher_${name}.png`);
+    }
+
     // Launcher demo frames for the README GIF: type real searches one key at a time and
     // capture each state at 1x. Only queries that match an app on this runner are used.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 440, deviceScaleFactor: 1, mobile: false });
@@ -234,3 +332,4 @@ try {
     execFileSync('taskkill', ['/F', '/IM', 'deskpilot.exe'], { stdio: 'ignore' });
   } catch {}
 }
+if (checksFailed) process.exit(1);

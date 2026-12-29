@@ -1,12 +1,16 @@
+pub mod app_windows;
 pub mod application_discovery;
 pub mod autostart;
+mod com;
 pub mod elevation;
 pub mod icon_extractor;
 pub mod os_version;
 pub mod packaged_apps;
 pub mod process_provider;
+pub mod shell_open;
 pub mod system_provider;
 
+pub use app_windows::{OpenWindow, list_open_windows, switch_to_window};
 pub use application_discovery::{RawDiscoveredEntry, WindowsApplicationScanner};
 pub use autostart::{
     WindowsRunKeyStore, disable_start_with_windows, enable_start_with_windows,
@@ -20,5 +24,9 @@ pub use packaged_apps::{
 };
 pub use process_provider::{
     RawProcessCandidate, WindowsProcessProvider, filetime_ticks_to_iso8601,
+};
+pub use shell_open::{
+    is_safe_to_open, open_path, open_settings_page, personal_folders, run_as_administrator,
+    show_in_folder,
 };
 pub use system_provider::WindowsSystemProvider;

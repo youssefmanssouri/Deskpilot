@@ -226,6 +226,32 @@ impl ApplicationLauncherService {
         Self::execute_target(&target)
     }
 
+    /// Like [`Self::launch`], but Windows asks the user for permission and starts the program as
+    /// administrator. Store apps do not support this and are refused.
+    pub fn launch_as_admin(
+        state: &AppState,
+        application_id: &str,
+    ) -> Result<LaunchResult, DomainError> {
+        InputGuard::validate_application_id(application_id)?;
+        if Self::resolve_packaged(state, application_id)?.is_some() {
+            return Err(DomainError::InvalidInput(
+                "Microsoft Store apps can't be started as administrator.".to_string(),
+            ));
+        }
+        let target = Self::resolve_and_validate(state, application_id)?;
+        #[cfg(target_os = "windows")]
+        {
+            crate::platform::run_as_administrator(&target)
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = target;
+            Err(DomainError::Unavailable(
+                "Starting apps as administrator is only possible on Windows.".to_string(),
+            ))
+        }
+    }
+
     /// Returns the validated AppUserModelID when the catalog entry is a packaged app, or
     /// `None` for Win32 apps (which continue through `resolve_and_validate`).
     ///

@@ -12,20 +12,18 @@
 //! Discovery and activation use a dedicated short-lived thread, because Tauri's synchronous
 //! commands run on the UI thread, whose COM apartment belongs to the webview.
 
-use windows::Win32::Foundation::{PROPERTYKEY, RPC_E_CHANGED_MODE, SIZE};
+use windows::Win32::Foundation::{PROPERTYKEY, SIZE};
 use windows::Win32::Graphics::Gdi::{CreateCompatibleDC, DeleteDC, DeleteObject, HGDIOBJ};
-use windows::Win32::System::Com::{
-    CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
-    CoUninitialize,
-};
+use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, CoCreateInstance};
 use windows::Win32::UI::Shell::{
     AO_NONE, ApplicationActivationManager, BHID_EnumItems, FOLDERID_AppsFolder,
     IApplicationActivationManager, IEnumShellItems, IShellItem, IShellItem2,
     IShellItemImageFactory, KF_FLAG_DEFAULT, SHCreateItemInKnownFolder, SHGetKnownFolderItem,
     SIGDN_NORMALDISPLAY, SIIGBF_ICONONLY,
 };
-use windows::core::{GUID, HSTRING, Interface, PCWSTR, PWSTR};
+use windows::core::{GUID, HSTRING, Interface, PCWSTR};
 
+use super::com::{ComApartment, on_com_thread, take_pwstr};
 use crate::models::RawPackagedEntry;
 use crate::security::InputGuard;
 
@@ -37,65 +35,6 @@ const PKEY_APPUSERMODEL_ID: PROPERTYKEY = PROPERTYKEY {
 
 /// Upper bound on AppsFolder entries read, against a misbehaving shell extension.
 const MAX_APPS_FOLDER_ITEMS: usize = 10_000;
-
-/// Initializes COM (single-threaded apartment) for the current thread and undoes it on drop.
-///
-/// If the thread already belongs to another apartment (`RPC_E_CHANGED_MODE`), COM is
-/// usable as is and must not be uninitialized by us.
-struct ComApartment {
-    owns_init: bool,
-}
-
-impl ComApartment {
-    fn enter() -> Result<Self, String> {
-        // SAFETY: plain COM initialization for the calling thread.
-        let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        if hr == RPC_E_CHANGED_MODE {
-            return Ok(Self { owns_init: false });
-        }
-        // S_OK and S_FALSE both require a matching CoUninitialize.
-        hr.ok()
-            .map(|_| Self { owns_init: true })
-            .map_err(|e| format!("COM initialization failed ({:#010x}).", e.code().0))
-    }
-}
-
-impl Drop for ComApartment {
-    fn drop(&mut self) {
-        if self.owns_init {
-            // SAFETY: balances the successful CoInitializeEx above on the same thread.
-            unsafe { CoUninitialize() };
-        }
-    }
-}
-
-/// Runs `f` on a new thread with its own COM apartment and waits for the result.
-fn on_com_thread<T: Send + 'static>(
-    name: &str,
-    f: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    std::thread::Builder::new()
-        .name(name.to_string())
-        .spawn(move || {
-            let _com = ComApartment::enter()?;
-            f()
-        })
-        .map_err(|_| "Could not start the packaged-app worker thread.".to_string())?
-        .join()
-        .map_err(|_| "The packaged-app worker thread stopped unexpectedly.".to_string())?
-}
-
-/// Copies and frees a COM-allocated wide string.
-fn take_pwstr(p: PWSTR) -> Option<String> {
-    if p.is_null() {
-        return None;
-    }
-    // SAFETY: `p` is a valid NUL-terminated string allocated by the shell with
-    // CoTaskMemAlloc; it is read once and then freed exactly once.
-    let s = unsafe { p.to_string().ok() };
-    unsafe { CoTaskMemFree(Some(p.0 as *const _)) };
-    s
-}
 
 /// Lists packaged apps visible to the current user in Start. No administrator rights.
 pub fn enumerate_packaged_apps() -> Result<Vec<RawPackagedEntry>, String> {

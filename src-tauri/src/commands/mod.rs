@@ -4,6 +4,7 @@ pub mod icons;
 pub mod launcher;
 pub mod preferences;
 pub mod processes;
+pub mod quick_search;
 pub mod settings;
 pub mod status;
 pub mod system;

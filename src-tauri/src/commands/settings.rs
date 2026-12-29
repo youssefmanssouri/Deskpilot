@@ -1,10 +1,10 @@
 use crate::commands::launcher::{register_launcher_shortcut, unregister_launcher_shortcut};
-use crate::core::LaunchHistoryStore;
 use crate::core::launcher::LauncherShortcutState;
 use crate::core::settings::{
     SettingsStore, StartupMutationError, StartupRegistry, StartupState, ThemePreference,
     disable_startup_guarded, enable_startup_guarded, normalize_shortcut, shortcut_label,
 };
+use crate::core::{FileSearchStore, LaunchHistoryStore};
 use crate::error::IpcErrorDto;
 use crate::platform;
 use crate::state::AppState;
@@ -70,6 +70,8 @@ pub struct SettingsDto {
     pub glass_active: bool,
     /// Experimental: packaged (Microsoft Store / MSIX) apps are listed when true.
     pub store_apps: bool,
+    /// Files and folders can be found by name in the quick launcher.
+    pub file_search: bool,
 }
 
 fn map_startup_status(
@@ -243,6 +245,7 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         glass_supported: glass.supported.load(Ordering::Relaxed),
         glass_active: glass.active.load(Ordering::Relaxed),
         store_apps: settings.store_apps,
+        file_search: settings.file_search,
     })
 }
 
@@ -387,6 +390,19 @@ pub fn set_store_apps<R: Runtime>(
     notify(&app)
 }
 
+/// Turns file search in the quick launcher on or off. Off forgets the in-memory index.
+#[tauri::command]
+pub fn set_file_search<R: Runtime>(
+    app: AppHandle<R>,
+    enabled: bool,
+) -> Result<SettingsDto, IpcErrorDto> {
+    app.state::<SettingsStore>()
+        .update(|s| s.file_search = enabled)
+        .map_err(IpcErrorDto::from)?;
+    app.state::<FileSearchStore>().set_enabled(enabled);
+    notify(&app)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -473,6 +489,7 @@ mod tests {
             glass_supported: true,
             glass_active: false,
             store_apps: false,
+            file_search: true,
         };
         serde_json::to_value(&dto).unwrap()
     }

@@ -413,6 +413,26 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
             Use Ctrl, Alt or Win together with a letter, a digit, Space or F1–F24. Esc cancels.
           </p>
         )}
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-files-label">
+              Find files and folders
+            </span>
+            <span className="settings-row-help">
+              Searches names in Desktop, Documents, Downloads, Pictures, Music and Videos. The list stays in
+              memory on this PC and file contents are never read.
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-switch"
+            aria-checked={settings.fileSearch}
+            aria-labelledby="settings-files-label"
+            disabled={busy === 'launcher'}
+            onClick={() => void run('launcher', () => deskpilotApi.setFileSearch(!settings.fileSearch))}
+          />
+        </div>
         {notice.launcher && (
           <p className="settings-note" role="status">
             {notice.launcher}

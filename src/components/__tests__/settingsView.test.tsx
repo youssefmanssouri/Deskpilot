@@ -23,6 +23,7 @@ const base: SettingsDto = {
   glassSupported: true,
   glassActive: false,
   storeApps: false,
+  fileSearch: true,
 };
 
 const calls = (cmd: string) => vi.mocked(tauriCore.invoke).mock.calls.filter(([c]) => c === cmd);
@@ -62,6 +63,9 @@ function backend(
       }
       case 'set_glass_effect':
         state = { ...state, glassEffect: a.enabled as boolean };
+        return state;
+      case 'set_file_search':
+        state = { ...state, fileSearch: a.enabled as boolean };
         return state;
       case 'set_store_apps':
         state = { ...state, storeApps: a.enabled as boolean };
@@ -528,5 +532,21 @@ describe('SettingsView', () => {
     });
     render(<SettingsView />);
     expect(await screen.findByText(/already used by another app/)).toBeDefined();
+  });
+});
+
+describe('file search setting', () => {
+  afterEach(cleanup);
+
+  it('is on by default and can be turned off', async () => {
+    backend();
+    render(<SettingsView />);
+    const toggle = await screen.findByRole('switch', { name: 'Find files and folders' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(calls('set_file_search')).toEqual([['set_file_search', { enabled: false }]]);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
   });
 });

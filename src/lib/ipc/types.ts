@@ -222,6 +222,26 @@ export interface AppPreferenceDto {
   alias: string | null;
 }
 
+/** A file or folder found by the launcher. Never contains a full path. */
+export interface FileResultDto {
+  id: string;
+  name: string;
+  /** Where it is, e.g. "Documents › Work". */
+  folder: string;
+  isFolder: boolean;
+  /** False for programs, scripts and shortcuts: they can only be shown in their folder. */
+  canOpen: boolean;
+}
+
+/** An open window of another program. */
+export interface OpenWindowDto {
+  id: string;
+  title: string;
+  appName: string | null;
+  /** Catalog ID of the program when it is a known app, for its icon. */
+  applicationId: string | null;
+}
+
 /** Whether the quick launcher's global shortcut is active. */
 export interface ShortcutStatusDto {
   /** Human-readable shortcut, e.g. "Ctrl+Alt+Space". */
@@ -283,4 +303,6 @@ export interface SettingsDto {
   glassActive: boolean;
   /** Experimental, off by default: list packaged (Microsoft Store / MSIX) apps. */
   storeApps: boolean;
+  /** Files and folders can be found by name in the quick launcher. */
+  fileSearch: boolean;
 }

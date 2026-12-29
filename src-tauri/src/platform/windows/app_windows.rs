@@ -1,0 +1,147 @@
+//! Listing open application windows and switching to one of them.
+//!
+//! Reads window titles and program paths only. DeskPilot never closes, moves or reads the
+//! contents of other programs' windows.
+
+use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcessId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetShellWindow, GetWindow, GetWindowLongW, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE, SetForegroundWindow,
+    ShowWindowAsync, SwitchToThisWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+};
+use windows_sys::core::BOOL;
+
+/// More windows than anyone has open; a bound against a misbehaving program.
+const MAX_WINDOWS: usize = 200;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenWindow {
+    /// Window handle and process ID. Both must still match when switching.
+    pub handle: usize,
+    pub process_id: u32,
+    pub title: String,
+    /// Full path of the program, when Windows allows reading it. Never sent to the UI.
+    pub program: Option<String>,
+}
+
+/// Windows a user would see in Alt+Tab, front to back, without DeskPilot's own.
+pub fn list_open_windows() -> Vec<OpenWindow> {
+    unsafe extern "system" fn collect(hwnd: HWND, out: LPARAM) -> BOOL {
+        // SAFETY: `out` is the vector passed to EnumWindows below, which outlives the call and
+        // is only used from this thread.
+        let out = unsafe { &mut *(out as *mut Vec<OpenWindow>) };
+        if let Some(window) = describe_window(hwnd) {
+            out.push(window);
+        }
+        i32::from(out.len() < MAX_WINDOWS)
+    }
+    let mut windows: Vec<OpenWindow> = Vec::new();
+    // SAFETY: the callback matches WNDENUMPROC and `windows` lives until EnumWindows returns.
+    unsafe { EnumWindows(Some(collect), &raw mut windows as LPARAM) };
+    windows
+}
+
+fn describe_window(hwnd: HWND) -> Option<OpenWindow> {
+    // SAFETY: read-only queries. A window that closes in between only makes them fail.
+    unsafe {
+        if IsWindowVisible(hwnd) == 0 || hwnd == GetShellWindow() {
+            return None;
+        }
+        let style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        let owned = !GetWindow(hwnd, GW_OWNER).is_null();
+        if style & WS_EX_TOOLWINDOW != 0 || (owned && style & WS_EX_APPWINDOW == 0) {
+            return None;
+        }
+        // "Cloaked" windows count as visible but are not on screen, e.g. suspended Store apps.
+        let mut cloaked = 0u32;
+        let read = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED as u32,
+            (&raw mut cloaked).cast(),
+            size_of::<u32>() as u32,
+        );
+        if read == 0 && cloaked != 0 {
+            return None;
+        }
+        let mut process_id = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut process_id);
+        if process_id == 0 || process_id == GetCurrentProcessId() {
+            return None;
+        }
+        let mut buffer = [0u16; 512];
+        let length = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
+        let title = String::from_utf16_lossy(&buffer[..usize::try_from(length).ok()?])
+            .trim()
+            .to_string();
+        if title.is_empty() {
+            return None;
+        }
+        Some(OpenWindow {
+            handle: hwnd as usize,
+            process_id,
+            title,
+            program: program_path(process_id),
+        })
+    }
+}
+
+fn program_path(process_id: u32) -> Option<String> {
+    let mut buffer = [0u16; 1024];
+    let mut length = buffer.len() as u32;
+    // SAFETY: the handle is checked and closed once; `length` holds the buffer size.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id);
+        if process.is_null() {
+            return None;
+        }
+        let ok = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut length);
+        CloseHandle(process);
+        (ok != 0).then(|| String::from_utf16_lossy(&buffer[..length as usize]))
+    }
+}
+
+/// Brings a window to the front, restoring it first if it is minimized. Returns false when that
+/// window no longer exists; the handle and process ID are matched against the current list.
+pub fn switch_to_window(handle: usize, process_id: u32) -> bool {
+    let exists = list_open_windows()
+        .iter()
+        .any(|w| w.handle == handle && w.process_id == process_id);
+    if !exists {
+        return false;
+    }
+    let hwnd = handle as HWND;
+    // SAFETY: plain window-manager requests; an invalid handle only makes them fail. The
+    // asynchronous show cannot hang on a program that stopped responding.
+    unsafe {
+        if IsIconic(hwnd) != 0 {
+            ShowWindowAsync(hwnd, SW_RESTORE);
+        }
+        if SetForegroundWindow(hwnd) == 0 {
+            SwitchToThisWindow(hwnd, 1);
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_only_titled_windows_of_other_programs() {
+        for window in list_open_windows() {
+            assert!(!window.title.is_empty());
+            assert_ne!(window.process_id, std::process::id());
+        }
+    }
+
+    #[test]
+    fn refuses_a_window_that_does_not_exist() {
+        assert!(!switch_to_window(0, 0));
+        assert!(!switch_to_window(usize::MAX, 4));
+    }
+}
