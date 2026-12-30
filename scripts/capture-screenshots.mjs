@@ -252,15 +252,16 @@ async function checkLauncherTools(launcher) {
   expect(site.error?.code === 'INVALID_INPUT', 'an unknown site is refused', site);
   const search = await call('search_web', { site: 'youtube', words: 'cats & dogs' });
   expect(!search.error, 'opening a web search', search);
-  // A new browser may show a welcome page first, so its title says little. Its start command
-  // holds the address it was given.
+  // The browser may already be running, and then the program that brings the address is gone at
+  // once. The workflow makes Windows log every program start with its command line.
   const address = 'https://www.youtube.com/results?search_query=cats%20%26%20dogs';
-  let commands = '';
-  for (let i = 0; i < 20 && !commands.includes(address); i++) {
+  let started = '';
+  for (let i = 0; i < 20 && !started.includes(address); i++) {
     await sleep(500);
-    commands = powershell(`Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe' OR Name='firefox.exe'" | ForEach-Object { $_.CommandLine } | Where-Object { $_ -like '*youtube*' }`);
+    started = powershell(`Get-WinEvent -MaxEvents 60 -FilterHashtable @{ LogName = 'Security'; Id = 4688 } -ErrorAction SilentlyContinue |
+      ForEach-Object { $_.Properties[8].Value } | Where-Object { $_ -match 'chrome|msedge.exe|firefox|https:' }; exit 0`);
   }
-  expect(commands.includes(address), 'the browser was given the right address', commands);
+  expect(started.includes(address), 'the browser was given the right address', started.slice(0, 3000));
 
   const off = await call('set_clipboard_history', { enabled: false });
   expect(off.value?.clipboardCount === 0 && !existsSync(kept), 'turning history off forgets everything', off);
