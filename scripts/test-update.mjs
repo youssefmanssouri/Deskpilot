@@ -49,9 +49,9 @@ const app = spawn(exe, [], {
 });
 let browser;
 try {
-  await until('the WebView2 debugging port', 40, () =>
-    fetch(`http://127.0.0.1:${PORT}/json/version`).then((r) => r.ok, () => false));
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+  // The debugging port opens a few seconds after the app starts.
+  browser = await until('the WebView2 debugging port', 40, () =>
+    chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null));
   const page = await until('the main window', 30, () =>
     browser.contexts().flatMap((c) => c.pages())
       .find((p) => /^(http|tauri)/.test(p.url()) && !p.url().includes('window=launcher')));
