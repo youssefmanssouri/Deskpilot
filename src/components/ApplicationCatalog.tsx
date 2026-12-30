@@ -375,11 +375,10 @@ export function ApplicationCatalog({
 
   // Selection reconciliation: ensure valid selection whenever filtered list changes
   useEffect(() => {
-    if (filteredApps.length === 0) {
-      setSelectedAppId(null);
-    } else if (!selectedAppId || !filteredApps.some((a) => a.id === selectedAppId)) {
-      setSelectedAppId(filteredApps[0].id);
-    }
+    // Reads the current choice, so an app clicked while the list loads stays selected.
+    setSelectedAppId((current) =>
+      current && filteredApps.some((a) => a.id === current) ? current : (filteredApps[0]?.id ?? null)
+    );
   }, [filteredApps, selectedAppId]);
 
   const selectedApp = useMemo(() => {
