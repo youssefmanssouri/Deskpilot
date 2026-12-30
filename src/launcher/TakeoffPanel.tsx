@@ -58,7 +58,7 @@ export function TakeoffPanel({ workspace, onLanded, onStop }: TakeoffPanelProps)
 
   const stepText = (step: Step): string => {
     if (typeof step === 'object') return translateMessage(step.error);
-    if (step === 'open') return `✓ ${t('Opened')}`;
+    if (step === 'open') return `✓ ${t('Now open')}`;
     if (step === 'already') return `✓ ${t('Already open')}`;
     return step === 'opening' ? t('Opening…') : t('Next');
   };

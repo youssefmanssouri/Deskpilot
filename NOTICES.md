@@ -104,6 +104,22 @@ SOFTWARE.
 ```
 *(For the alternative Apache 2.0 terms, see Section 3 below).*
 
+### C. QR Code Generator
+- **Package:** `qrcode-generator`
+- **Version:** `2.0.4`
+- **Declared License:** `MIT`
+- **Copyright:** Copyright (c) 2009 Kazuhiko Arase
+
+The word "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+
+### D. Emojibase
+- **Package:** `emojibase-data` (names and search words of emoji, converted to `src/launcher/emoji.json`)
+- **Version:** `18.0.0`
+- **Declared License:** `MIT`
+- **Copyright:** Copyright (c) 2017-2019 Miles Johnson
+
+Both are provided under the MIT License, whose text is the same as in section A.
+
 ---
 
 ## 3. Windows Native Runtime Dependencies (Rust Crates)

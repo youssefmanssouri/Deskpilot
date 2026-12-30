@@ -665,6 +665,7 @@ export const FR: Readonly<Record<string, string>> = {
   'Point your phone’s camera here': 'Pointez l’appareil photo de votre téléphone ici',
   'The last link you copied. Nothing is uploaded.': 'Le dernier lien copié. Rien n’est envoyé.',
   'Nothing is uploaded.': 'Rien n’est envoyé.',
+  'Now open': 'Ouvert',
   'Already open': 'Déjà ouvert',
   'Next': 'Ensuite',
   'Some things didn’t open': 'Tout ne s’est pas ouvert',

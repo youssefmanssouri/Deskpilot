@@ -228,7 +228,7 @@ describe('workspaces', () => {
     expect(screen.getByText('Office is taking off')).toBeDefined();
     await act(() => vi.advanceTimersByTimeAsync(800));
     expect(screen.getByText('✓ Already open')).toBeDefined();
-    expect(screen.getByText('✓ Opened')).toBeDefined();
+    expect(screen.getByText('✓ Now open')).toBeDefined();
     expect(calls('open_workspace_item')).toEqual([{ id: 'work_1', index: 0 }, { id: 'work_1', index: 1 }]);
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(calls('hide_launcher')).toHaveLength(1);
