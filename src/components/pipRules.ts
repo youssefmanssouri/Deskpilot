@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { t } from '../lib/i18n';
+import type { SkyPeriod } from '../lib/sky';
 
 /** Decorative only, so it is kept in this window's storage and not in the settings file. */
 const STORAGE_KEY = 'deskpilot.pip';
@@ -33,16 +34,6 @@ export function usePipEnabled(): boolean {
     },
     () => enabled
   );
-}
-
-export type SkyPeriod = 'morning' | 'day' | 'evening' | 'night';
-
-export function getSkyPeriod(now: Date): SkyPeriod {
-  const h = now.getHours();
-  if (h >= 5 && h < 12) return 'morning';
-  if (h >= 12 && h < 18) return 'day';
-  if (h >= 18 && h < 22) return 'evening';
-  return 'night';
 }
 
 export type PipMood = 'calm' | 'takeoff' | 'promoted' | 'hot' | 'heavy' | 'asleep';

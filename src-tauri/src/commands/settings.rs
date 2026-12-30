@@ -11,19 +11,10 @@ use crate::platform;
 use crate::state::AppState;
 use serde::Serialize;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 /// Event broadcast to all windows after a setting changes (e.g. the launcher re-applies the theme).
 pub const SETTINGS_CHANGED_EVENT: &str = "deskpilot://settings-changed";
-
-/// Whether the glass effect is possible on this PC and whether it is on in this session.
-/// Set once in `setup`; changing the setting only takes effect after a restart.
-#[derive(Debug, Default)]
-pub struct GlassState {
-    pub supported: AtomicBool,
-    pub active: AtomicBool,
-}
 
 /// Sanitized startup registration state exposed over Tauri IPC.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -63,12 +54,7 @@ pub struct SettingsDto {
     pub start_with_windows: Option<bool>,
     /// Detailed sanitized startup status.
     pub startup_status: StartupStatusDto,
-    /// The saved preference.
     pub glass_effect: bool,
-    /// True on Windows 11.
-    pub glass_supported: bool,
-    /// True if the glass effect is on in this session.
-    pub glass_active: bool,
     /// Packaged (Microsoft Store / MSIX) apps are listed when true.
     pub store_apps: bool,
     pub language: LanguagePreference,
@@ -226,7 +212,6 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         .state::<LauncherShortcutState>()
         .status()
         .map_err(IpcErrorDto::from)?;
-    let glass = app.state::<GlassState>();
     #[cfg(target_os = "windows")]
     let (start_with_windows, startup_status) =
         map_startup_status(platform::inspect_start_with_windows_state());
@@ -244,8 +229,6 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         start_with_windows,
         startup_status,
         glass_effect: settings.glass_effect,
-        glass_supported: glass.supported.load(Ordering::Relaxed),
-        glass_active: glass.active.load(Ordering::Relaxed),
         store_apps: settings.store_apps,
         language: settings.language,
         file_search: settings.file_search,
@@ -377,8 +360,7 @@ pub fn set_start_with_windows<R: Runtime>(
     notify(&app)
 }
 
-/// Saves the glass preference. It takes effect the next time DeskPilot starts, and only
-/// on Windows 11.
+/// Saves the glass preference. The frontend draws the effect.
 #[tauri::command]
 pub fn set_glass_effect<R: Runtime>(
     app: AppHandle<R>,
@@ -502,8 +484,6 @@ mod tests {
             start_with_windows,
             startup_status,
             glass_effect: false,
-            glass_supported: true,
-            glass_active: false,
             language: LanguagePreference::System,
             store_apps: false,
             file_search: true,

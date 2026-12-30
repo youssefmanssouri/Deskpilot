@@ -34,7 +34,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - To open Start menu shortcuts the way Windows does, DeskPilot reads the arguments and working folder stored in them. They are kept in memory only, and are never saved, shown or sent to the user interface.
 
 ### Settings File
-- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, and whether recent apps are remembered) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames.
+- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, and whether recent apps are remembered) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames. The chosen sky and whether Pip is shown are kept in the app's own local browser storage on this PC.
 - A missing or damaged settings file is treated as the default settings. Deleting the file resets DeskPilot's preferences.
 
 ### Start with Windows (optional, off by default)

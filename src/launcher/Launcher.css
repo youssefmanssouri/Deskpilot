@@ -207,3 +207,13 @@ body:has(.launcher) {
   color: var(--dp-status-unverified);
   font-weight: var(--dp-font-weight-medium);
 }
+
+/* Glass: the launcher shows the same sky, softened by the card colour on top. */
+:root[data-glass="true"] .launcher {
+  background:
+    linear-gradient(var(--dp-surface-card), var(--dp-surface-card)),
+    radial-gradient(70% 90% at 10% 0%, var(--dp-glow-1), transparent),
+    radial-gradient(70% 90% at 95% 10%, var(--dp-glow-2), transparent),
+    radial-gradient(80% 80% at 60% 110%, var(--dp-glow-3), transparent),
+    var(--dp-surface-canvas);
+}

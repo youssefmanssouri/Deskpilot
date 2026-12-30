@@ -130,11 +130,12 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - Configurable refresh interval: manual, 3 s, or 5 s.
 
 ### Settings & Local Preferences
-- Monochrome UI theme selection: Light, Dark, or System matching.
+- Theme: Light, Dark, or matching Windows.
+- Sky: five colour looks for the background, buttons and charts, or Auto, which follows the time of day.
 - Quick Launcher global shortcut configuration, and a switch for file search.
 - Optional "Start with Windows" per-user startup entry (`HKCU\...\Run`).
 - Recent apps history toggle (clearing history deletes `launch-history.json`).
-- Windows 11 Mica glass effect toggle (`supports_glass` guards against non-Windows 11 hosts).
+- Glass effect: translucent cards over the sky, drawn by DeskPilot, so it always matches the theme and works on Windows 10 and 11.
 - **Microsoft Store apps (on by default since v0.5):** packaged apps listed in Start (for example Settings and Terminal) are added from the Shell `AppsFolder` and started through Windows' app activation manager — no shell commands, no subprocesses, no administrator rights. See [Known limitations](#known-limitations) for what has and has not been validated.
 
 ### Desktop Integration
@@ -592,6 +593,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.7.0 (draft)](RELEASE_NOTES_v0.7.0.md)
 - [Release notes — v0.6.0](RELEASE_NOTES_v0.6.0.md)
 - [Release notes — v0.5.0](RELEASE_NOTES_v0.5.0.md)
 - [Release notes — v0.4.0](RELEASE_NOTES_v0.4.0.md)

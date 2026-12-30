@@ -33,7 +33,7 @@
 
 .cpu-sparkline-dot {
   fill: var(--dp-accent-primary);
-  stroke: var(--dp-surface-card);
+  stroke: var(--dp-surface-solid);
   stroke-width: 1.5;
 }
 

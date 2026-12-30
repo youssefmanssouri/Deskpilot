@@ -1,38 +1,52 @@
 import type { SettingsDto, ThemePreference } from './ipc';
 
-/** Per-window cache so the next start paints the right theme before settings load. */
+/** Per-window cache so the next start paints the right look before settings load. */
 const THEME_CACHE_KEY = 'deskpilot.theme';
+const GLASS_CACHE_KEY = 'deskpilot.glass';
 
 /**
- * Applies the theme and glass state to the document root:
+ * Applies the theme and glass effect to the document root:
  * - data-theme="light" | "dark" forces a theme; no attribute follows Windows.
- * - data-glass="true" makes the window background transparent so Mica shows through.
+ * - data-glass="true" makes cards translucent over a coloured sky (see App.css).
  */
 export function applyAppearance(
-  settings: Pick<SettingsDto, 'theme' | 'glassActive'>,
+  settings: Pick<SettingsDto, 'theme' | 'glassEffect'>,
   root: HTMLElement = document.documentElement
 ): void {
   applyTheme(settings.theme, root);
-  if (settings.glassActive) root.dataset.glass = 'true';
-  else delete root.dataset.glass;
+  applyGlass(settings.glassEffect, root);
+  cache(GLASS_CACHE_KEY, settings.glassEffect ? 'on' : 'off');
 }
 
 export function applyTheme(theme: ThemePreference, root: HTMLElement = document.documentElement): void {
   if (theme === 'system') delete root.dataset.theme;
   else root.dataset.theme = theme;
+  cache(THEME_CACHE_KEY, theme);
+}
+
+function applyGlass(on: boolean, root: HTMLElement): void {
+  if (on) root.dataset.glass = 'true';
+  else delete root.dataset.glass;
+}
+
+function cache(key: string, value: string): void {
   try {
-    localStorage.setItem(THEME_CACHE_KEY, theme);
+    localStorage.setItem(key, value);
   } catch {
-    // Storage can be unavailable; the theme still applies for this session.
+    // Storage can be unavailable; the look still applies for this session.
   }
 }
 
-/** Applies the cached theme, if any. Called before the first render. */
-export function applyCachedTheme(root: HTMLElement = document.documentElement): void {
+/** Applies the cached look, if any. Called before the first render. */
+export function applyCachedAppearance(root: HTMLElement = document.documentElement): void {
+  let theme: string | null = null;
+  let glass: string | null = null;
   try {
-    const cached = localStorage.getItem(THEME_CACHE_KEY);
-    if (cached === 'light' || cached === 'dark') root.dataset.theme = cached;
+    theme = localStorage.getItem(THEME_CACHE_KEY);
+    glass = localStorage.getItem(GLASS_CACHE_KEY);
   } catch {
-    // Ignore: falls back to the Windows theme until settings load.
+    // Ignore: uses the defaults until settings load.
   }
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  applyGlass(glass !== 'off', root);
 }
