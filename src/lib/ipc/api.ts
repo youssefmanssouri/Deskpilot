@@ -32,6 +32,7 @@ import type {
   WorkspaceItemDto,
   BookmarkDto,
   PipOutfit,
+  ScreenTool,
   DiskSpaceDto,
   SpaceDto,
   MusicAction,
@@ -432,6 +433,35 @@ export const deskpilotApi = {
 
   setBookmarks(enabled: boolean): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_bookmarks', { enabled });
+  },
+
+  /** Copies the screen and opens a tool over it. */
+  startScreenTool(tool: ScreenTool): Promise<void> {
+    return invokeSafe<void>('start_screen_tool', { tool });
+  },
+
+  /** The copied screen as a picture file. */
+  getScreenCopy(): Promise<Blob | null> {
+    return invokeFile('get_screen_copy', {});
+  },
+
+  /** The copied screen is drawn: the window may appear. */
+  showScreenTool(): Promise<void> {
+    return invokeSafe<void>('show_screen_tool');
+  },
+
+  closeScreenTool(): Promise<void> {
+    return invokeSafe<void>('close_screen_tool');
+  },
+
+  /** Turns the window over the screen into a small message. */
+  shrinkScreenTool(): Promise<void> {
+    return invokeSafe<void>('shrink_screen_tool');
+  },
+
+  /** Copies the text in a PNG and returns it; empty when there is none. */
+  copyTextFromPicture(png: Blob): Promise<string> {
+    return invokeWithFile<string>('copy_text_from_picture', png);
   },
 
   /** Puts a PNG on the clipboard. */

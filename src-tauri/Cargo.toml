@@ -58,7 +58,10 @@ tauri-plugin-global-shortcut = "2"
 # open files, folders and Settings pages, and the sound volume. Same version Tauri/wry already compile (see Cargo.lock): no new crates.
 windows = { version = "=0.62.2", features = [
     "Foundation_Collections",
+    "Globalization", # required by OcrEngine
+    "Graphics_Imaging", # required by OcrEngine
     "Media_Control", # what is playing
+    "Media_Ocr", # text on the screen
     "Storage_Streams",
     "Win32_Foundation",
     "Win32_Media_Audio",

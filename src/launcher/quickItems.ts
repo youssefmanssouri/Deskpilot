@@ -2,6 +2,7 @@
  * The rows of workspaces, saved text, conversions and the quick tools, and the words that show
  * them. Pure: what the PC knows (levels, timers, the window to move) is passed in.
  */
+import { pickedColors } from '../lib/pickedColors';
 import { foldText } from '../components/appSearch';
 import type {
   DiskSpaceDto,
@@ -13,6 +14,7 @@ import type {
   PcFactsDto,
   ReminderDto,
   SiteDto,
+  ScreenTool,
   SizedFileDto,
   SnippetDto,
   TimerDto,
@@ -67,6 +69,10 @@ export type QuickItem =
   | { kind: 'music-control'; action: MusicAction }
   /** Something that can be freed; `share` is its part of the biggest one. */
   | { kind: 'space'; part: SpacePart; bytes: number; count: number; share: number }
+  /** Works on a copy of the screen. */
+  | { kind: 'screen'; tool: ScreenTool }
+  /** A colour picked before. */
+  | { kind: 'color'; color: string }
   /** Moves all old downloads to the Recycle Bin. */
   | { kind: 'recycle-all'; files: SizedFileDto[] };
 
@@ -98,6 +104,11 @@ const MAX_REMINDERS = 20;
 const FOCUS_SECONDS = 25 * 60;
 const SITE_WORDS = ['shortcut', 'shortcuts', 'website', 'websites', 'sites', 'raccourci', 'raccourcis', 'sites web'];
 const ON_TOP_WORDS = ['on top', 'always on top', 'keep on top', 'pin window', 'au dessus', 'toujours au dessus', 'premier plan', 'au premier plan', 'toujours visible'];
+const SCREEN_WORDS: Record<ScreenTool, string[]> = {
+  screenshot: ['screenshot', 'screen shot', 'capture', 'screen capture', 'snip', 'capture d’ecran', "capture d'ecran", 'capture ecran'],
+  color: ['color', 'colour', 'colors', 'colours', 'color picker', 'colour picker', 'pick color', 'pick colour', 'couleur', 'couleurs', 'pipette'],
+  text: ['copy text', 'text from screen', 'copy text from screen', 'ocr', 'read text', 'copier texte', 'copier le texte', 'texte ecran', 'lire texte'],
+};
 const MUSIC_WORDS: Record<MusicAction | 'show', string[]> = {
   show: ['music', 'musique', 'song', 'now playing', 'chanson', 'morceau'],
   'play-pause': ['pause', 'play', 'resume', 'play music', 'pause music', 'lecture', 'reprendre', 'pause musique'],
@@ -396,6 +407,14 @@ export function quickGroups(query: string, tools: QuickTools): QuickGroups {
     first.push({ label: t('Your window'), items: [{ kind: 'on-top', window: tools.previousWindow }] });
   }
 
+  const screenTool = (Object.keys(SCREEN_WORDS) as ScreenTool[]).find((key) => SCREEN_WORDS[key].includes(q));
+  if (screenTool) {
+    const others = (Object.keys(SCREEN_WORDS) as ScreenTool[]).filter((tool) => tool !== screenTool);
+    afterApps.push({ label: t('Your screen'), items: [screenTool, ...others].map((tool) => ({ kind: 'screen', tool })) });
+    const colors = screenTool === 'color' ? pickedColors() : [];
+    if (colors.length) afterApps.push({ label: t('Last colours'), items: colors.map((color) => ({ kind: 'color', color })) });
+  }
+
   const music = (Object.keys(MUSIC_WORDS) as (keyof typeof MUSIC_WORDS)[]).find((key) => MUSIC_WORDS[key].includes(q));
   if (music) {
     afterApps.push({ label: t('Music'), items: [music === 'show' ? { kind: 'music' } : { kind: 'music-control', action: music }] });
@@ -470,6 +489,10 @@ export function quickItemKey(item: QuickItem): string {
       return item.site.id;
     case 'reminder':
       return item.reminder.id;
+    case 'screen':
+      return `screen-${item.tool}`;
+    case 'color':
+      return item.color;
     case 'space':
       return `space-${item.part}`;
     case 'recycle-all':

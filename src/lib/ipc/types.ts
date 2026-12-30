@@ -351,6 +351,9 @@ export interface SizedFileDto extends FileResultDto {
   bytes: number;
 }
 
+/** What can be done with a copy of the screen. */
+export type ScreenTool = 'screenshot' | 'color' | 'text';
+
 export interface SpaceDto {
   bytes: number;
   count: number;

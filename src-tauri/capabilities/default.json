@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window, the quick launcher window, the timer window and the focus clock",
-  "windows": ["main", "launcher", "timer", "focus"],
+  "description": "Capability for the main window, the quick launcher window, the timer window, the focus clock and the screen tools",
+  "windows": ["main", "launcher", "timer", "focus", "screen"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging"

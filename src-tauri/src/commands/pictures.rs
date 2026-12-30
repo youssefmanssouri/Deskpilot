@@ -8,7 +8,7 @@ use tauri::{Runtime, WebviewWindow};
 const MAX_PNG_BYTES: usize = 100 * 1024 * 1024;
 
 /// The PNG file sent as the raw body of a request.
-fn png_of(request: &Request<'_>) -> Result<Vec<u8>, DomainError> {
+pub(super) fn png_of(request: &Request<'_>) -> Result<Vec<u8>, DomainError> {
     match request.body() {
         InvokeBody::Raw(png) if png.starts_with(b"\x89PNG") && png.len() <= MAX_PNG_BYTES => {
             Ok(png.clone())

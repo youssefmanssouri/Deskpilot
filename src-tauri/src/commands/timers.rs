@@ -247,7 +247,7 @@ fn update_focus_window<R: Runtime>(app: &AppHandle<R>, list: &[TimerDto]) {
 }
 
 /// Bottom right of the main screen, above the taskbar.
-fn move_to_corner<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+pub(super) fn move_to_corner<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
     let Some(monitor) = window.primary_monitor()? else {
         return window.center();
     };

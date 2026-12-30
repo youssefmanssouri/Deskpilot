@@ -13,6 +13,7 @@ pub mod pictures;
 pub mod power;
 pub mod process_provider;
 pub mod quick_tools;
+pub mod screen;
 pub mod shell_open;
 pub mod system_provider;
 pub mod updater;
@@ -45,6 +46,7 @@ pub use quick_tools::{
     Battery, battery, brightness, network_address, play_notification_sound, set_brightness,
     set_volume, volume,
 };
+pub use screen::{capture_screen, read_text};
 pub use shell_open::{
     is_safe_to_open, open_path, open_settings_page, open_web_page, personal_folders, pick_folder,
     run_as_administrator, show_in_folder,

@@ -66,25 +66,6 @@ impl Picture {
         out.extend(dib);
         out
     }
-
-    /// The part inside a rectangle, cut to the picture. `None` when nothing is left.
-    pub fn crop(&self, left: u32, top: u32, width: u32, height: u32) -> Option<Self> {
-        let width = width.min(self.width.checked_sub(left)?);
-        let height = height.min(self.height.checked_sub(top)?);
-        if width == 0 || height == 0 {
-            return None;
-        }
-        let mut bgra = Vec::with_capacity(width as usize * height as usize * 4);
-        for y in top..top + height {
-            let start = (y as usize * self.width as usize + left as usize) * 4;
-            bgra.extend(&self.bgra[start..start + width as usize * 4]);
-        }
-        Some(Self {
-            width,
-            height,
-            bgra,
-        })
-    }
 }
 
 /// True for the file name of a picture DeskPilot suggests: plain letters, digits, spaces, dots
@@ -133,15 +114,6 @@ mod tests {
         assert_eq!(&bmp[..2], b"BM");
         assert_eq!(bmp.len(), 54 + 16);
         assert_eq!(bmp[54..57], [7, 8, 9]);
-    }
-
-    #[test]
-    fn crops_stay_inside() {
-        let part = sample().crop(1, 0, 50, 50).unwrap();
-        assert_eq!((part.width, part.height), (1, 2));
-        assert_eq!(part.bgra, [4, 5, 6, 255, 0, 0, 0, 0]);
-        assert!(sample().crop(2, 0, 1, 1).is_none());
-        assert!(sample().crop(9, 0, 1, 1).is_none());
     }
 
     #[test]

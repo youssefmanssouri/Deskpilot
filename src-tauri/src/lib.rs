@@ -53,6 +53,7 @@ pub fn run() {
         .manage(ClipboardStore::new())
         .manage(LauncherItemsStore::in_memory())
         .manage(crate::core::bookmarks::BookmarkStore::default())
+        .manage(commands::screen_tools::ScreenCopy::default())
         .manage(TimerStore::default())
         .manage(commands::timers::TimerClock::default())
         .manage(commands::clipboard::ClipboardWatch::default())
@@ -73,6 +74,8 @@ pub fn run() {
                     commands::timers::stop_focus(window.app_handle());
                 } else if window.label() == commands::timers::TIMER_WINDOW_LABEL {
                     commands::timers::dismiss_rung(window.app_handle());
+                } else if window.label() == commands::screen_tools::SCREEN_WINDOW_LABEL {
+                    // Closes; its picture is dropped below.
                 } else {
                     tray::handle_close_requested(&state, window, api);
                 }
@@ -85,6 +88,13 @@ pub fn run() {
                     state.set_quitting(true);
                     window.app_handle().exit(0);
                 }
+            }
+            tauri::WindowEvent::Destroyed
+                if window.label() == commands::screen_tools::SCREEN_WINDOW_LABEL =>
+            {
+                window
+                    .state::<commands::screen_tools::ScreenCopy>()
+                    .set(Vec::new());
             }
             _ => {}
         })
@@ -230,6 +240,12 @@ pub fn run() {
             commands::bookmarks::search_bookmarks,
             commands::bookmarks::open_bookmark,
             commands::bookmarks::set_bookmarks,
+            commands::screen_tools::start_screen_tool,
+            commands::screen_tools::get_screen_copy,
+            commands::screen_tools::show_screen_tool,
+            commands::screen_tools::close_screen_tool,
+            commands::screen_tools::copy_text_from_picture,
+            commands::screen_tools::shrink_screen_tool,
             commands::pictures::copy_picture,
             commands::pictures::save_picture,
             commands::quick_tools::set_pip_outfit,

@@ -1071,6 +1071,13 @@ export function LauncherApp() {
           deskpilotApi.setWindowOnTop(item.window.id, !item.window.onTop)
         );
         return;
+      case 'screen':
+        // The launcher has to be gone from the picture, so the backend hides it first.
+        void openWith(itemKey(item), t('This didn\'t work'), () => deskpilotApi.startScreenTool(item.tool));
+        return;
+      case 'color':
+        void copyResult(item.color);
+        return;
       case 'recycle-all':
         askToRecycle(item.files);
         return;

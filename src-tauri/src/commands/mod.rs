@@ -12,6 +12,7 @@ pub mod preferences;
 pub mod processes;
 pub mod quick_search;
 pub mod quick_tools;
+pub mod screen_tools;
 pub mod settings;
 pub mod status;
 pub mod system;

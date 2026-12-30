@@ -16,6 +16,9 @@ const ICONS = {
   note: 'M6 4h12v16H6zM9 8h6M9 12h6M9 16h3',
   volume: 'M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
   brightness: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19',
+  'screen-screenshot': 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z',
+  'screen-color': 'M14 6l4 4M4 20l1-4 9-9 3 3-9 9zM15 5l2-2 4 4-2 2z',
+  'screen-text': 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9h8M12 9v7',
   bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13',
   download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   temporary: 'M14 3H6v18h12V7zM14 3v4h4',
@@ -174,6 +177,20 @@ export function describeQuickItem(
       const names = { 'play-pause': t('Play or pause the music'), next: t('Next song'), previous: t('Previous song') };
       return { tile: <GlyphTile path={MUSIC_ICONS[item.action]} />, name: names[item.action], meta: t('Music'), hint: t('Run ⏎') };
     }
+    case 'screen': {
+      const texts = {
+        screenshot: [t('Take a screenshot'), t('Choose an area and draw on it')],
+        color: [t('Pick a colour'), t('From anywhere on your screen')],
+        text: [t('Copy text from the screen'), t('Also from pictures and videos')],
+      }[item.tool];
+      return { tile: <GlyphTile path={ICONS[`screen-${item.tool}`]} />, name: texts[0], meta: texts[1], hint: t('Start ⏎') };
+    }
+    case 'color':
+      return {
+        tile: <span className="launcher-tile launcher-tile--color" style={{ backgroundColor: item.color }} aria-hidden="true" />,
+        name: item.color,
+        hint: t('Copy ⏎'),
+      };
     case 'space': {
       const { part, bytes, count, share } = item;
       const names = { 'recycle-bin': t('Recycle Bin'), downloads: t('Old downloads'), temporary: t('Temporary files') };
