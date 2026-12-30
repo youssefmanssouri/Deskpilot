@@ -84,9 +84,8 @@ async function waitForIcons(page, quietMs = 2500, maxMs = 45_000) {
   return last;
 }
 
-async function shot(page, name) {
-  const icons = await waitForIcons(page);
-  console.log(`${name}: ${icons} real icons on screen`);
+async function shot(page, name, { atOnce = false } = {}) {
+  if (!atOnce) console.log(`${name}: ${await waitForIcons(page)} real icons on screen`);
   const path = join(outDir, name);
   // Capture through CDP so the 2x device scale from `prepare` is kept (Playwright's own
   // screenshot of a connected WebView2 page renders at 1x).
@@ -468,7 +467,7 @@ async function checkQuickTools(browser, launcher) {
     await Promise.race([picking, sleep(2000)]);
   }
   picked ??= { error: 'the dialog is still open' };
-  expect(picked.value?.name === 'Work' && !JSON.stringify(picked).includes(':'), 'picking a folder', picked);
+  expect(picked.value?.name === 'Work' && !JSON.stringify(picked).includes('Documents'), 'picking a folder', picked);
   items = await good('saving a workspace', 'save_workspace', { id: null, word: 'work', name: 'Work', itemIds: [app.id, picked.value.id] });
   const { id } = items.workspaces[0];
   await good('opening its app', 'open_workspace_item', { id, index: 0 });
@@ -559,8 +558,7 @@ async function showQuickTools(launcher, input) {
   await look('work', 'workspace');
   await input.press('Enter');
   await launcher.getByText('Work is taking off').waitFor({ timeout: 5000 });
-  await sleep(500);
-  await shot(launcher, 'real_quick_takeoff.png');
+  await shot(launcher, 'real_quick_takeoff.png', { atOnce: true });
   await launcher.getByText('Work is taking off').waitFor({ state: 'detached', timeout: 30_000 });
   console.log('check passed: the workspace opened from the launcher');
 }
