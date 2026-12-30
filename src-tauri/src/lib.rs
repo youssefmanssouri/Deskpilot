@@ -7,7 +7,7 @@ pub mod security;
 pub mod state;
 pub mod tray;
 
-use crate::commands::launcher::register_launcher_shortcut;
+use crate::commands::launcher::activate_launcher_shortcut;
 use crate::core::app_preferences::{APP_PREFERENCES_FILE_NAME, AppPreferencesStore};
 use crate::core::launcher::{LAUNCHER_WINDOW_LABEL, LauncherShortcutState};
 use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore};
@@ -136,11 +136,7 @@ pub fn run() {
 
             // 3. Launcher shortcut from settings. A conflict is reported in the UI
             //    instead of failing startup.
-            let shortcut = app.state::<LauncherShortcutState>();
-            match register_launcher_shortcut(app.handle(), &settings.launcher_shortcut) {
-                Ok(()) => shortcut.set_registered(&settings.launcher_shortcut),
-                Err(_) => shortcut.set_failed(&settings.launcher_shortcut),
-            }
+            activate_launcher_shortcut(app.handle(), &settings.launcher_shortcut);
 
             // 4. Tray, then start hidden if Windows launched DeskPilot at login. Only hide
             //    when the tray exists, so the app is never left without a visible window.
@@ -169,6 +165,7 @@ pub fn run() {
             commands::launcher::hide_launcher,
             commands::launcher::show_main_window,
             commands::launcher::get_launcher_shortcut,
+            commands::launcher::open_launcher,
             commands::settings::get_settings,
             commands::settings::set_theme,
             commands::settings::set_language,

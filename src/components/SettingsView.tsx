@@ -495,14 +495,14 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
           <div className="settings-row-text">
             <span className="settings-row-label">{t('Shortcut')}</span>
             <span className="settings-row-help">
-              {settings.shortcutRegistered
+              {settings.shortcutRegistered && !settings.shortcutMessage
                 ? t('Opens the quick launcher from any app.')
                 : (settings.shortcutMessage && translateMessage(settings.shortcutMessage)) ?? t('The shortcut is not active.')}
             </span>
           </div>
           {!recording ? (
             <div className="settings-inline">
-              <kbd className={`settings-kbd ${settings.shortcutRegistered ? '' : 'warning'}`.trim()}>
+              <kbd className={`settings-kbd ${settings.shortcutRegistered && !settings.shortcutMessage ? '' : 'warning'}`.trim()}>
                 {settings.launcherShortcutLabel}
               </kbd>
               <button

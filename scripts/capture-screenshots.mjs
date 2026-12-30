@@ -148,11 +148,11 @@ const copyPicture = () => powershell(`${FORMS}
   $sky = New-Object System.Drawing.Drawing2D.LinearGradientBrush $area, ([System.Drawing.Color]::OrangeRed), ([System.Drawing.Color]::MediumBlue), 90
   $canvas.FillRectangle($sky, $area)
   [System.Windows.Forms.Clipboard]::SetImage($bitmap)`);
-/** Presses the real global shortcut, Ctrl+Alt+Space. */
-const pressShortcut = () => powershell(`
+/** Presses real keys together. The default is the global shortcut, Ctrl+Alt+Space. */
+const pressShortcut = (...keys) => powershell(`
   $keys = Add-Type -Name Keys -Namespace Win -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);'
-  foreach ($key in 0x11, 0x12, 0x20) { $keys::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
-  foreach ($key in 0x20, 0x12, 0x11) { $keys::keybd_event($key, 0, 2, [UIntPtr]::Zero) }`);
+  foreach ($key in ${keys.length ? keys : '0x11, 0x12, 0x20'}) { $keys::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
+  foreach ($key in ${keys.length ? keys.reverse() : '0x20, 0x12, 0x11'}) { $keys::keybd_event($key, 0, 2, [UIntPtr]::Zero) }`);
 
 /**
  * Switches to a window with the launcher open, as a user does, and opens the launcher again over
@@ -565,6 +565,61 @@ async function showQuickTools(launcher, input) {
 
 let checksFailed = false;
 
+/** Another program that takes Ctrl+Alt+Space before DeskPilot starts, as other apps do. */
+const holder = spawn('powershell', ['-NoProfile', '-Command', `
+  $api = Add-Type -Name Hold -Namespace Key -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);'
+  "taken: $($api::RegisterHotKey([IntPtr]::Zero, 1, 3, 0x20))"
+  Start-Sleep 600`], { stdio: ['ignore', 'pipe', 'inherit'] });
+const taken = await new Promise((done) => {
+  holder.stdout.on('data', (text) => String(text).includes('taken:') && done(String(text).trim()));
+  setTimeout(() => done('no answer'), 30_000).unref();
+});
+
+/** The launcher window is open and is the one the user types in. */
+const launcherInFront = () => powershell(`
+  $api = Add-Type -Name Front -Namespace Pilot -PassThru -MemberDefinition '
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, string title);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+  $window = $api::FindWindow([NullString]::Value, 'DeskPilot Launcher')
+  "$($api::IsWindowVisible($window) -and $api::GetForegroundWindow() -eq $window)"`).trim() === 'True';
+
+/** Starts with the shortcut taken by another program, then gets it back. */
+async function checkTakenShortcut(main) {
+  const { call, expect } = toolsFor(main);
+  const status = async () => (await call('get_launcher_shortcut')).value;
+  expect(taken === 'taken: True', 'another program took Ctrl+Alt+Space first', taken);
+  const standIn = await status();
+  expect(standIn?.registered && standIn.accelerator === 'Alt+Shift+Space' && standIn.replaces === 'Ctrl+Alt+Space',
+    'DeskPilot found another shortcut that works', standIn);
+  await main.getByText('Press Alt+Shift+Space to open the quick launcher').waitFor({ timeout: 5000 });
+  await shot(main, 'real_shortcut_taken.png');
+  pressShortcut('0x12', '0x10', '0x20');
+  await sleep(1200);
+  expect(launcherInFront(), 'the other shortcut opens the launcher', await status());
+  await call('hide_launcher');
+  await call('open_launcher');
+  await sleep(800);
+  expect(launcherInFront(), 'the launcher opens without a shortcut', await status());
+  await call('hide_launcher');
+
+  holder.kill();
+  let now;
+  for (let i = 0; i < 45; i++) {
+    now = await status();
+    if (now?.registered && !now.replaces) break;
+    await sleep(1000);
+  }
+  expect(now?.accelerator === 'Ctrl+Alt+Space' && !now.replaces, 'DeskPilot got Ctrl+Alt+Space back by itself', now);
+  await main.getByText('Press Alt+Shift+Space to open the quick launcher').waitFor({ state: 'detached', timeout: 5000 });
+  pressShortcut();
+  await sleep(1200);
+  expect(launcherInFront(), 'Ctrl+Alt+Space opens the launcher again', now);
+  pressShortcut();
+  await sleep(800);
+  expect(!launcherInFront(), 'pressing it again closes the launcher', now);
+}
+
 // Start DeskPilot as a standard user, like a normal double-click, so the administrator
 // banner does not appear just because the CI runner is elevated. `runas /trustlevel`
 // keeps the caller's environment, which carries the WebView2 debugging flag.
@@ -605,6 +660,13 @@ try {
     }
     await shot(main, 'failed_start.png').catch(() => {});
     throw err;
+  }
+  try {
+    await checkTakenShortcut(main);
+  } catch (err) {
+    checksFailed = true;
+    console.error(err.message);
+    holder.kill();
   }
   await appsButton.click();
   const rows = main.locator('[data-testid^="app-card-"]');

@@ -18,6 +18,14 @@ pub const NAVIGATE_EVENT: &str = "deskpilot://navigate";
 /// Event emitted to the launcher window each time it is shown.
 pub const LAUNCHER_SHOWN_EVENT: &str = "deskpilot://launcher-shown";
 
+/// Event emitted to the main window when the working shortcut changes by itself.
+pub const SHORTCUT_CHANGED_EVENT: &str = "deskpilot://shortcut-changed";
+
+/// Tried in this order when another app already uses the chosen shortcut. Windows gives a
+/// shortcut to the first app that asks, so the chosen one can be taken on any given day.
+/// None of these is common in other apps, and none types a character with AltGr.
+pub const FALLBACK_SHORTCUTS: [&str; 3] = ["Alt+Shift+Space", "Ctrl+Alt+K", "Ctrl+Alt+J"];
+
 /// Views the main window accepts. Mirrors the frontend's `CatalogView`.
 pub const NAVIGABLE_VIEWS: [&str; 5] = ["home", "applications", "processes", "system", "settings"];
 
@@ -60,9 +68,11 @@ pub fn validate_navigate_request(
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ShortcutStatus {
-    /// Human-readable shortcut, e.g. "Ctrl+Alt+Space".
+    /// Human-readable shortcut that opens the launcher, e.g. "Ctrl+Alt+Space".
     pub accelerator: String,
     pub registered: bool,
+    /// The chosen shortcut, when another app has it and `accelerator` stands in for it.
+    pub replaces: Option<String>,
     /// Plain-language explanation when registration failed.
     pub message: Option<String>,
 }
@@ -86,6 +96,7 @@ impl LauncherShortcutState {
             status: Mutex::new(ShortcutStatus {
                 accelerator: shortcut_label(DEFAULT_SHORTCUT),
                 registered: false,
+                replaces: None,
                 message: Some("The shortcut has not been registered yet.".to_string()),
             }),
         }
@@ -96,7 +107,22 @@ impl LauncherShortcutState {
         if let Ok(mut s) = self.status.lock() {
             s.accelerator = shortcut_label(canonical);
             s.registered = true;
+            s.replaces = None;
             s.message = None;
+        }
+    }
+
+    /// Records that `chosen` is taken and `fallback` opens the launcher instead.
+    pub fn set_fallback(&self, chosen: &str, fallback: &str) {
+        if let Ok(mut s) = self.status.lock() {
+            let chosen = shortcut_label(chosen);
+            s.accelerator = shortcut_label(fallback);
+            s.registered = true;
+            s.message = Some(format!(
+                "Another app is using {chosen}. Press {} instead.",
+                s.accelerator
+            ));
+            s.replaces = Some(chosen);
         }
     }
 
@@ -106,6 +132,7 @@ impl LauncherShortcutState {
         if let Ok(mut s) = self.status.lock() {
             s.accelerator = shortcut_label(canonical);
             s.registered = false;
+            s.replaces = None;
             s.message = Some(format!(
                 "{} is already used by another app or reserved by Windows, so the quick \
                  launcher can't open with it. Choose another shortcut in Settings.",
@@ -120,6 +147,17 @@ impl LauncherShortcutState {
             .map(|s| s.clone())
             .map_err(|_| DomainError::InternalError("Shortcut status lock poisoned".to_string()))
     }
+}
+
+/// The first of [`FALLBACK_SHORTCUTS`] that `register` accepts, leaving out `chosen`.
+pub fn first_free_fallback(
+    chosen: &str,
+    mut register: impl FnMut(&str) -> bool,
+) -> Option<&'static str> {
+    FALLBACK_SHORTCUTS
+        .into_iter()
+        .filter(|s| *s != chosen)
+        .find(|s| register(s))
 }
 
 #[cfg(test)]
@@ -176,6 +214,19 @@ mod tests {
         assert_eq!(ok.accelerator, "Ctrl+Win+K");
         assert_eq!(ok.message, None);
 
+        state.set_fallback("Ctrl+Alt+Space", "Alt+Shift+Space");
+        let stand_in = state.status().unwrap();
+        assert!(stand_in.registered);
+        assert_eq!(stand_in.accelerator, "Alt+Shift+Space");
+        assert_eq!(stand_in.replaces.as_deref(), Some("Ctrl+Alt+Space"));
+        assert_eq!(
+            stand_in.message.as_deref(),
+            Some("Another app is using Ctrl+Alt+Space. Press Alt+Shift+Space instead.")
+        );
+
+        state.set_registered("Ctrl+Alt+Space");
+        assert_eq!(state.status().unwrap().replaces, None);
+
         state.set_failed("Ctrl+Alt+Space");
         let failed = state.status().unwrap();
         assert!(!failed.registered);
@@ -185,5 +236,24 @@ mod tests {
                 .unwrap()
                 .contains("Ctrl+Alt+Space is already used")
         );
+    }
+
+    #[test]
+    fn fallback_shortcuts_are_valid_and_tried_in_order() {
+        use crate::core::settings::normalize_shortcut;
+        for s in FALLBACK_SHORTCUTS {
+            assert_eq!(normalize_shortcut(s).unwrap(), s);
+            assert_ne!(s, DEFAULT_SHORTCUT);
+        }
+        assert_eq!(
+            first_free_fallback(DEFAULT_SHORTCUT, |s| s != "Alt+Shift+Space"),
+            Some("Ctrl+Alt+K")
+        );
+        // The chosen shortcut just failed, so it is not tried again as its own stand-in.
+        assert_eq!(
+            first_free_fallback("Alt+Shift+Space", |_| true),
+            Some("Ctrl+Alt+K")
+        );
+        assert_eq!(first_free_fallback(DEFAULT_SHORTCUT, |_| false), None);
     }
 }

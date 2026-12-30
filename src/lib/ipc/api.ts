@@ -195,6 +195,11 @@ export const deskpilotApi = {
     return invokeSafe<ShortcutStatusDto>('get_launcher_shortcut');
   },
 
+  /** Opens the quick launcher without its shortcut. */
+  openLauncher(): Promise<void> {
+    return invokeSafe<void>('open_launcher');
+  },
+
   getSettings(): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('get_settings');
   },

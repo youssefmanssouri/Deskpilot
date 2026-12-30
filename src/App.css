@@ -992,8 +992,16 @@ h1, h2, h3, h4,
   padding: var(--dp-space-2) var(--dp-space-3);
   border: 1px dashed var(--dp-border-medium);
   border-radius: var(--dp-radius-lg);
+  font: inherit;
   font-size: var(--dp-font-size-xs);
+  text-align: left;
+  background: none;
   color: var(--dp-text-muted);
+  cursor: pointer;
+}
+
+.sidebar-launcher-hint:hover {
+  background-color: var(--dp-surface-hover);
 }
 
 .sidebar-launcher-hint kbd {

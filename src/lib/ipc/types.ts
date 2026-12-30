@@ -251,6 +251,8 @@ export interface ShortcutStatusDto {
   /** Human-readable shortcut, e.g. "Ctrl+Alt+Space". */
   accelerator: string;
   registered: boolean;
+  /** The chosen shortcut, when another app has it and `accelerator` stands in for it. */
+  replaces?: string | null;
   /** Plain-language explanation when registration failed. */
   message: string | null;
 }

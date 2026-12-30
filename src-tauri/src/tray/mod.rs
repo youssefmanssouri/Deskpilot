@@ -5,6 +5,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, Tray
 use tauri::{AppHandle, CloseRequestApi, Manager, Runtime};
 
 /// Tray menu action identifiers.
+pub const TRAY_ID_LAUNCHER: &str = "tray_launcher";
 pub const TRAY_ID_SHOW: &str = "tray_show";
 pub const TRAY_ID_HIDE: &str = "tray_hide";
 pub const TRAY_ID_QUIT: &str = "tray_quit";
@@ -20,6 +21,7 @@ pub const MAIN_WINDOW_LABEL: &str = "main";
 /// Strongly-typed tray actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
+    Launcher,
     Show,
     Hide,
     Quit,
@@ -28,6 +30,7 @@ pub enum TrayAction {
 impl TrayAction {
     pub fn from_id(id: &str) -> Option<Self> {
         match id {
+            TRAY_ID_LAUNCHER => Some(Self::Launcher),
             TRAY_ID_SHOW => Some(Self::Show),
             TRAY_ID_HIDE => Some(Self::Hide),
             TRAY_ID_QUIT => Some(Self::Quit),
@@ -75,6 +78,7 @@ pub fn quit_app<R: Runtime>(app: &AppHandle<R>) {
 /// Dispatches a tray menu event to the corresponding lifecycle action.
 pub fn handle_tray_menu_action<R: Runtime>(app: &AppHandle<R>, menu_id: &str) {
     match TrayAction::from_id(menu_id) {
+        Some(TrayAction::Launcher) => crate::commands::launcher::open_launcher_window(app),
         Some(TrayAction::Show) => {
             let _ = show_main_window(app);
         }
@@ -127,8 +131,8 @@ pub fn resolve_tray_icon<R: Runtime>(app: &AppHandle<R>) -> tauri::image::Image<
         })
 }
 
-/// Show, Hide and Quit labels in the chosen language.
-fn menu_labels(language: LanguagePreference, windows_is_french: bool) -> [&'static str; 3] {
+/// Launcher, Show, Hide and Quit labels in the chosen language.
+fn menu_labels(language: LanguagePreference, windows_is_french: bool) -> [&'static str; 4] {
     let french = match language {
         LanguagePreference::System => windows_is_french,
         LanguagePreference::En => false,
@@ -136,12 +140,18 @@ fn menu_labels(language: LanguagePreference, windows_is_french: bool) -> [&'stat
     };
     if french {
         [
+            "Ouvrir le lanceur rapide",
             "Afficher DeskPilot",
             "Masquer DeskPilot",
             "Quitter DeskPilot",
         ]
     } else {
-        ["Show DeskPilot", "Hide DeskPilot", "Quit DeskPilot"]
+        [
+            "Open quick launcher",
+            "Show DeskPilot",
+            "Hide DeskPilot",
+            "Quit DeskPilot",
+        ]
     }
 }
 
@@ -149,11 +159,15 @@ fn build_menu<R: Runtime>(
     handle: &AppHandle<R>,
     language: LanguagePreference,
 ) -> tauri::Result<Menu<R>> {
-    let [show, hide, quit] = menu_labels(language, crate::platform::windows_is_french());
+    let [launcher, show, hide, quit] = menu_labels(language, crate::platform::windows_is_french());
+    let launcher_item = MenuItem::with_id(handle, TRAY_ID_LAUNCHER, launcher, true, None::<&str>)?;
     let show_item = MenuItem::with_id(handle, TRAY_ID_SHOW, show, true, None::<&str>)?;
     let hide_item = MenuItem::with_id(handle, TRAY_ID_HIDE, hide, true, None::<&str>)?;
     let quit_item = MenuItem::with_id(handle, TRAY_ID_QUIT, quit, true, None::<&str>)?;
-    Menu::with_items(handle, &[&show_item, &hide_item, &quit_item])
+    Menu::with_items(
+        handle,
+        &[&launcher_item, &show_item, &hide_item, &quit_item],
+    )
 }
 
 /// Replaces the tray menu after the language changes. Without a tray there is nothing to do.
@@ -270,19 +284,19 @@ mod tests {
     #[test]
     fn menu_follows_the_language_setting() {
         assert_eq!(
-            menu_labels(LanguagePreference::Fr, false)[2],
+            menu_labels(LanguagePreference::Fr, false)[3],
             "Quitter DeskPilot"
         );
         assert_eq!(
-            menu_labels(LanguagePreference::En, true)[2],
+            menu_labels(LanguagePreference::En, true)[3],
             "Quit DeskPilot"
         );
         assert_eq!(
-            menu_labels(LanguagePreference::System, true)[0],
+            menu_labels(LanguagePreference::System, true)[1],
             "Afficher DeskPilot"
         );
         assert_eq!(
-            menu_labels(LanguagePreference::System, false)[0],
+            menu_labels(LanguagePreference::System, false)[1],
             "Show DeskPilot"
         );
     }
