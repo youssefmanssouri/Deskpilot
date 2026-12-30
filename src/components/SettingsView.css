@@ -94,10 +94,60 @@
 }
 
 .settings-segmented button:focus-visible,
+.settings-skies button:focus-visible,
 .settings-switch:focus-visible,
 .settings-button:focus-visible,
 .settings-capture:focus-visible {
   outline: 2px solid var(--dp-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Sky picker */
+.settings-skies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dp-space-1);
+}
+
+.settings-skies button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 60px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: var(--dp-radius-md);
+  background: none;
+  font-family: var(--dp-font-sans);
+  font-size: var(--dp-font-size-xs);
+  font-weight: var(--dp-font-weight-medium);
+  color: var(--dp-text-secondary);
+  cursor: pointer;
+}
+
+.settings-skies button:hover {
+  background-color: var(--dp-surface-hover);
+}
+
+.settings-skies button[aria-checked="true"] {
+  color: var(--dp-text-primary);
+  font-weight: var(--dp-font-weight-semibold);
+}
+
+.settings-sky-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--dp-glow-1), var(--dp-accent-primary));
+}
+
+.settings-sky-swatch[data-sky="auto"] {
+  background: conic-gradient(var(--dp-sky-morning-b), var(--dp-sky-day-b), var(--dp-sky-evening-a), var(--dp-sky-night-b), var(--dp-sky-morning-b));
+}
+
+.settings-skies button[aria-checked="true"] .settings-sky-swatch {
+  outline: 2px solid var(--dp-text-primary);
   outline-offset: 2px;
 }
 
@@ -123,7 +173,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background-color: var(--dp-surface-card);
+  background-color: var(--dp-surface-solid);
   box-shadow: var(--dp-shadow-sm);
   transition: left var(--dp-transition-fast);
 }

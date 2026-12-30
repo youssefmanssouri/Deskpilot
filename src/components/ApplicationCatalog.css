@@ -407,7 +407,6 @@
 
 .filter-chip-count {
   font-variant-numeric: tabular-nums;
-  opacity: 0.7;
 }
 
 .catalog-source-select {
@@ -425,7 +424,7 @@
   margin-left: auto;
   font-size: var(--dp-font-size-xs);
   font-weight: var(--dp-font-weight-medium);
-  color: var(--dp-text-muted);
+  color: var(--dp-text-secondary);
 }
 
 .catalog-master-pane {

@@ -4,7 +4,8 @@ import { render, screen, within, fireEvent, cleanup, act } from '@testing-librar
 import * as tauriCore from '@tauri-apps/api/core';
 import { SettingsView, shortcutFromKeyEvent } from '../SettingsView';
 import { getLanguage } from '../../lib/i18n';
-import { applyAppearance, applyCachedTheme } from '../../lib/appearance';
+import { applyAppearance, applyCachedAppearance } from '../../lib/appearance';
+import { resolveSky } from '../../lib/sky';
 import type { SettingsDto } from '../../lib/ipc';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -21,8 +22,6 @@ const base: SettingsDto = {
   startWithWindows: false,
   startupStatus: { state: 'disabled' },
   glassEffect: false,
-  glassSupported: true,
-  glassActive: false,
   storeApps: false,
   language: 'system',
   fileSearch: true,
@@ -116,18 +115,23 @@ describe('appearance', () => {
   });
 
   it('sets or clears data-theme and data-glass, and caches the theme', () => {
-    applyAppearance({ theme: 'dark', glassActive: true });
+    applyAppearance({ theme: 'dark', glassEffect: true });
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(document.documentElement.dataset.glass).toBe('true');
 
-    applyAppearance({ theme: 'system', glassActive: false });
+    applyAppearance({ theme: 'system', glassEffect: false });
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(document.documentElement.dataset.glass).toBeUndefined();
 
-    applyAppearance({ theme: 'light', glassActive: false });
+    applyAppearance({ theme: 'light', glassEffect: false });
     delete document.documentElement.dataset.theme;
-    applyCachedTheme();
+    applyCachedAppearance();
     expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.dataset.glass).toBeUndefined();
+
+    localStorage.clear();
+    applyCachedAppearance();
+    expect(document.documentElement.dataset.glass).toBe('true');
   });
 });
 
@@ -485,21 +489,33 @@ describe('SettingsView', () => {
     }
   });
 
-  it('glass: disabled without Windows 11, restart note when the choice differs from the session', async () => {
-    backend({ glassSupported: false });
-    const { unmount } = render(<SettingsView />);
-    expect(((await screen.findByRole('switch', { name: 'Glass effect' })) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/Needs Windows 11/)).toBeDefined();
-    unmount();
-
+  it('glass: applies at once, without a restart', async () => {
     backend();
     render(<SettingsView />);
     const glass = await screen.findByRole('switch', { name: 'Glass effect' });
+    expect(document.documentElement.dataset.glass).toBeUndefined();
     await act(async () => {
       fireEvent.click(glass);
     });
     expect(calls('set_glass_effect')[0][1]).toEqual({ enabled: true });
-    expect(screen.getByRole('status').textContent).toContain('Restart DeskPilot to turn on the glass effect');
+    expect(document.documentElement.dataset.glass).toBe('true');
+    expect(screen.queryByText(/Restart DeskPilot/)).toBeNull();
+  });
+
+  it('sky: a choice is applied and remembered; Auto follows the time of day', async () => {
+    backend();
+    render(<SettingsView />);
+    const group = await screen.findByRole('radiogroup', { name: 'Sky' });
+    expect(within(group).getByRole('radio', { name: 'Auto' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(group).getByRole('radio', { name: 'Violet' }));
+    expect(document.documentElement.dataset.sky).toBe('violet');
+    expect(localStorage.getItem('deskpilot.sky')).toBe('violet');
+    fireEvent.click(within(group).getByRole('radio', { name: 'Auto' }));
+    expect(localStorage.getItem('deskpilot.sky')).toBe('auto');
+
+    const at = (h: number) => resolveSky('auto', new Date(2026, 0, 1, h));
+    expect([8, 14, 19, 23].map(at)).toEqual(['sunset', 'ocean', 'violet', 'aurora']);
+    expect(resolveSky('mono', new Date(2026, 0, 1, 14))).toBe('mono');
   });
 
   it('language: switches to French through the backend and back', async () => {

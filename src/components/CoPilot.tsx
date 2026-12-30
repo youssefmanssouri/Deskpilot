@@ -5,7 +5,6 @@ import type { ProcessFocus } from './ProcessMonitor';
 import {
   getPilotRank,
   getPipMood,
-  getSkyPeriod,
   moodText,
   pokeLines,
   RANK_FLIGHTS,
@@ -13,6 +12,7 @@ import {
   type PipMood,
 } from './pipRules';
 import { findHeaviestProgram, findUsualApp, getPipTip } from './pipTips';
+import { getSkyPeriod } from '../lib/sky';
 import './CoPilot.css';
 
 /** How long a clicked line stays before Pip goes back to the current mood. */

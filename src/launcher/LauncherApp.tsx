@@ -248,9 +248,8 @@ interface Notice {
   detail?: string;
 }
 
-/** The launcher window is never transparent, so glass is always off here. */
 function applySettings(s: SettingsDto) {
-  applyAppearance({ theme: s.theme, glassActive: false });
+  applyAppearance(s);
   applyLanguage(s.language);
 }
 

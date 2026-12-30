@@ -22,9 +22,6 @@ pub const SETTINGS_FILE_NAME: &str = "settings.json";
 /// Default launcher shortcut (canonical form, parsed by tauri-plugin-global-shortcut).
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+Space";
 
-/// First Windows build number of Windows 11 (Mica requires Windows 11).
-pub const WINDOWS_11_FIRST_BUILD: u32 = 22000;
-
 const FORMAT_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -55,7 +52,10 @@ pub struct Settings {
     pub history_enabled: bool,
     /// Canonical shortcut, e.g. "Ctrl+Alt+Space" or "Ctrl+Super+K".
     pub launcher_shortcut: String,
-    /// User preference; only takes effect on Windows 11, after a restart.
+    /// Translucent cards over a coloured background, drawn by the frontend. On by default since
+    /// v0.7. Saved under a new name because older versions wrote `glassEffect: false`, their
+    /// default, for every user.
+    #[serde(rename = "glassLook")]
     pub glass_effect: bool,
     /// Also list packaged (Microsoft Store / MSIX) apps. On by default since v0.5. Saved under a
     /// new name because v0.2-v0.4 wrote `storeApps: false`, their default, for every user.
@@ -72,7 +72,7 @@ impl Default for Settings {
             theme: ThemePreference::System,
             history_enabled: true,
             launcher_shortcut: DEFAULT_SHORTCUT.to_string(),
-            glass_effect: false,
+            glass_effect: true,
             store_apps: true,
             language: LanguagePreference::System,
             file_search: true,
@@ -103,7 +103,7 @@ pub fn settings_from_json(value: &Value) -> Settings {
     {
         s.launcher_shortcut = shortcut;
     }
-    if let Some(b) = obj.get("glassEffect").and_then(Value::as_bool) {
+    if let Some(b) = obj.get("glassLook").and_then(Value::as_bool) {
         s.glass_effect = b;
     }
     if let Some(b) = obj.get("microsoftStoreApps").and_then(Value::as_bool) {
@@ -588,11 +588,6 @@ pub fn resolve_startup_guarded(
     }
 }
 
-/// Mica is only available on Windows 11 (build 22000 and later). Unknown build = no.
-pub fn supports_glass(windows_build: Option<u32>) -> bool {
-    windows_build.is_some_and(|b| b >= WINDOWS_11_FIRST_BUILD)
-}
-
 /// Thread-safe settings with file persistence. Registered in memory when the app is
 /// built and attached to its file in `setup`, like `LaunchHistoryStore`.
 #[derive(Debug)]
@@ -743,11 +738,16 @@ mod tests {
     }
 
     #[test]
-    fn glass_needs_windows_11() {
-        assert!(!supports_glass(None));
-        assert!(!supports_glass(Some(19045)));
-        assert!(supports_glass(Some(22000)));
-        assert!(supports_glass(Some(26100)));
+    fn glass_is_on_by_default_and_ignores_the_old_default() {
+        let read = |v: Value| settings_from_json(&json!({ "settings": v })).glass_effect;
+        assert!(Settings::default().glass_effect);
+        assert!(read(json!({ "glassEffect": false })));
+        assert!(!read(json!({ "glassLook": false })));
+        let off = Settings {
+            glass_effect: false,
+            ..Settings::default()
+        };
+        assert!(!read(serde_json::to_value(&off).unwrap()));
     }
 
     #[test]
@@ -758,14 +758,14 @@ mod tests {
                 "theme": "purple",
                 "historyEnabled": false,
                 "launcherShortcut": "shift+a",
-                "glassEffect": true,
+                "glassLook": false,
                 "unknownFutureField": 42
             }
         }));
         assert_eq!(s.theme, ThemePreference::System);
         assert!(!s.history_enabled);
         assert_eq!(s.launcher_shortcut, DEFAULT_SHORTCUT);
-        assert!(s.glass_effect);
+        assert!(!s.glass_effect);
     }
 
     #[test]
