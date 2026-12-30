@@ -44,7 +44,7 @@ import { emojiQuery, loadEmoji, type EmojiList } from './emoji';
 import { GlyphTile } from './GlyphTile';
 import { copyQrPicture, QrPanel } from './QrPanel';
 import { MusicPanel, useMusic } from './MusicPanel';
-import { isFocusQuery, formatSpace, needsFacts, needsLevels, needsSpace, quickGroups, quickItemKey, type QuickItem, type QuickTools } from './quickItems';
+import { installQuery, isFocusQuery, formatSpace, needsFacts, needsLevels, needsSpace, quickGroups, quickItemKey, type InstallAnswer, type QuickItem, type QuickTools } from './quickItems';
 import { describeQuickItem, type RowText } from './quickRows';
 import { PreviewPane } from './PreviewPane';
 import { TakeoffPanel } from './TakeoffPanel';
@@ -62,6 +62,7 @@ export const MAX_RECENT_RESULTS = 5;
 const MAX_WINDOW_RESULTS = 4;
 /** Pause in typing before files are searched. */
 const FILE_SEARCH_DELAY_MS = 80;
+const INSTALL_SEARCH_DELAY_MS = 600;
 
 export interface LauncherAction {
   id: string;
@@ -516,6 +517,7 @@ export function LauncherApp() {
   const [settings, setSettings] = useState<SettingsDto | null>(null);
   const [clips, setClips] = useState<ClipDto[]>([]);
   /** What waits for an answer before it is done. */
+  const [installs, setInstalls] = useState<InstallAnswer | null>(null);
   const [confirming, setConfirming] = useState<Question | null>(null);
   /** The question about clipboard history was opened from its row. */
   const [askingClipboard, setAskingClipboard] = useState(false);
@@ -718,6 +720,25 @@ export function LauncherApp() {
       .then((s) => Array.isArray(s?.biggest) && setSpace(s))
       .catch((err) => setNotice({ title: t('This didn\'t work'), detail: IpcError.fromResponse(err).message }));
   }, [wantsSpace]);
+  const appInstalls = settings?.appInstalls ?? false;
+  const wantsInstalls = appInstalls && installQuery(query) !== null && installs?.query !== query.trim();
+  useEffect(() => {
+    if (!wantsInstalls) return;
+    let isCurrent = true;
+    const text = query.trim();
+    const words = installQuery(text);
+    // winget uses the internet, so it waits until the user stopped typing.
+    const timer = setTimeout(() => {
+      (words ? deskpilotApi.searchInstallable(words) : deskpilotApi.listAppUpdates())
+        .then((apps) => ({ query: text, apps: Array.isArray(apps) ? apps : [] }))
+        .catch((err) => ({ query: text, error: IpcError.fromResponse(err).message }))
+        .then((answer) => isCurrent && setInstalls(answer));
+    }, INSTALL_SEARCH_DELAY_MS);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [wantsInstalls, query]);
   const wantsEmoji = quickTools && !emoji && emojiQuery(query) !== null;
   useEffect(() => {
     if (wantsEmoji) loadEmoji().then(setEmoji, () => {});
@@ -752,13 +773,14 @@ export function LauncherApp() {
         levels,
         facts,
         space,
+        installs: appInstalls ? installs : undefined,
         bookmarks: filesPending ? [] : files.bookmarks,
         emoji,
         now,
       }),
     // Group labels and search words depend on the language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, apps, history, preferences, windows, files, filesPending, clips, settings, language, saved, quickTools, timers, previousWindow, levels, facts, space, emoji, now]
+    [query, apps, history, preferences, windows, files, filesPending, clips, settings, language, saved, quickTools, timers, previousWindow, levels, facts, space, appInstalls, installs, emoji, now]
   );
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const safeIndex = flat.length ? Math.min(activeIndex, flat.length - 1) : 0;
@@ -1088,6 +1110,24 @@ export function LauncherApp() {
       case 'color':
         void copyResult(item.color);
         return;
+      case 'install-note':
+        return;
+      case 'install': {
+        const { apps: chosen, isUpdate } = item;
+        const name = chosen.length > 1 ? t('{0} apps', chosen.length) : chosen[0].name;
+        ask({
+          title: isUpdate ? t('Update {0}?', name) : t('Install {0}?', name),
+          detail: t('winget, from Microsoft, downloads it from its maker. By going on you accept its licence.'),
+          label: isUpdate ? t('Update') : t('Install'),
+          run: () => {
+            setInstalls(null);
+            void openWith(quickItemKey(item), t('This didn\'t work'), () =>
+              deskpilotApi.installApps(chosen.map((a) => a.id), isUpdate, true)
+            ).finally(stopConfirming);
+          },
+        });
+        return;
+      }
       case 'recycle-all':
         askToRecycle(item.files);
         return;

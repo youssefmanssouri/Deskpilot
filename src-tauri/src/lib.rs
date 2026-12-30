@@ -55,6 +55,8 @@ pub fn run() {
         .manage(crate::core::bookmarks::BookmarkStore::default())
         .manage(commands::screen_tools::ScreenCopy::default())
         .manage(commands::batch_files::BatchStore::default())
+        .manage(commands::app_installs::InstallStore::default())
+        .manage(core::winget::WingetStore::default())
         .manage(TimerStore::default())
         .manage(commands::timers::TimerClock::default())
         .manage(commands::clipboard::ClipboardWatch::default())
@@ -75,8 +77,10 @@ pub fn run() {
                     commands::timers::stop_focus(window.app_handle());
                 } else if window.label() == commands::timers::TIMER_WINDOW_LABEL {
                     commands::timers::dismiss_rung(window.app_handle());
-                } else if window.label() == commands::screen_tools::SCREEN_WINDOW_LABEL {
-                    // Closes; its picture is dropped below.
+                } else if window.label() == commands::screen_tools::SCREEN_WINDOW_LABEL
+                    || window.label() == commands::app_installs::INSTALL_WINDOW_LABEL
+                {
+                    // Closes; the picture of the screen is dropped below.
                 } else {
                     tray::handle_close_requested(&state, window, api);
                 }
@@ -255,6 +259,12 @@ pub fn run() {
             commands::batch_files::preview_batch,
             commands::batch_files::run_batch,
             commands::batch_files::undo_batch,
+            commands::app_installs::search_installable,
+            commands::app_installs::list_app_updates,
+            commands::app_installs::get_install_job,
+            commands::app_installs::install_apps,
+            commands::app_installs::close_install_window,
+            commands::app_installs::set_app_installs,
             commands::pictures::copy_picture,
             commands::pictures::save_picture,
             commands::quick_tools::set_pip_outfit,

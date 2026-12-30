@@ -34,6 +34,8 @@ import type {
   PipOutfit,
   FilePreviewDto,
   BatchFilesDto,
+  WingetAppDto,
+  InstallJobDto,
   BatchChangeDto,
   BatchResultDto,
   ScreenTool,
@@ -479,6 +481,31 @@ export const deskpilotApi = {
 
   setFilePreviews(enabled: boolean): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_file_previews', { enabled });
+  },
+
+  /** Asks winget, which uses the internet. */
+  searchInstallable(words: string): Promise<WingetAppDto[]> {
+    return invokeSafe<WingetAppDto[]>('search_installable', { words });
+  },
+
+  listAppUpdates(): Promise<WingetAppDto[]> {
+    return invokeSafe<WingetAppDto[]>('list_app_updates');
+  },
+
+  installApps(ids: string[], isUpdate: boolean, confirmed: boolean): Promise<void> {
+    return invokeSafe<void>('install_apps', { ids, isUpdate, confirmed });
+  },
+
+  getInstallJob(): Promise<InstallJobDto | null> {
+    return invokeSafe<InstallJobDto | null>('get_install_job');
+  },
+
+  closeInstallWindow(): Promise<void> {
+    return invokeSafe<void>('close_install_window');
+  },
+
+  setAppInstalls(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_app_installs', { enabled });
   },
 
   getBatchFiles(): Promise<BatchFilesDto> {

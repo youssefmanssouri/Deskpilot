@@ -1,3 +1,4 @@
+pub mod app_installs;
 pub mod applications;
 pub mod batch_files;
 pub mod bookmarks;

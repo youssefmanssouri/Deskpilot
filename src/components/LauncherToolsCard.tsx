@@ -21,7 +21,7 @@ interface LauncherToolsCardProps {
 /** Switches of the launcher's optional tools. */
 export function LauncherToolsCard({ settings, busy, run, notice, error }: LauncherToolsCardProps) {
   const [choosing, setChoosing] = useState(false);
-  const { clipboardHistory, clipboardCount, clipboardKept, pcCommands, webSearch, searchEngine, workspaces, conversions, quickTools, bookmarks, filePreviews } = settings;
+  const { clipboardHistory, clipboardCount, clipboardKept, pcCommands, webSearch, searchEngine, workspaces, conversions, quickTools, bookmarks, filePreviews, appInstalls } = settings;
 
   const toggle = (id: string, label: string, help: string, on: boolean, change: () => void) => (
     <div className="settings-row">
@@ -156,6 +156,13 @@ export function LauncherToolsCard({ settings, busy, run, notice, error }: Launch
         t('Shows the selected picture, PDF or text next to the results. Only that file is read, on this PC.'),
         filePreviews,
         () => void run(() => deskpilotApi.setFilePreviews(!filePreviews))
+      )}
+      {toggle(
+        'app-installs',
+        t('Install apps by typing'),
+        t('Type “install” and a name, or “update”. Your words go to winget, the app installer of Windows, which uses the internet.'),
+        appInstalls,
+        () => void run(() => deskpilotApi.setAppInstalls(!appInstalls))
       )}
       {toggle(
         'workspaces',

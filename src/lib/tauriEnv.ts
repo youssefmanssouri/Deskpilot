@@ -8,6 +8,7 @@ export const SHORTCUT_CHANGED_EVENT = 'deskpilot://shortcut-changed';
 export const LAUNCHER_SHOWN_EVENT = 'deskpilot://launcher-shown';
 export const SETTINGS_CHANGED_EVENT = 'deskpilot://settings-changed';
 export const BATCH_PROGRESS_EVENT = 'deskpilot://batch-progress';
+export const INSTALL_CHANGED_EVENT = 'deskpilot://install-changed';
 export const TIMERS_CHANGED_EVENT = 'deskpilot://timers-changed';
 
 /**

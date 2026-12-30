@@ -17,6 +17,7 @@ import type {
   ScreenTool,
   SizedFileDto,
   SnippetDto,
+  WingetAppDto,
   TimerDto,
   WorkspaceDto,
 } from '../lib/ipc';
@@ -73,12 +74,25 @@ export type QuickItem =
   | { kind: 'screen'; tool: ScreenTool }
   /** A colour picked before. */
   | { kind: 'color'; color: string }
+  /** Installs or updates apps with winget. */
+  | { kind: 'install'; apps: WingetAppDto[]; isUpdate: boolean }
+  /** Says what winget is doing, or why it couldn't. */
+  | { kind: 'install-note'; text: string }
   /** Moves all old downloads to the Recycle Bin. */
   | { kind: 'recycle-all'; files: SizedFileDto[] };
 
 export type SpacePart = 'recycle-bin' | 'downloads' | 'temporary';
 
+/** What winget answered to `query`. */
+export interface InstallAnswer {
+  query: string;
+  apps?: WingetAppDto[];
+  error?: string;
+}
+
 export interface QuickTools {
+  /** Undefined while installing by typing is off; null until winget answered. */
+  installs?: InstallAnswer | null;
   workspaces?: WorkspaceDto[];
   snippets?: SnippetDto[];
   conversions?: boolean;
@@ -166,6 +180,28 @@ function factQuery(q: string): keyof typeof FACT_WORDS | null {
 
 const CLEAN_WORDS = ['clean', 'clean up', 'cleanup', 'clean disk', 'free up space', 'nettoyer', 'nettoyage', 'faire de la place', 'liberer de l’espace', "liberer de l'espace"];
 const DOWNLOADS_WORDS = ['clean downloads', 'old downloads', 'nettoyer telechargements', 'anciens telechargements'];
+
+const UPDATE_WORDS = ['update', 'updates', 'update apps', 'app updates', 'upgrade', 'mise a jour', 'mises a jour', 'mettre a jour'];
+
+/** The app to install, '' for updates, or null for other queries. */
+export function installQuery(query: string): string | null {
+  const words = /^(?:install|installer)\s+(\S.+)$/i.exec(query.trim())?.[1];
+  return words ?? (UPDATE_WORDS.includes(foldText(query.trim()).replace(/\s+/g, ' ')) ? '' : null);
+}
+
+function installGroup(query: string, answer: InstallAnswer | null): LauncherGroup | null {
+  const words = installQuery(query);
+  if (words === null) return null;
+  const isUpdate = words === '';
+  const label = isUpdate ? t('Update') : t('Install an app');
+  const note = (text: string): LauncherGroup => ({ label, items: [{ kind: 'install-note', text }] });
+  if (answer?.query !== query.trim()) return note(isUpdate ? t('Asking winget for updates…') : t('Asking winget for “{0}”…', words));
+  if (answer.error) return note(answer.error);
+  const apps = answer.apps ?? [];
+  if (!apps.length) return note(isUpdate ? t('All your apps are up to date.') : t('winget doesn’t know “{0}”.', words));
+  const items: QuickItem[] = apps.map((app) => ({ kind: 'install', apps: [app], isUpdate }));
+  return { label, items: apps.length > 1 && isUpdate ? [{ kind: 'install', apps, isUpdate }, ...items] : items };
+}
 
 export function needsSpace(query: string): boolean {
   const q = foldText(query.trim()).replace(/\s+/g, ' ');
@@ -352,6 +388,8 @@ export function quickGroups(query: string, tools: QuickTools): QuickGroups {
     const items = [...exact, ...partial].map((s) => siteRow(s));
     if (items.length) (exact.length ? first : afterApps).push({ label: t('Your websites'), items });
   }
+  const install = tools.installs === undefined ? null : installGroup(query, tools.installs);
+  if (install) first.push(install);
   if (!tools.quickTools) return { first, afterApps };
 
   const answer = (label: string, a: Answer): LauncherGroup => ({ label, items: [{ kind: 'answer', answer: a }] });
@@ -475,6 +513,8 @@ export function quickItemKey(item: QuickItem): string {
       return item.snippet.id;
     case 'answer':
       return item.answer.id;
+    case 'install':
+      return `install-${item.apps.length > 1 ? 'all' : item.apps[0].id}`;
     case 'layout':
       return `layout-${item.layout.id}`;
     case 'emoji':
@@ -496,6 +536,7 @@ export function quickItemKey(item: QuickItem): string {
     case 'space':
       return `space-${item.part}`;
     case 'recycle-all':
+    case 'install-note':
     case 'site-new':
     case 'focus-start':
     case 'reminder-add':

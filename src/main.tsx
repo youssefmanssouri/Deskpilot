@@ -11,11 +11,12 @@ import App from "./App";
 import { LauncherApp } from "./launcher/LauncherApp";
 import { FocusWindow } from "./launcher/FocusWindow";
 import { TimerWindow } from "./launcher/TimerWindow";
+import { InstallWindow } from "./launcher/InstallWindow";
 import { ScreenWindow } from "./screen/ScreenWindow";
 
-// The same bundle serves five windows: the main window, the quick launcher (declared in
-// tauri.conf.json with url "index.html?window=launcher") the window shown when a timer ends and
-// the clock of a focus time, and the tools shown over a copy of the screen.
+// The same bundle serves six windows: the main window, the quick launcher (declared in
+// tauri.conf.json with url "index.html?window=launcher"), the window shown when a timer ends,
+// the clock of a focus time, the tools shown over a copy of the screen and the install window.
 applyCachedAppearance();
 startSky();
 applyCachedLanguage();
@@ -25,6 +26,7 @@ const WINDOWS: Record<string, React.ReactNode> = {
   timer: <TimerWindow />,
   focus: <FocusWindow />,
   screen: <ScreenWindow />,
+  install: <InstallWindow />,
 };
 
 const page = new URLSearchParams(window.location.search).get("window");

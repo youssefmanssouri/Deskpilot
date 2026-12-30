@@ -19,6 +19,7 @@ pub mod shell_open;
 pub mod system_provider;
 pub mod updater;
 pub mod window_layout;
+pub mod winget;
 
 pub use app_windows::{OpenWindow, list_open_windows, switch_to_window};
 pub use application_discovery::{RawDiscoveredEntry, WindowsApplicationScanner};
@@ -58,3 +59,4 @@ pub use updater::{
     clear_downloads, download_installer, fetch_small, is_installed_copy, start_installer,
 };
 pub use window_layout::{is_on_top, move_window, set_on_top};
+pub use winget::{winget_install, winget_list};

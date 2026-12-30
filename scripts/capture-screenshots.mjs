@@ -8,7 +8,7 @@
 //   node scripts/capture-screenshots.mjs <path-to-deskpilot.exe> <output-dir>
 
 import { spawn, execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -499,7 +499,7 @@ async function checkQuickTools(browser, launcher) {
   expect(/^\d+\.\d+\.\d+\.\d+$/.test(facts.networkAddress), 'network address', facts);
 
   // A timer rings in its own window, which closes when it is answered.
-  await good('starting a timer', 'start_timer', { seconds: 2, label: 'tea' });
+  await good('starting a timer', 'start_timer', { seconds: 2, label: 'tea', focus: false });
   const timerPage = () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('window=timer'));
   for (let i = 0; i < 40 && !timerPage(); i++) await sleep(250);
   const page = timerPage();
@@ -528,7 +528,7 @@ async function showQuickTools(launcher, input) {
   await call('save_workspace', { id: workspace.id, word: 'work', name: 'Work', itemIds: [...wanted, folder.id] });
   await call('save_snippet', { id: null, word: 'thanks', name: 'Mail reply: thank you', text: 'Hi, thank you for your message. I will get back to you tomorrow.' });
   await call('add_note', { text: 'Ask about the summer dates' });
-  await call('start_timer', { seconds: 1450, label: 'Stand up and stretch' });
+  await call('start_timer', { seconds: 1450, label: 'Stand up and stretch', focus: false });
   await launcher.reload();
   await input.waitFor({ timeout: 15_000 });
   await sleep(1500);
@@ -561,6 +561,318 @@ async function showQuickTools(launcher, input) {
   await shot(launcher, 'real_quick_takeoff.png', { atOnce: true });
   await launcher.getByText('Work is taking off').waitFor({ state: 'detached', timeout: 30_000 });
   console.log('check passed: the workspace opened from the launcher');
+}
+
+/** One page that says "Total 460", written by hand so that nothing has to be installed. */
+function samplePdf() {
+  const text = 'BT /F1 34 Tf 60 740 Td (Invoice) Tj /F1 16 Tf 0 -50 Td (Website design   400) Tj 0 -26 Td (Hosting, 1 year   60) Tj 0 -40 Td (Total   460) Tj ET';
+  const parts = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const places = parts.map((part, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${part}\nendobj\n`;
+    return `${String(at).padStart(10, '0')} 00000 n \n`;
+  });
+  const table = pdf.length;
+  return `${pdf}xref\n0 6\n0000000000 65535 f \n${places.join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
+}
+
+/** The features of v0.11. Every part runs, so one run tells everything that fails. */
+async function checkV11(browser, main, launcher, input) {
+  const { call, expect, windowNamed } = toolsFor(launcher);
+  const good = async (what, cmd, args) => {
+    const result = await call(cmd, args);
+    expect(!result.error, what, result);
+    return result.value;
+  };
+  const part = async (name, run) => {
+    try {
+      await run();
+    } catch (err) {
+      checksFailed = true;
+      console.error(`${name}: ${err.message}`);
+    }
+  };
+  const look = async (query, name) => {
+    await input.fill(query);
+    await sleep(1000);
+    await shot(launcher, `real_v11_${name}.png`);
+  };
+  const fresh = async () => {
+    await launcher.reload();
+    await input.waitFor({ timeout: 15_000 });
+    await sleep(1500);
+  };
+  const pageOf = async (kind) => {
+    const find = () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes(`window=${kind}`));
+    for (let i = 0; i < 60 && !find(); i++) await sleep(250);
+    expect(find(), `the ${kind} window opens`, '');
+    return find();
+  };
+  const gone = async (kind) => {
+    const isOpen = () => browser.contexts().flatMap((c) => c.pages()).some((p) => p.url().includes(`window=${kind}`));
+    for (let i = 0; i < 40 && isOpen(); i++) await sleep(250);
+    expect(!isOpen(), `the ${kind} window closes`, '');
+  };
+  const clipboard = () => powershell('[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard -Raw').trim();
+
+  await part('websites', async () => {
+    const items = await good('saving a website', 'save_site', { id: null, word: 'amazon', name: 'Amazon', url: 'https://www.amazon.com/s?k={words}' });
+    await call('save_site', { id: null, word: 'bank', name: 'My bank', url: 'https://bank.example/' });
+    expect(items.sites[0].word === 'amazon', 'its word is saved', items.sites);
+    await good('opening it with words', 'open_site', { id: items.sites[0].id, words: 'desk lamp' });
+    await fresh();
+    await look('amazon desk lamp', 'site');
+  });
+
+  await part('bookmarks', async () => {
+    const folder = join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'User Data', 'Default');
+    mkdirSync(folder, { recursive: true });
+    const page = (name, url) => ({ type: 'url', name, url });
+    const children = [page('Lasagna, the easy way', 'https://recipes.example/lasagna'), page('Lasagna without oven', 'https://recipes.example/pan')];
+    writeFileSync(join(folder, 'Bookmarks'), JSON.stringify({
+      roots: { bookmark_bar: { type: 'folder', name: 'Bookmarks bar', children: [{ type: 'folder', name: 'Cooking', children }] } },
+    }));
+    await good('reading bookmarks', 'refresh_bookmarks');
+    const found = await good('searching bookmarks', 'search_bookmarks', { query: 'lasagna' });
+    expect(found.length === 2 && found[0].place.includes('Cooking'), 'bookmarks of Chrome are found', found);
+    await fresh();
+    await look('lasagna', 'bookmarks');
+  });
+
+  await part('file preview', async () => {
+    writeFileSync(join(documents, 'Invoice March.pdf'), samplePdf(), 'latin1');
+    powershell(`${FORMS} $b = New-Object System.Drawing.Bitmap 1600, 1000
+      $g = [System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::SteelBlue)
+      $g.FillEllipse([System.Drawing.Brushes]::Gold, 1100, 120, 260, 260); $g.FillRectangle([System.Drawing.Brushes]::SeaGreen, 0, 700, 1600, 300)
+      foreach ($n in 1..3) { $b.Save("${documents}\\Invoice photo $n.png") }`);
+    await good('reading the folders again', 'refresh_file_index');
+    const files = await good('searching', 'search_files', { query: 'invoice' });
+    const id = (name) => files.find((f) => f.name === name).id;
+    const pdf = await good('previewing a PDF', 'get_file_preview', { fileId: id('Invoice March.pdf') });
+    expect(pdf.pages === 1 && pdf.extension === 'pdf', 'its pages are counted', pdf);
+    const size = (fileId) => launcher.evaluate(async (f) => {
+      const bytes = await window.__TAURI_INTERNALS__.invoke('get_file_picture', { fileId: f });
+      const picture = await createImageBitmap(new Blob([bytes]));
+      return [picture.width, picture.height];
+    }, fileId);
+    expect((await size(id('Invoice March.pdf')))[0] === 1200, 'its first page is drawn', await size(id('Invoice March.pdf')));
+    expect((await size(id('Invoice photo 1.png')))[0] === 1200, 'a picture is drawn', '');
+    const notes = await good('searching', 'search_files', { query: 'budget 2026' });
+    const text = await good('previewing a text', 'get_file_preview', { fileId: notes[0].id });
+    expect(text.text.startsWith('Sample file'), 'its text is shown', text);
+    await fresh();
+    await look('invoice march', 'preview');
+    await input.fill('invoice');
+    await sleep(1000);
+    await input.press('ArrowDown');
+    await sleep(800);
+    await input.press(' ');
+    await sleep(500);
+    await shot(launcher, 'real_v11_preview_big.png');
+  });
+
+  await part('many files', async () => {
+    await main.getByRole('button', { name: 'Files', exact: true }).click();
+    pressShortcut();
+    await sleep(1000);
+    await call('show_main_window', { view: 'files', applicationId: null });
+    await sleep(1200);
+    let picked;
+    const picking = call('pick_batch_files').then((result) => (picked = result));
+    await sleep(2500);
+    // File names with spaces are typed in quotes; the first one carries the folder.
+    copyText([1, 2, 3].map((n) => `"${join(documents, `Invoice photo ${n}.png`)}"`).join(' '));
+    powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('^v')`);
+    await sleep(800);
+    photographScreen('real_screen_files.png');
+    for (let i = 0; i < 3 && !picked; i++) {
+      powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')`);
+      await Promise.race([picking, sleep(2000)]);
+    }
+    expect(picked?.value?.names.length === 3 && picked.value.allPictures, 'picking files', picked ?? 'the dialog is still open');
+    await main.getByRole('button', { name: 'Home', exact: true }).click();
+    await main.getByRole('button', { name: 'Files', exact: true }).click();
+    await main.getByLabel('New name', { exact: true }).fill('Holiday');
+    await main.getByLabel('Picture type').selectOption('jpg');
+    await main.getByLabel('Picture size').selectOption('800');
+    await main.getByText('Holiday 3.jpg').waitFor({ timeout: 5000 });
+    await shot(main, 'real_v11_files.png');
+    await main.getByRole('button', { name: 'Change 3 files' }).click();
+    await main.getByText('Your originals are kept.').first().waitFor({ timeout: 20_000 });
+    await main.getByText('3 files changed.').waitFor({ timeout: 20_000 });
+    const made = join(documents, 'Holiday 1.jpg');
+    const width = powershell(`${FORMS} $p = [System.Drawing.Image]::FromFile('${made}'); $p.Width; $p.Dispose()`).trim();
+    expect(width === '800' && existsSync(join(documents, 'Invoice photo 1.png')), 'smaller pictures were made, originals kept', width);
+    await main.getByRole('button', { name: 'Undo last time' }).click();
+    await main.getByText('Everything is as it was.').waitFor({ timeout: 10_000 });
+    expect(!existsSync(made), 'undo takes them away', made);
+  });
+
+  await part('reminders', async () => {
+    const now = Date.now();
+    await good('adding a reminder', 'add_reminder', { text: 'call mum', dueAtMs: now + 26 * 3600_000, repeat: 'never' });
+    await good('adding one for now', 'add_reminder', { text: 'pay the bill', dueAtMs: now + 5000, repeat: 'never' });
+    const page = await pageOf('timer');
+    await page.getByText('Pay the bill').waitFor({ timeout: 10_000 });
+    await shot(page, 'real_v11_reminder.png', { atOnce: true });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await gone('timer');
+    await fresh();
+    await look('remind me tomorrow at 9 to water the plants', 'remind');
+  });
+
+  await part('focus', async () => {
+    const [timer] = await good('starting a focus time', 'start_timer', { seconds: 1500, label: '', focus: true }).then((l) => l.filter((t) => t.kind === 'focus'));
+    const page = await pageOf('focus');
+    await sleep(1500);
+    await shot(page, 'real_v11_focus.png', { atOnce: true });
+    photographScreen('real_screen_focus.png');
+    await good('stopping it', 'remove_timer', { id: timer.id });
+    await gone('focus');
+    await look('focus 25', 'focus_row');
+  });
+
+  await part('on top', async () => {
+    const notepad = await windowNamed(/Paste here/);
+    for (const onTop of [true, false]) {
+      await good('changing a window', 'set_window_on_top', { windowId: notepad.id, onTop });
+      await sleep(400);
+      expect((await windowNamed(/Paste here/)).onTop === onTop, `always on top: ${onTop}`, '');
+    }
+  });
+
+  await part('music', async () => {
+    const music = await good('asking what is playing', 'get_music');
+    console.log('playing:', JSON.stringify(music));
+    await look('music', 'music');
+  });
+
+  await part('disk space', async () => {
+    const old = join(downloads, 'Old trip video.mp4');
+    writeFileSync(old, Buffer.alloc(40 * 1024 * 1024));
+    const longAgo = new Date(Date.now() - 200 * 24 * 3600_000);
+    utimesSync(old, longAgo, longAgo);
+    const space = await good('looking for space', 'get_disk_space');
+    const found = space.oldDownloads.find((f) => f.name === 'Old trip video.mp4');
+    expect(found, 'an old download is found', space.oldDownloads);
+    const no = await call('recycle_files', { fileIds: [found.id], confirmed: false });
+    expect(no.error?.code === 'PERMISSION_DENIED' && existsSync(old), 'it needs a confirmation', no);
+    await fresh();
+    await look('clean', 'clean');
+    const again = (await good('looking again', 'get_disk_space')).oldDownloads.find((f) => f.name === 'Old trip video.mp4');
+    await good('recycling it', 'recycle_files', { fileIds: [again.id], confirmed: true });
+    expect(!existsSync(old), 'it left the Downloads folder', old);
+    expect((await good('looking at the bin', 'get_disk_space')).recycleBin.count > 0, 'it is in the Recycle Bin', '');
+  });
+
+  // The tools over a copy of the screen, with Notepad showing something to read.
+  writeFileSync(join(documents, 'Room.txt'), 'The meeting is in room 204 on Thursday\r\n'.repeat(8));
+  await call('refresh_file_index');
+  const [room] = (await call('search_files', { query: 'room' })).value;
+  await call('open_file', { fileId: room.id });
+  const pad = await windowNamed(/Room/);
+  await call('hide_launcher');
+  await call('move_window', { windowId: pad.id, layout: 'left' });
+  await call('switch_to_window', { windowId: pad.id });
+  await sleep(1500);
+  const tool = async (name) => {
+    await good(`starting ${name}`, 'start_screen_tool', { tool: name });
+    const page = await pageOf('screen');
+    await page.locator('canvas').first().waitFor({ timeout: 10_000 });
+    await sleep(1500);
+    return page;
+  };
+  const drag = async (page, x1, y1, x2, y2) => {
+    await page.mouse.move(x1, y1);
+    await page.mouse.down();
+    await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2);
+    await page.mouse.move(x2, y2);
+    await page.mouse.up();
+  };
+
+  await part('colour picker', async () => {
+    const page = await tool('color');
+    await page.mouse.move(300, 400);
+    await sleep(400);
+    photographScreen('real_screen_color.png');
+    await page.mouse.click(300, 400);
+    await gone('screen');
+    expect(/^#[0-9A-F]{6}$/i.test(clipboard()), 'the colour is copied', clipboard());
+  });
+  await part('text from the screen', async () => {
+    const page = await tool('text');
+    await drag(page, 4, 40, 500, 300);
+    await page.getByText('Copied').waitFor({ timeout: 20_000 });
+    await shot(page, 'real_v11_text.png', { atOnce: true });
+    expect(/room 204/i.test(clipboard()), 'the text is copied', clipboard());
+    await call('close_screen_tool');
+    await gone('screen');
+  });
+  await part('screenshot', async () => {
+    const page = await tool('screenshot');
+    await drag(page, 10, 10, 500, 350);
+    await page.getByRole('button', { name: 'Arrow' }).click();
+    await drag(page, 420, 300, 200, 120);
+    await sleep(400);
+    photographScreen('real_screen_screenshot.png');
+    await page.getByRole('button', { name: 'Copy', exact: true }).click();
+    await sleep(2000);
+    const size = powershell(`${FORMS} $p = [System.Windows.Forms.Clipboard]::GetImage(); "$($p.Width)x$($p.Height)"`).trim();
+    expect(size === '490x340', 'the picture is copied', size);
+    await call('close_screen_tool');
+  });
+  await call('close_screen_tool');
+
+  await part('outfits and the week', async () => {
+    await good('dressing Pip', 'set_pip_outfit', { outfit: 'aviator' });
+    await main.getByRole('button', { name: 'Home', exact: true }).click();
+    await main.getByRole('button', { name: 'Dress Pip' }).click();
+    await sleep(700);
+    await shot(main, 'real_v11_outfits.png');
+    await main.keyboard.press('Escape');
+    await main.getByRole('button', { name: 'My week' }).click();
+    await sleep(1000);
+    await shot(main, 'real_v11_week.png');
+    await main.keyboard.press('Escape');
+  });
+
+  await part('installing apps', async () => {
+    await fresh();
+    await input.fill('install jq');
+    await launcher.getByText('from winget').first().waitFor({ timeout: 60_000 }).catch(() => {});
+    await shot(launcher, 'real_v11_install.png');
+    const apps = await good('searching winget', 'search_installable', { words: 'jq' });
+    expect(apps.some((a) => a.id === 'jqlang.jq'), 'winget finds jq', apps);
+    await good('starting it', 'install_apps', { ids: ['jqlang.jq'], isUpdate: false, confirmed: true });
+    const page = await pageOf('install');
+    await sleep(300);
+    await shot(page, 'real_v11_installing.png', { atOnce: true });
+    let job;
+    const seen = new Set();
+    for (let i = 0; i < 600; i++) {
+      job = (await call('get_install_job')).value;
+      seen.add(job.percent);
+      if (job.isDone) break;
+      await sleep(200);
+    }
+    console.log('percent shown:', [...seen].join(' '));
+    expect(job.isDone && !job.failed.length, 'winget installed it', job);
+    await sleep(500);
+    await shot(page, 'real_v11_installed.png', { atOnce: true });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await gone('install');
+    const updates = await good('asking for updates', 'list_app_updates');
+    console.log('updates:', JSON.stringify(updates.slice(0, 4)));
+    const other = await call('install_apps', { ids: ['Some.Other'], isUpdate: false, confirmed: true });
+    expect(other.error?.code === 'INVALID_INPUT', 'only apps that were shown can be installed', other);
+  });
 }
 
 let checksFailed = false;
@@ -742,6 +1054,11 @@ try {
     await launcher.reload();
     const input = launcher.getByRole('combobox').or(launcher.locator('input')).first();
     await input.waitFor({ timeout: 15_000 });
+    // A new user sees the welcome tour first.
+    await launcher.getByText('Hi, I’m Pip!').waitFor({ timeout: 10_000 });
+    await shot(launcher, 'real_v11_tour.png');
+    await launcher.getByRole('button', { name: 'Skip the tour' }).click();
+    await launcher.getByText('Hi, I’m Pip!').waitFor({ state: 'detached', timeout: 5000 });
     await input.fill(opened[0] ? opened[0].split(' ')[0] : 'win');
     await launcher.waitForFunction(() => document.querySelectorAll('canvas.app-icon-canvas').length >= 1, null, { timeout: 20_000 });
     await sleep(800);
@@ -861,6 +1178,10 @@ try {
       checksFailed = true;
       console.error(err.message);
     }
+    await checkV11(browser, main, launcher, input).catch((err) => {
+      checksFailed = true;
+      console.error(err.message);
+    });
     await launcher.reload();
     await input.waitFor({ timeout: 15_000 });
     await sleep(1500);
@@ -901,7 +1222,8 @@ try {
     }
     console.log(`launcher demo: ${used} queries, ${frame} frames`);
   } catch (err) {
-    console.log('launcher screenshot skipped:', err.message);
+    checksFailed = true;
+    console.error('launcher screenshots stopped:', err.message);
   }
 
   // Last, because nothing can be seen on a locked screen.

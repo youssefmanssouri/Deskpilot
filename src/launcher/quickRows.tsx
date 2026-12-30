@@ -212,6 +212,22 @@ export function describeQuickItem(
         ),
       };
     }
+    case 'install': {
+      const [app] = item.apps;
+      const isAll = item.apps.length > 1;
+      return {
+        tile: <GlyphTile path={ICONS.download} />,
+        name: isAll ? t('Update all {0} apps', item.apps.length) : app.name,
+        meta: isAll
+          ? item.apps.map((a) => a.name).join(', ')
+          : item.isUpdate
+            ? t('Version {0} is ready', app.version)
+            : t('{0}, from winget', app.publisher),
+        hint: item.isUpdate ? t('Update ⏎') : t('Install ⏎'),
+      };
+    }
+    case 'install-note':
+      return { tile: <GlyphTile path={ICONS.download} />, name: item.text, hint: '' };
     case 'recycle-all': {
       const bytes = item.files.reduce((sum, f) => sum + f.bytes, 0);
       return {

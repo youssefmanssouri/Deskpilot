@@ -586,3 +586,36 @@ describe('the preview', () => {
     expect(input().value).toBe('invoice');
   });
 });
+
+describe('installing apps', () => {
+  const vlc = { id: 'VideoLAN.VLC', name: 'VLC media player', publisher: 'VideoLAN', version: '3' };
+  const on = { get_settings: () => ({ ...settings, appInstalls: true }) };
+
+  it('asks winget once the user stopped typing, and installs only after a yes', async () => {
+    await open({ ...on, search_installable: () => [vlc] });
+    await type('install v');
+    await type('install vlc');
+    expect(screen.getByText('Asking winget for “vlc”…')).toBeTruthy();
+    expect(await screen.findByText('VLC media player', {}, { timeout: 2000 })).toBeTruthy();
+    expect(calls('search_installable')).toEqual([{ words: 'vlc' }]);
+    await press('Enter');
+    expect(calls('install_apps')).toEqual([]);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Install' })));
+    expect(calls('install_apps')).toEqual([{ ids: ['VideoLAN.VLC'], isUpdate: false, confirmed: true }]);
+  });
+
+  it('never asks winget when it is off, and shows its errors', async () => {
+    await open();
+    await type('install vlc');
+    await act(async () => void (await new Promise((done) => setTimeout(done, 700))));
+    expect(calls('search_installable')).toEqual([]);
+    const failed = { query: 'update', error: 'winget took too long.' };
+    expect(groups('update', { installs: failed })[0].items).toEqual([{ kind: 'install-note', text: failed.error }]);
+  });
+
+  it('offers all updates first', () => {
+    const apps = [vlc, { ...vlc, id: '7zip.7zip', name: '7-Zip' }];
+    expect(groups('Update', { installs: { query: 'Update', apps } })[0].items).toHaveLength(3);
+    expect(labels('install', { installs: null })).not.toContain('Install an app');
+  });
+});

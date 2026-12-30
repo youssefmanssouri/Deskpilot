@@ -365,6 +365,28 @@ export interface FilePreviewDto {
   isOnline: boolean;
 }
 
+/** An app winget can install. */
+export interface WingetAppDto {
+  id: string;
+  name: string;
+  publisher: string;
+  /** For updates, the new one. */
+  version: string;
+}
+
+export interface InstallJobDto {
+  name: string;
+  isUpdate: boolean;
+  /** Which app of `total` this is, from 1. */
+  index: number;
+  total: number;
+  /** How much is downloaded; null while there is nothing to count. */
+  percent: number | null;
+  isDone: boolean;
+  failed: string[];
+  message: string | null;
+}
+
 /** The files chosen to be changed together. */
 export interface BatchFilesDto {
   names: string[];

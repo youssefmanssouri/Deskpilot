@@ -26,6 +26,7 @@ pub mod updates;
 pub mod web_search;
 pub mod window_layout;
 pub mod windows_settings;
+pub mod winget;
 
 pub use app_icons::AppIconCache;
 pub use application_discovery::{ApplicationDiscoveryService, DiscoveryResult};

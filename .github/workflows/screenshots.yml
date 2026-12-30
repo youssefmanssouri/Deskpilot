@@ -60,6 +60,14 @@ jobs:
         shell: pwsh
         run: New-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -Force | Out-Null
 
+      # Part of Windows 11, but not of this runner image.
+      - name: Install winget
+        shell: pwsh
+        run: |
+          Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser
+          Repair-WinGetPackageManager -AllUsers
+          & "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe" --version
+
       # Lets the script check which address the browser was started with.
       - name: Log program starts with their command line
         shell: pwsh
