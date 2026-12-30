@@ -252,8 +252,15 @@ async function checkLauncherTools(launcher) {
   expect(site.error?.code === 'INVALID_INPUT', 'an unknown site is refused', site);
   const search = await call('search_web', { site: 'youtube', words: 'cats & dogs' });
   expect(!search.error, 'opening a web search', search);
-  await windowNamed(/youtube|cats/i);
-  console.log('check passed: the browser shows the search');
+  // A new browser may show a welcome page first, so its title says little. Its start command
+  // holds the address it was given.
+  const address = 'https://www.youtube.com/results?search_query=cats%20%26%20dogs';
+  let commands = '';
+  for (let i = 0; i < 20 && !commands.includes(address); i++) {
+    await sleep(500);
+    commands = powershell(`Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe' OR Name='firefox.exe'" | ForEach-Object { $_.CommandLine } | Where-Object { $_ -like '*youtube*' }`);
+  }
+  expect(commands.includes(address), 'the browser was given the right address', commands);
 
   const off = await call('set_clipboard_history', { enabled: false });
   expect(off.value?.clipboardCount === 0 && !existsSync(kept), 'turning history off forgets everything', off);
@@ -508,7 +515,11 @@ try {
       await look('pc', 'pc_commands');
       await look('how to make pancakes', 'web');
       await look('yt cats', 'youtube');
-      await look('shut down', 'pc_question_list');
+      await launcher.reload(); // Leaves the YouTube search.
+      await input.waitFor({ timeout: 15_000 });
+      await sleep(1500);
+      await input.fill('shut down');
+      await sleep(900);
       await input.press('Enter');
       await launcher.getByRole('alertdialog').waitFor({ timeout: 5000 });
       await sleep(400);
