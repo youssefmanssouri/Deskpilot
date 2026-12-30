@@ -3,13 +3,16 @@ pub mod clipboard;
 pub mod history;
 pub mod icons;
 pub mod launcher;
+pub mod launcher_items;
 pub mod launcher_tools;
 pub mod preferences;
 pub mod processes;
 pub mod quick_search;
+pub mod quick_tools;
 pub mod settings;
 pub mod status;
 pub mod system;
+pub mod timers;
 pub mod updates;
 
 pub use applications::{discover_applications, launch_application};

@@ -29,12 +29,15 @@ serde_json = "1"
 winreg = "0.56"
 sha2 = "0.10"
 windows-sys = { version = "0.61.2", features = [
+    "Win32_Devices_Display",
     "Win32_Foundation",
     "Win32_Globalization",
+    "Win32_Media_Audio",
     "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_System_DataExchange",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
     "Win32_System_Memory",
     "Win32_System_Power",
     "Win32_System_Shutdown",
@@ -51,12 +54,16 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 tauri-plugin-global-shortcut = "2"
 # COM interfaces for packaged (Microsoft Store / MSIX) apps, and the shell functions that
-# open files, folders and Settings pages. Same version Tauri/wry already compile (see Cargo.lock): no new crates.
+# open files, folders and Settings pages, and the sound volume. Same version Tauri/wry already compile (see Cargo.lock): no new crates.
 windows = { version = "=0.62.2", features = [
     "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
     "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage", # required by IMMDevice::Activate
     "Win32_System_Registry", # required by ShellExecuteExW
     "Win32_System_Threading",
+    "Win32_System_Variant", # required by IMMDevice::Activate
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",

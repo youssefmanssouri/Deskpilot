@@ -7,6 +7,7 @@ pub mod clipboard_history;
 pub mod file_search;
 pub mod launch_history;
 pub mod launcher;
+pub mod launcher_items;
 pub mod pc_commands;
 pub mod persistence;
 pub mod process_cpu;
@@ -15,8 +16,10 @@ pub mod settings;
 pub mod shell_link;
 pub mod status_service;
 pub mod system_service;
+pub mod timers;
 pub mod updates;
 pub mod web_search;
+pub mod window_layout;
 pub mod windows_settings;
 
 pub use app_icons::AppIconCache;
@@ -26,7 +29,9 @@ pub use application_launcher::{ApplicationLauncherService, LaunchResult, Validat
 pub use clipboard_history::ClipboardStore;
 pub use file_search::FileSearchStore;
 pub use launch_history::{HISTORY_FILE_NAME, LaunchHistoryEntry, LaunchHistoryStore};
+pub use launcher_items::{LAUNCHER_ITEMS_FILE_NAME, LauncherItemsStore};
 pub use process_cpu::ProcessCpuSampler;
 pub use process_service::ProcessService;
 pub use status_service::StatusService;
 pub use system_service::SystemService;
+pub use timers::TimerStore;

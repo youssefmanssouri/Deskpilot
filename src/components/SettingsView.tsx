@@ -11,6 +11,7 @@ import { setSkyPreference, SKIES, useSkyPreference, type SkyPreference } from '.
 import { checkForUpdate, useUpdates } from '../lib/updates';
 import { openReleasePage, UpdateButton, updateSize } from './UpdateCard';
 import { LauncherToolsCard } from './LauncherToolsCard';
+import { SavedTextCard, WorkspacesCard } from './LauncherItemCards';
 import { setPipEnabled, usePipEnabled } from './pipRules';
 import './SettingsView.css';
 import { applyLanguage, getLanguage, t, translateMessage, type LanguagePreference } from '../lib/i18n';
@@ -605,6 +606,8 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
         notice={notice.tools}
         error={errors.tools}
       />
+      {settings.workspaces && <WorkspacesCard />}
+      <SavedTextCard />
 
       {/* Startup */}
       <section className="settings-card" aria-labelledby="settings-startup">

@@ -13,8 +13,12 @@ import type {
   DiscoveryResultDto,
   FileResultDto,
   LaunchHistoryEntryDto,
+  LauncherItemsDto,
+  LevelId,
+  LevelsDto,
   NavigableView,
   OpenWindowDto,
+  PcFactsDto,
   SearchEngine,
   SettingsDto,
   ShortcutStatusDto,
@@ -24,6 +28,8 @@ import type {
   LaunchResultDto,
   ProcessListResultDto,
   SystemMetricsDto,
+  TimerDto,
+  WorkspaceItemDto,
 } from './types';
 
 /** Calls a command that answers with raw RGBA bytes of a 64 x 64 picture; empty means none. */
@@ -285,6 +291,135 @@ export const deskpilotApi = {
   /** Opens a search in the browser. `site` is an ID from `webSearch.ts`, or "web". */
   searchWeb(site: string, words: string): Promise<void> {
     return invokeSafe<void>('search_web', { site, words });
+  },
+
+  setWorkspaces(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_workspaces', { enabled });
+  },
+
+  setConversions(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_conversions', { enabled });
+  },
+
+  setQuickTools(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_quick_tools', { enabled });
+  },
+
+  /** Saved texts, workspaces and notes. Every change below returns the updated items. */
+  getLauncherItems(): Promise<LauncherItemsDto> {
+    return invokeSafe<LauncherItemsDto>('get_launcher_items');
+  },
+
+  /** Adds a text, or changes the one with `id`. */
+  saveSnippet(id: string | null, word: string, name: string, text: string): Promise<LauncherItemsDto> {
+    return invokeSafe<LauncherItemsDto>('save_snippet', { id, word, name, text });
+  },
+
+  /** `itemIds` are IDs of apps and picked folders, in the order they open. */
+  saveWorkspace(id: string | null, word: string, name: string, itemIds: string[]): Promise<LauncherItemsDto> {
+    return invokeSafe<LauncherItemsDto>('save_workspace', { id, word, name, itemIds });
+  },
+
+  addNote(text: string): Promise<LauncherItemsDto> {
+    return invokeSafe<LauncherItemsDto>('add_note', { text });
+  },
+
+  /** Removes a text, workspace or note. */
+  removeLauncherItem(id: string): Promise<LauncherItemsDto> {
+    return invokeSafe<LauncherItemsDto>('remove_launcher_item', { id });
+  },
+
+  /** Shows Windows' folder dialog; null when the user cancels. */
+  pickWorkspaceFolder(): Promise<WorkspaceItemDto | null> {
+    return invokeSafe<WorkspaceItemDto | null>('pick_workspace_folder');
+  },
+
+  /** Closes the launcher and pastes into the window the user came from. */
+  pasteSnippet(id: string): Promise<boolean> {
+    return invokeSafe<boolean>('paste_snippet', { id });
+  },
+
+  copySnippet(id: string): Promise<void> {
+    return invokeSafe<void>('copy_snippet', { id });
+  },
+
+  /** Opens one part of a workspace. True when it was already open. */
+  openWorkspaceItem(id: string, index: number): Promise<boolean> {
+    return invokeSafe<boolean>('open_workspace_item', { id, index });
+  },
+
+  /** The window the user was in when the launcher opened, if it can be moved. */
+  getPreviousWindow(): Promise<OpenWindowDto | null> {
+    return invokeSafe<OpenWindowDto | null>('get_previous_window');
+  },
+
+  moveWindow(windowId: string, layout: string): Promise<void> {
+    return invokeSafe<void>('move_window', { windowId, layout });
+  },
+
+  pasteEmoji(emoji: string): Promise<boolean> {
+    return invokeSafe<boolean>('paste_emoji', { emoji });
+  },
+
+  /** Copies a text that clipboard histories don't remember. */
+  copyPrivateText(text: string): Promise<void> {
+    return invokeSafe<void>('copy_private_text', { text });
+  },
+
+  /** The link on the clipboard right now; null when it holds anything else. */
+  getCopiedLink(): Promise<string | null> {
+    return invokeSafe<string | null>('get_copied_link');
+  },
+
+  getLevels(): Promise<LevelsDto> {
+    return invokeSafe<LevelsDto>('get_levels');
+  },
+
+  setLevel(level: LevelId, percent: number): Promise<void> {
+    return invokeSafe<void>('set_level', { level, percent });
+  },
+
+  getPcFacts(): Promise<PcFactsDto> {
+    return invokeSafe<PcFactsDto>('get_pc_facts');
+  },
+
+  listTimers(): Promise<TimerDto[]> {
+    return invokeSafe<TimerDto[]>('list_timers');
+  },
+
+  startTimer(seconds: number, label: string): Promise<TimerDto[]> {
+    return invokeSafe<TimerDto[]>('start_timer', { seconds, label });
+  },
+
+  /** Stops a running timer, or closes one that rang. */
+  removeTimer(id: string): Promise<TimerDto[]> {
+    return invokeSafe<TimerDto[]>('remove_timer', { id });
+  },
+
+  /** Lets a timer that rang run again. */
+  extendTimer(id: string, seconds: number): Promise<TimerDto[]> {
+    return invokeSafe<TimerDto[]>('extend_timer', { id, seconds });
+  },
+
+  showAppInFolder(applicationId: string): Promise<void> {
+    return invokeSafe<void>('show_app_in_folder', { applicationId });
+  },
+
+  copyAppPath(applicationId: string): Promise<void> {
+    return invokeSafe<void>('copy_app_path', { applicationId });
+  },
+
+  copyFilePath(fileId: string): Promise<void> {
+    return invokeSafe<void>('copy_file_path', { fileId });
+  },
+
+  /** Copies the file itself, to paste it in a folder or an email. */
+  copyFile(fileId: string): Promise<void> {
+    return invokeSafe<void>('copy_file', { fileId });
+  },
+
+  copyClip(clipId: string): Promise<void> {
+    return invokeSafe<void>('copy_clip', { clipId });
   },
 
   setPcCommands(enabled: boolean): Promise<SettingsDto> {

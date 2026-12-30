@@ -4,7 +4,7 @@ use crate::commands::launcher::PreviousWindow;
 use crate::commands::quick_search::program_name;
 use crate::commands::settings::{SettingsDto, notify};
 use crate::core::ClipboardStore;
-use crate::core::clipboard_history::ClipDto;
+use crate::core::clipboard_history::{ClipContent, ClipDto};
 use crate::core::launcher::LAUNCHER_WINDOW_LABEL;
 use crate::core::settings::{
     IgnoredProgram, MAX_IGNORED_PROGRAMS, SettingsStore, normalize_program_name,
@@ -105,12 +105,34 @@ pub fn get_clip_thumbnail(clips: State<'_, ClipboardStore>, clip_id: String) -> 
 pub fn paste_clip<R: Runtime>(
     app: AppHandle<R>,
     clips: State<'_, ClipboardStore>,
-    previous: State<'_, PreviousWindow>,
     clip_id: String,
 ) -> Result<bool, IpcErrorDto> {
     let content = clips.content(&clip_id)?;
-    crate::platform::write_clipboard(launcher_handle(&app)?, &content)?;
-    Ok(crate::platform::paste_into(previous.get(), || {
+    Ok(paste_content(app, &content)?)
+}
+
+/// Copies an item without pasting it.
+#[tauri::command(async)]
+pub fn copy_clip<R: Runtime>(
+    app: AppHandle<R>,
+    clips: State<'_, ClipboardStore>,
+    clip_id: String,
+) -> Result<(), IpcErrorDto> {
+    let content = clips.content(&clip_id)?;
+    Ok(crate::platform::write_clipboard(
+        launcher_handle(&app)?,
+        &content,
+    )?)
+}
+
+/// Copies `content`, closes the launcher and pastes into the window the user came from.
+pub(super) fn paste_content<R: Runtime>(
+    app: AppHandle<R>,
+    content: &ClipContent,
+) -> Result<bool, DomainError> {
+    crate::platform::write_clipboard(launcher_handle(&app)?, content)?;
+    let previous = app.state::<PreviousWindow>().get();
+    Ok(crate::platform::paste_into(previous, || {
         crate::commands::launcher::hide_launcher(app);
     }))
 }

@@ -19,7 +19,7 @@ pub const NAVIGATE_EVENT: &str = "deskpilot://navigate";
 pub const LAUNCHER_SHOWN_EVENT: &str = "deskpilot://launcher-shown";
 
 /// Views the main window accepts. Mirrors the frontend's `CatalogView`.
-pub const NAVIGABLE_VIEWS: [&str; 4] = ["home", "applications", "processes", "system"];
+pub const NAVIGABLE_VIEWS: [&str; 5] = ["home", "applications", "processes", "system", "settings"];
 
 /// Validated request for the main window to change view.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_views_and_malformed_ids() {
-        assert!(validate_navigate_request("settings", None).is_err());
+        assert!(validate_navigate_request("plugins", None).is_err());
         assert!(validate_navigate_request("", None).is_err());
         assert!(validate_navigate_request("applications", Some("../../etc/passwd")).is_err());
         assert!(validate_navigate_request("applications", Some("APP_0123")).is_err());

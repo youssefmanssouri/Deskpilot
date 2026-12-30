@@ -32,6 +32,9 @@ const base: SettingsDto = {
   pcCommands: true,
   webSearch: true,
   searchEngine: 'google',
+  workspaces: true,
+  conversions: true,
+  quickTools: true,
 };
 
 const calls = (cmd: string) => vi.mocked(tauriCore.invoke).mock.calls.filter(([c]) => c === cmd);

@@ -11,7 +11,10 @@ use crate::commands::launcher::register_launcher_shortcut;
 use crate::core::app_preferences::{APP_PREFERENCES_FILE_NAME, AppPreferencesStore};
 use crate::core::launcher::{LAUNCHER_WINDOW_LABEL, LauncherShortcutState};
 use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore};
-use crate::core::{ClipboardStore, FileSearchStore, HISTORY_FILE_NAME, LaunchHistoryStore};
+use crate::core::{
+    ClipboardStore, FileSearchStore, HISTORY_FILE_NAME, LAUNCHER_ITEMS_FILE_NAME,
+    LaunchHistoryStore, LauncherItemsStore, TimerStore,
+};
 use state::AppState;
 use std::ffi::OsString;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
@@ -48,6 +51,9 @@ pub fn run() {
         .manage(SettingsStore::in_memory())
         .manage(FileSearchStore::new())
         .manage(ClipboardStore::new())
+        .manage(LauncherItemsStore::in_memory())
+        .manage(TimerStore::default())
+        .manage(commands::timers::TimerClock::default())
         .manage(commands::clipboard::ClipboardWatch::default())
         .manage(commands::launcher::PreviousWindow::default())
         .manage(crate::core::updates::UpdateState::default())
@@ -62,6 +68,8 @@ pub fn run() {
                         let _ = window.hide();
                         api.prevent_close();
                     }
+                } else if window.label() == commands::timers::TIMER_WINDOW_LABEL {
+                    commands::timers::dismiss_rung(window.app_handle());
                 } else {
                     tray::handle_close_requested(&state, window, api);
                 }
@@ -93,6 +101,12 @@ pub fn run() {
                 let _ = app
                     .state::<AppPreferencesStore>()
                     .attach_file(dir.join(APP_PREFERENCES_FILE_NAME));
+            }
+            // Local, so texts and notes are never copied to another PC with the user profile.
+            if let Ok(dir) = app.path().app_local_data_dir() {
+                let _ = app
+                    .state::<LauncherItemsStore>()
+                    .attach_file(dir.join(LAUNCHER_ITEMS_FILE_NAME));
             }
             history.set_enabled(settings.history_enabled);
             app.state::<FileSearchStore>()
@@ -173,12 +187,41 @@ pub fn run() {
             commands::clipboard::list_clips,
             commands::clipboard::get_clip_thumbnail,
             commands::clipboard::paste_clip,
+            commands::clipboard::copy_clip,
             commands::clipboard::set_clip_kept,
             commands::clipboard::remove_clip,
             commands::clipboard::clear_clips,
             commands::clipboard::set_clipboard_history,
             commands::clipboard::list_clipboard_apps,
             commands::clipboard::set_clipboard_app_ignored,
+            commands::launcher_items::get_launcher_items,
+            commands::launcher_items::save_snippet,
+            commands::launcher_items::save_workspace,
+            commands::launcher_items::add_note,
+            commands::launcher_items::remove_launcher_item,
+            commands::launcher_items::pick_workspace_folder,
+            commands::launcher_items::paste_snippet,
+            commands::launcher_items::copy_snippet,
+            commands::launcher_items::open_workspace_item,
+            commands::quick_tools::get_previous_window,
+            commands::quick_tools::move_window,
+            commands::quick_tools::paste_emoji,
+            commands::quick_tools::copy_private_text,
+            commands::quick_tools::get_copied_link,
+            commands::quick_tools::get_levels,
+            commands::quick_tools::set_level,
+            commands::quick_tools::get_pc_facts,
+            commands::quick_tools::show_app_in_folder,
+            commands::quick_tools::copy_app_path,
+            commands::quick_tools::copy_file_path,
+            commands::quick_tools::copy_file,
+            commands::quick_tools::set_workspaces,
+            commands::quick_tools::set_conversions,
+            commands::quick_tools::set_quick_tools,
+            commands::timers::list_timers,
+            commands::timers::start_timer,
+            commands::timers::remove_timer,
+            commands::timers::extend_timer,
             commands::updates::check_for_update,
             commands::updates::install_update,
             commands::updates::cancel_update,

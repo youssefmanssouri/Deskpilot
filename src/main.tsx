@@ -9,15 +9,16 @@ import { startSky } from "./lib/sky";
 import { applyCachedLanguage } from "./lib/i18n";
 import App from "./App";
 import { LauncherApp } from "./launcher/LauncherApp";
+import { TimerWindow } from "./launcher/TimerWindow";
 
-// The same bundle serves two windows: the main window and the quick launcher
-// (declared in tauri.conf.json with url "index.html?window=launcher").
+// The same bundle serves three windows: the main window, the quick launcher (declared in
+// tauri.conf.json with url "index.html?window=launcher") and the window shown when a timer ends.
 applyCachedAppearance();
 startSky();
 applyCachedLanguage();
 
-const isLauncherWindow = new URLSearchParams(window.location.search).get("window") === "launcher";
+const page = new URLSearchParams(window.location.search).get("window");
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{isLauncherWindow ? <LauncherApp /> : <App />}</React.StrictMode>,
+  <React.StrictMode>{page === "launcher" ? <LauncherApp /> : page === "timer" ? <TimerWindow /> : <App />}</React.StrictMode>,
 );

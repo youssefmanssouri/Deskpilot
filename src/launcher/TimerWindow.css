@@ -1,0 +1,82 @@
+/* The window that says a timer is over. Its size is set in commands/timers.rs. */
+
+body:has(.timer-window) {
+  background-color: var(--dp-surface-solid);
+  overflow: hidden;
+}
+
+.timer-window {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--dp-space-5);
+  padding: 0 var(--dp-space-5);
+  border: 1px solid var(--dp-border-medium);
+  background-color: var(--dp-surface-solid);
+  color: var(--dp-text-secondary);
+  font-family: var(--dp-font-sans);
+  font-size: var(--dp-font-size-sm);
+}
+
+.timer-window-pip {
+  animation: timer-hover 2.6s ease-in-out infinite;
+}
+
+@keyframes timer-hover {
+  50% { transform: translateY(-6px) rotate(-2deg); }
+}
+
+.timer-window h1 {
+  margin: 2px 0;
+  font-family: var(--dp-font-display);
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: var(--dp-font-weight-bold);
+  letter-spacing: -0.02em;
+  color: var(--dp-text-primary);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.timer-window p {
+  margin: 0;
+}
+
+.timer-window-buttons {
+  display: flex;
+  gap: var(--dp-space-2);
+  margin-top: var(--dp-space-3);
+}
+
+.timer-window-buttons button {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--dp-radius-pill);
+  border: 1px solid var(--dp-border-medium);
+  background-color: var(--dp-surface-solid);
+  color: var(--dp-text-primary);
+  font: inherit;
+  font-weight: var(--dp-font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.timer-window-buttons button.primary {
+  background-color: var(--dp-accent-primary);
+  border-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+}
+
+.timer-window-buttons button:focus-visible {
+  outline: 2px solid var(--dp-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-window-pip { animation: none; }
+}

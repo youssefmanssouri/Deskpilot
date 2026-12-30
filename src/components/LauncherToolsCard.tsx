@@ -18,10 +18,10 @@ interface LauncherToolsCardProps {
   error?: string;
 }
 
-/** Settings of clipboard history, PC commands and web search. */
+/** Switches of the launcher's optional tools. */
 export function LauncherToolsCard({ settings, busy, run, notice, error }: LauncherToolsCardProps) {
   const [choosing, setChoosing] = useState(false);
-  const { clipboardHistory, clipboardCount, clipboardKept, pcCommands, webSearch, searchEngine } = settings;
+  const { clipboardHistory, clipboardCount, clipboardKept, pcCommands, webSearch, searchEngine, workspaces, conversions, quickTools } = settings;
 
   const toggle = (id: string, label: string, help: string, on: boolean, change: () => void) => (
     <div className="settings-row">
@@ -126,6 +126,27 @@ export function LauncherToolsCard({ settings, busy, run, notice, error }: Launch
             ))}
           </div>
         </div>
+      )}
+      {toggle(
+        'workspaces',
+        t('Workspaces'),
+        t('Type a word to open several apps at once.'),
+        workspaces,
+        () => void run(() => deskpilotApi.setWorkspaces(!workspaces))
+      )}
+      {toggle(
+        'conversions',
+        t('Conversions'),
+        t('Length, weight, temperature, time and file size, as in “10 km in miles”. Works offline.'),
+        conversions,
+        () => void run(() => deskpilotApi.setConversions(!conversions))
+      )}
+      {toggle(
+        'quick-tools',
+        t('Quick tools'),
+        t('Move windows, emoji, timers, notes, QR codes, volume, time and passwords. Everything stays on this PC.'),
+        quickTools,
+        () => void run(() => deskpilotApi.setQuickTools(!quickTools))
       )}
       {notice && (
         <p className="settings-note" role="status">

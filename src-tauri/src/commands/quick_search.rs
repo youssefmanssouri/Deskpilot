@@ -29,7 +29,7 @@ fn window_id(handle: usize, process_id: u32) -> String {
     format!("win_{handle:x}_{process_id:x}")
 }
 
-fn parse_window_id(id: &str) -> Result<(usize, u32), DomainError> {
+pub(super) fn parse_window_id(id: &str) -> Result<(usize, u32), DomainError> {
     let invalid = || DomainError::InvalidInput("Invalid window identifier.".to_string());
     let (handle, process_id) = id
         .strip_prefix("win_")
@@ -105,17 +105,23 @@ pub fn list_open_windows(state: State<'_, AppState>) -> Result<Vec<OpenWindowDto
     let (_, apps) = state.catalog_snapshot().map_err(IpcErrorDto::from)?;
     Ok(crate::platform::list_open_windows()
         .into_iter()
-        .map(|window| {
-            let program = window.program.as_deref();
-            let app = program.and_then(|program| find_app(&apps, program));
-            OpenWindowDto {
-                id: window_id(window.handle, window.process_id),
-                title: window.title,
-                app_name: program.and_then(|program| program_name(&apps, program)),
-                application_id: app.map(|a| a.id.clone()),
-            }
-        })
+        .map(|window| describe_window(&apps, window))
         .collect())
+}
+
+pub(super) fn describe_window(
+    apps: &[DiscoveredApplication],
+    window: crate::platform::OpenWindow,
+) -> OpenWindowDto {
+    let program = window.program.as_deref();
+    OpenWindowDto {
+        id: window_id(window.handle, window.process_id),
+        app_name: program.and_then(|program| program_name(apps, program)),
+        application_id: program
+            .and_then(|program| find_app(apps, program))
+            .map(|a| a.id.clone()),
+        title: window.title,
+    }
 }
 
 #[tauri::command(async)]

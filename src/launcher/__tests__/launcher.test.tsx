@@ -354,7 +354,7 @@ describe('Main window navigation from the launcher', () => {
     render(<App />);
     await waitFor(() => expect(listeners.has(NAVIGATE_EVENT)).toBe(true));
     await act(async () => {
-      listeners.get(NAVIGATE_EVENT)!({ payload: { view: 'settings', applicationId: null } });
+      listeners.get(NAVIGATE_EVENT)!({ payload: { view: 'plugins', applicationId: null } });
     });
     expect(screen.getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
   });
