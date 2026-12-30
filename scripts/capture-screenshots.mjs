@@ -155,6 +155,24 @@ const pressShortcut = () => powershell(`
   foreach ($key in 0x11, 0x12, 0x20) { $keys::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
   foreach ($key in 0x20, 0x12, 0x11) { $keys::keybd_event($key, 0, 2, [UIntPtr]::Zero) }`);
 
+/**
+ * Switches to a window with the launcher open, as a user does, and opens the launcher again over
+ * it. Windows may refuse to bring a window to the front for a program that is not in front itself.
+ */
+async function openLauncherOver(launcher, target) {
+  const { call, expect } = toolsFor(launcher);
+  const front = async () => (await call('list_open_windows')).value[0]?.title;
+  pressShortcut();
+  await sleep(1200);
+  await call('switch_to_window', { windowId: target.id });
+  await sleep(1000);
+  expect((await call('list_open_windows')).value[0]?.id === target.id, 'switching from the open launcher', await front());
+  pressShortcut();
+  await sleep(1200);
+  const previous = (await call('get_previous_window')).value;
+  expect(previous?.id === target.id, 'the launcher knows which window the user was in', previous);
+}
+
 /** What Notepad shows and which window is in front, to tell a failed paste from a failed save. */
 const notepadState = () => powershell(`[Console]::OutputEncoding = [Text.Encoding]::UTF8
   $api = Add-Type -Name Text -Namespace Pad -PassThru -MemberDefinition '
@@ -227,22 +245,10 @@ async function checkLauncherTools(launcher) {
   if (files[0]) await call('open_file', { fileId: files[0].id });
   else spawn('notepad.exe', [target], { detached: true, stdio: 'ignore' }).unref();
   const notepad = await windowNamed(/Paste here/);
-  // Asked from DeskPilot itself: starting PowerShell here takes long enough to hide a problem.
-  const front = async () => (await call('list_open_windows')).value[0]?.title;
-  const trace = [`at first: ${await front()}`];
-  await call('switch_to_window', { windowId: notepad.id });
-  await sleep(1000);
-  trace.push(`switched: ${await front()}`);
-  pressShortcut();
-  await sleep(1500);
-  trace.push(`pasting into: ${(await call('get_previous_window')).value?.title}`);
+  await openLauncherOver(launcher, notepad);
   const pasted = await call('paste_clip', { clipId: text.id });
-  for (const wait of [0, 50, 200, 750]) {
-    await sleep(wait);
-    trace.push(`after ${wait} ms: ${await front()}`);
-  }
-  console.log(trace.join(' | '));
   expect(pasted.value === true, 'pasting into the previous window', pasted);
+  await sleep(1000);
   console.log('after pasting:', notepadState());
   powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('^s')`);
   await sleep(1500);
@@ -370,10 +376,7 @@ async function checkQuickTools(browser, launcher) {
   /** Opens the launcher over Notepad with the real shortcut, as a user would. */
   const fromNotepad = async () => {
     const notepad = await windowNamed(/Paste here/);
-    await call('switch_to_window', { windowId: notepad.id });
-    await sleep(700);
-    pressShortcut();
-    await sleep(1200);
+    await openLauncherOver(launcher, notepad);
     return notepad;
   };
 
@@ -396,8 +399,6 @@ async function checkQuickTools(browser, launcher) {
 
   // Window layouts.
   const notepad = await fromNotepad();
-  const previous = await good('reading the previous window', 'get_previous_window');
-  expect(previous?.id === notepad.id, 'it is the window the user was in', previous);
   const move = (layout) => good(`moving a window: ${layout}`, 'move_window', { windowId: notepad.id, layout });
   const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2);
   for (const [layout, wanted] of [
