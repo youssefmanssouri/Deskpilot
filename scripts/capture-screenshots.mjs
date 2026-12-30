@@ -227,16 +227,22 @@ async function checkLauncherTools(launcher) {
   if (files[0]) await call('open_file', { fileId: files[0].id });
   else spawn('notepad.exe', [target], { detached: true, stdio: 'ignore' }).unref();
   const notepad = await windowNamed(/Paste here/);
-  console.log('before switching:', notepadState());
-  const inFront = await call('switch_to_window', { windowId: notepad.id });
+  // Asked from DeskPilot itself: starting PowerShell here takes long enough to hide a problem.
+  const front = async () => (await call('list_open_windows')).value[0]?.title;
+  const trace = [`at first: ${await front()}`];
+  await call('switch_to_window', { windowId: notepad.id });
   await sleep(1000);
-  console.log('after switching:', JSON.stringify(inFront), notepadState());
+  trace.push(`switched: ${await front()}`);
   pressShortcut();
   await sleep(1500);
-  console.log('launcher open:', notepadState());
+  trace.push(`pasting into: ${(await call('get_previous_window')).value?.title}`);
   const pasted = await call('paste_clip', { clipId: text.id });
+  for (const wait of [0, 50, 200, 750]) {
+    await sleep(wait);
+    trace.push(`after ${wait} ms: ${await front()}`);
+  }
+  console.log(trace.join(' | '));
   expect(pasted.value === true, 'pasting into the previous window', pasted);
-  await sleep(1000);
   console.log('after pasting:', notepadState());
   powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('^s')`);
   await sleep(1500);
@@ -346,7 +352,7 @@ const windowPlace = (title) => JSON.parse(powershell(`${FORMS}
   $rect = New-Object 'int[]' 4
   [void]$api::DwmGetWindowAttribute($window, 9, $rect, 16)
   $screen = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-  @{ window = $rect; screen = @($screen.Left, $screen.Top, $screen.Right, $screen.Bottom) } | ConvertTo-Json -Compress`));
+  @{ window = @($rect | ForEach-Object { $_ }); screen = @($screen.Left, $screen.Top, $screen.Right, $screen.Bottom) } | ConvertTo-Json -Compress`));
 
 /** Uses saved text, workspaces, notes, timers, window layouts and the other quick tools for real. */
 async function checkQuickTools(browser, launcher) {
