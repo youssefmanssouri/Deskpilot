@@ -1,0 +1,100 @@
+/* The round clock of a focus time. Its size is set in commands/timers.rs. */
+
+html:has(.focus-window),
+body:has(.focus-window) {
+  background: transparent;
+  overflow: hidden;
+}
+
+.focus-window {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background-color: #1f1747;
+  color: #fff;
+  font-family: var(--dp-font-sans);
+  user-select: none;
+  cursor: grab;
+}
+
+/* Dragging works from everywhere but the buttons. */
+.focus-window > :not(.focus-buttons) {
+  pointer-events: none;
+}
+
+.focus-ring {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.focus-ring circle {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.18);
+  stroke-width: 10;
+}
+
+.focus-ring .focus-ring-left {
+  stroke: #ffd35c;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 500ms linear;
+}
+
+.focus-pip {
+  width: 78px;
+}
+
+.focus-window time {
+  font-family: var(--dp-font-display);
+  font-size: 42px;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-window p {
+  max-width: 180px;
+  margin: 0;
+  font-size: var(--dp-font-size-sm);
+  color: rgb(255 255 255 / 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.focus-buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.focus-buttons button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--dp-radius-pill);
+  background-color: rgb(255 255 255 / 0.16);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: var(--dp-font-weight-semibold);
+  cursor: pointer;
+}
+
+.focus-buttons button:hover {
+  background-color: rgb(255 255 255 / 0.28);
+}
+
+.focus-buttons button:focus-visible {
+  outline: 2px solid #ffd35c;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .focus-ring .focus-ring-left { transition: none; }
+}

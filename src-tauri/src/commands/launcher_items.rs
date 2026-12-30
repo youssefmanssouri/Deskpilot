@@ -9,7 +9,7 @@ use crate::commands::launcher_tools::switched_off;
 use crate::core::LaunchHistoryStore;
 use crate::core::clipboard_history::ClipContent;
 use crate::core::launcher_items::{
-    LauncherItems, LauncherItemsStore, Note, Snippet, WorkspaceItem,
+    LauncherItems, LauncherItemsStore, Note, Reminder, Repeat, Site, Snippet, WorkspaceItem,
 };
 use crate::core::settings::SettingsStore;
 use crate::error::{DomainError, IpcErrorDto};
@@ -59,6 +59,8 @@ pub struct LauncherItemsDto {
     pub snippets: Vec<Snippet>,
     pub workspaces: Vec<WorkspaceDto>,
     pub notes: Vec<Note>,
+    pub sites: Vec<Site>,
+    pub reminders: Vec<Reminder>,
 }
 
 impl From<LauncherItems> for LauncherItemsDto {
@@ -76,6 +78,8 @@ impl From<LauncherItems> for LauncherItemsDto {
                 })
                 .collect(),
             notes: items.notes,
+            sites: items.sites,
+            reminders: items.reminders,
         }
     }
 }
@@ -126,7 +130,51 @@ pub fn add_note(
     Ok(items.add_note(&text, now_unix_ms())?.into())
 }
 
-/// Removes a text, workspace or note.
+/// Adds a website, or changes the one with `id`.
+#[tauri::command(async)]
+pub fn save_site(
+    items: State<'_, LauncherItemsStore>,
+    id: Option<String>,
+    word: String,
+    name: String,
+    url: String,
+) -> Result<LauncherItemsDto, IpcErrorDto> {
+    Ok(items.save_site(id.as_deref(), &word, &name, &url)?.into())
+}
+
+/// Opens a saved website in the browser, with the typed words in its address.
+#[tauri::command(async)]
+pub fn open_site(
+    settings: State<'_, SettingsStore>,
+    items: State<'_, LauncherItemsStore>,
+    id: String,
+    words: String,
+) -> Result<(), IpcErrorDto> {
+    if !settings.get()?.web_search {
+        return Err(switched_off().into());
+    }
+    Ok(crate::platform::open_web_page(
+        &items.site_address(&id, &words)?,
+    )?)
+}
+
+#[tauri::command(async)]
+pub fn add_reminder(
+    settings: State<'_, SettingsStore>,
+    items: State<'_, LauncherItemsStore>,
+    text: String,
+    due_at_ms: u64,
+    repeat: Repeat,
+) -> Result<LauncherItemsDto, IpcErrorDto> {
+    if !settings.get()?.quick_tools {
+        return Err(switched_off().into());
+    }
+    Ok(items
+        .add_reminder(&text, due_at_ms, repeat, now_unix_ms())?
+        .into())
+}
+
+/// Removes a text, workspace, website, note or reminder.
 #[tauri::command(async)]
 pub fn remove_launcher_item(
     items: State<'_, LauncherItemsStore>,

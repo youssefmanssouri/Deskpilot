@@ -5,6 +5,8 @@ pub mod clipboard;
 mod com;
 pub mod elevation;
 pub mod icon_extractor;
+pub mod local_time;
+pub mod music;
 pub mod os_version;
 pub mod packaged_apps;
 pub mod power;
@@ -27,6 +29,8 @@ pub use clipboard::{
 };
 pub use elevation::is_process_elevated;
 pub use icon_extractor::extract_icon_rgba;
+pub use local_time::add_local_days;
+pub use music::{Music, MusicAction, control_music, current_music, music_picture};
 pub use os_version::windows_is_french;
 pub use packaged_apps::{
     activate_packaged_app, enumerate_packaged_apps, extract_packaged_icon_rgba,
@@ -47,4 +51,4 @@ pub use system_provider::WindowsSystemProvider;
 pub use updater::{
     clear_downloads, download_installer, fetch_small, is_installed_copy, start_installer,
 };
-pub use window_layout::move_window;
+pub use window_layout::{is_on_top, move_window, set_on_top};

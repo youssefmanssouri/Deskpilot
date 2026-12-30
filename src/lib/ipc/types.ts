@@ -244,6 +244,8 @@ export interface OpenWindowDto {
   appName: string | null;
   /** Catalog ID of the program when it is a known app, for its icon. */
   applicationId: string | null;
+  /** It stays above the other windows. */
+  onTop: boolean;
 }
 
 /** Whether the quick launcher's global shortcut is active. */
@@ -355,23 +357,60 @@ export interface NoteDto {
   createdAtMs: number;
 }
 
+/** A website found by its word. `{words}` in its address is where the words typed after it go. */
+export interface SiteDto {
+  id: string;
+  word: string;
+  name: string;
+  url: string;
+}
+
+export type ReminderRepeat = 'never' | 'daily' | 'weekly';
+
+export interface ReminderDto {
+  id: string;
+  text: string;
+  dueAtMs: number;
+  repeat: ReminderRepeat;
+}
+
 /** What the user saved for the quick launcher. */
 export interface LauncherItemsDto {
   snippets: SnippetDto[];
   workspaces: WorkspaceDto[];
   /** Newest first. */
   notes: NoteDto[];
+  sites: SiteDto[];
+  /** The next one first. */
+  reminders: ReminderDto[];
 }
 
 export interface TimerDto {
   id: string;
+  /** A reminder whose time has come is shown like a timer that rang. */
+  kind: 'timer' | 'focus' | 'reminder';
   /** What the timer is for; may be empty. */
   label: string;
   seconds: number;
   endsAtMs: number;
   /** The time is up and the user has not answered yet. */
   rung: boolean;
+  /** Milliseconds left while it is paused. */
+  pausedMs: number | null;
 }
+
+/** The song or video that is playing or paused. */
+export interface MusicDto {
+  title: string;
+  artist: string;
+  playing: boolean;
+  /** Name of the player, when it is known. */
+  player: string | null;
+  positionMs: number | null;
+  lengthMs: number | null;
+}
+
+export type MusicAction = 'play-pause' | 'next' | 'previous';
 
 export type LevelId = 'volume' | 'brightness';
 /** In percent; null when this PC can't tell. */

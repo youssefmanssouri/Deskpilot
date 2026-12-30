@@ -592,3 +592,109 @@ body:has(.launcher) {
 @media (prefers-reduced-motion: reduce) {
   .launcher-ask-pip.flying { animation: none; }
 }
+
+/* What is playing. */
+.launcher-music {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--dp-space-6);
+  padding: var(--dp-space-5) 40px;
+}
+
+.launcher-music-cover {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 22px;
+  background-color: var(--dp-accent-subtle);
+  color: var(--dp-accent-primary);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.2);
+}
+
+.launcher-music-cover canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.launcher-music-cover svg {
+  width: 72px;
+}
+
+.launcher-music p {
+  margin: 0;
+  font-size: var(--dp-font-size-sm);
+  color: var(--dp-text-secondary);
+}
+
+.launcher-music h2 {
+  margin: 4px 0;
+  font-family: var(--dp-font-display);
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: var(--dp-font-weight-bold);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.launcher-music .launcher-music-artist {
+  font-size: var(--dp-font-size-md);
+}
+
+.launcher-music-track {
+  height: 6px;
+  margin-top: var(--dp-space-4);
+  border-radius: 3px;
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.launcher-music-track span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background-color: var(--dp-accent-primary);
+}
+
+.launcher-music-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--dp-space-4);
+  margin-top: var(--dp-space-4);
+}
+
+.launcher-music-buttons button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.launcher-music-buttons button:hover {
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.launcher-music-buttons button.primary {
+  width: 50px;
+  height: 50px;
+  background-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+}
+
+.launcher-music-buttons svg {
+  width: 22px;
+  height: 22px;
+}

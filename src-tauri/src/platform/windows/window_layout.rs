@@ -10,8 +10,9 @@ use windows_sys::Win32::Graphics::Gdi::{
     MonitorFromWindow,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetWindowLongW, GetWindowRect, IsHungAppWindow, IsIconic, IsZoomed, SW_MAXIMIZE,
-    SW_RESTORE, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos, ShowWindow,
+    GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST,
+    IsHungAppWindow, IsIconic, IsZoomed, SW_MAXIMIZE, SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, WS_EX_TOPMOST,
     WS_THICKFRAME,
 };
 use windows_sys::core::BOOL;
@@ -23,12 +24,15 @@ fn failed() -> DomainError {
     )
 }
 
-/// Moves a window. The handle and process ID are matched against the open windows first.
-pub fn move_window(
-    handle: usize,
-    process_id: u32,
-    layout: WindowLayout,
-) -> Result<(), DomainError> {
+/// Whether the window stays above the others.
+pub fn is_on_top(handle: usize) -> bool {
+    // SAFETY: a plain query; a window that closed meanwhile only answers 0.
+    let style = unsafe { GetWindowLongW(handle as HWND, GWL_EXSTYLE) };
+    style as u32 & WS_EX_TOPMOST != 0
+}
+
+/// The window, if it is still open and its program answers.
+fn answering_window(handle: usize, process_id: u32) -> Result<HWND, DomainError> {
     let exists = list_open_windows()
         .iter()
         .any(|w| w.handle == handle && w.process_id == process_id);
@@ -38,12 +42,38 @@ pub fn move_window(
         ));
     }
     let hwnd = handle as HWND;
-    // SAFETY: a plain query. The calls below would wait for a program that hangs.
+    // SAFETY: a plain query. The calls that follow would wait for a program that hangs.
     if unsafe { IsHungAppWindow(hwnd) } != 0 {
         return Err(DomainError::Unavailable(
             "This app is not responding.".to_string(),
         ));
     }
+    Ok(hwnd)
+}
+
+/// Keeps a window above the others, or stops doing so.
+pub fn set_on_top(handle: usize, process_id: u32, on_top: bool) -> Result<(), DomainError> {
+    let hwnd = answering_window(handle, process_id)?;
+    let place = if on_top { HWND_TOPMOST } else { HWND_NOTOPMOST };
+    // SAFETY: changes only the order of a window that exists; it is not moved or resized.
+    unsafe { SetWindowPos(hwnd, place, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE) };
+    if is_on_top(handle) != on_top {
+        return Err(DomainError::OperationFailed(
+            "Windows didn't let DeskPilot change this window. It may belong to an app that runs as administrator."
+                .to_string(),
+        ));
+    }
+    switch_to_window(handle, process_id);
+    Ok(())
+}
+
+/// Moves a window. The handle and process ID are matched against the open windows first.
+pub fn move_window(
+    handle: usize,
+    process_id: u32,
+    layout: WindowLayout,
+) -> Result<(), DomainError> {
+    let hwnd = answering_window(handle, process_id)?;
     place(hwnd, layout)?;
     switch_to_window(handle, process_id);
     Ok(())

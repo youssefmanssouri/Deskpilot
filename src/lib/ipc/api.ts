@@ -30,6 +30,9 @@ import type {
   SystemMetricsDto,
   TimerDto,
   WorkspaceItemDto,
+  MusicAction,
+  MusicDto,
+  ReminderRepeat,
 } from './types';
 
 /** Calls a command that answers with raw RGBA bytes of a 64 x 64 picture; empty means none. */
@@ -38,6 +41,14 @@ async function invokePixels(command: string, args: Record<string, string>): Prom
   if (!raw) return null;
   const bytes = raw instanceof ArrayBuffer ? new Uint8ClampedArray(raw) : Uint8ClampedArray.from(raw);
   return bytes.length === APP_ICON_SIZE * APP_ICON_SIZE * 4 ? bytes : null;
+}
+
+/** A picture file sent as raw bytes, or null when there is none. */
+async function invokeFile(command: string, args: Record<string, unknown>): Promise<Blob | null> {
+  const raw = await invokeSafe<ArrayBuffer | number[] | null>(command, args);
+  if (!raw) return null;
+  const bytes = raw instanceof ArrayBuffer ? raw : Uint8Array.from(raw).buffer;
+  return bytes.byteLength ? new Blob([bytes]) : null;
 }
 
 /**
@@ -392,8 +403,46 @@ export const deskpilotApi = {
     return invokeSafe<TimerDto[]>('list_timers');
   },
 
-  startTimer(seconds: number, label: string): Promise<TimerDto[]> {
-    return invokeSafe<TimerDto[]>('start_timer', { seconds, label });
+  /** With `focus`, a round clock is shown while it runs, and only one runs at a time. */
+  startTimer(seconds: number, label: string, focus = false): Promise<TimerDto[]> {
+    return invokeSafe<TimerDto[]>('start_timer', { seconds, label, focus });
+  },
+
+  pauseTimer(id: string, paused: boolean): Promise<TimerDto[]> {
+    return invokeSafe<TimerDto[]>('pause_timer', { id, paused });
+  },
+
+  /** Adds a website, or changes the one with `id`. */
+  saveSite(id: string | null, word: string, name: string, url: string): Promise<LauncherItemsDto> {
+    return invokeSafe<LauncherItemsDto>('save_site', { id, word, name, url });
+  },
+
+  /** Opens a saved website with the typed words in its address. */
+  openSite(id: string, words: string): Promise<void> {
+    return invokeSafe<void>('open_site', { id, words });
+  },
+
+  addReminder(text: string, dueAtMs: number, repeat: ReminderRepeat): Promise<LauncherItemsDto> {
+    return invokeSafe<LauncherItemsDto>('add_reminder', { text, dueAtMs, repeat });
+  },
+
+  /** Keeps a window above the others, or stops doing so. */
+  setWindowOnTop(windowId: string, onTop: boolean): Promise<void> {
+    return invokeSafe<void>('set_window_on_top', { windowId, onTop });
+  },
+
+  /** Null when no player is open. */
+  getMusic(): Promise<MusicDto | null> {
+    return invokeSafe<MusicDto | null>('get_music');
+  },
+
+  /** The cover of the current song. */
+  getMusicPicture(): Promise<Blob | null> {
+    return invokeFile('get_music_picture', {});
+  },
+
+  controlMusic(action: MusicAction): Promise<void> {
+    return invokeSafe<void>('control_music', { action });
   },
 
   /** Stops a running timer, or closes one that rang. */

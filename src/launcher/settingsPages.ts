@@ -19,6 +19,7 @@ export const SETTINGS_PAGES: SettingsPage[] = [
   { id: 'night-light', label: 'Night light', keywords: 'blue warm screen' },
   { id: 'sound', label: 'Sound', keywords: 'audio volume speaker microphone headphones' },
   { id: 'notifications', label: 'Notifications', keywords: 'alerts do not disturb focus' },
+  { id: 'do-not-disturb', label: 'Do not disturb', keywords: 'quiet silence notifications focus assist' },
   { id: 'power', label: 'Power and sleep', keywords: 'battery energy screen off' },
   { id: 'storage', label: 'Storage', keywords: 'disk space drive cleanup' },
   { id: 'about', label: 'About this PC', keywords: 'system specifications version name rename' },

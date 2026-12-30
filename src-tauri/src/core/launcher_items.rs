@@ -1,4 +1,5 @@
-//! What the user saved for the quick launcher: texts to paste, workspaces and notes.
+//! What the user saved for the quick launcher: texts to paste, workspaces, websites, notes and
+//! reminders.
 //!
 //! - One JSON file in DeskPilot's local app-data folder; nothing leaves the PC.
 //! - The page works with IDs. An app of a workspace is a catalog ID; the path of a folder stays
@@ -9,6 +10,7 @@
 use crate::core::app_preferences::normalize_alias;
 use crate::core::launch_history::sanitize_display_name;
 use crate::core::persistence::write_atomic;
+use crate::core::web_search::{clean_site_url, site_url};
 use crate::error::DomainError;
 use crate::security::InputGuard;
 use serde::{Deserialize, Serialize};
@@ -23,6 +25,10 @@ const MAX_SNIPPETS: usize = 100;
 const MAX_WORKSPACES: usize = 30;
 const MAX_WORKSPACE_ITEMS: usize = 12;
 const MAX_NOTES: usize = 200;
+const MAX_SITES: usize = 100;
+const MAX_REMINDERS: usize = 100;
+/// Reminders can be set for up to five years ahead.
+const MAX_AHEAD_MS: u64 = 5 * 366 * 24 * 60 * 60 * 1000;
 const MAX_SNIPPET_CHARS: usize = 5000;
 const MAX_NOTE_CHARS: usize = 1000;
 /// Folders picked but not saved yet; only guards against unbounded growth.
@@ -45,6 +51,46 @@ pub struct Note {
     pub id: String,
     pub text: String,
     pub created_at_ms: u64,
+}
+
+/// A website found by its word. `url` can hold `{words}` where the words typed after it go.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Site {
+    pub id: String,
+    pub word: String,
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Repeat {
+    #[default]
+    Never,
+    Daily,
+    Weekly,
+}
+
+impl Repeat {
+    /// Days until the next time, or `None` for a reminder that rings once.
+    pub fn days(self) -> Option<u16> {
+        match self {
+            Self::Never => None,
+            Self::Daily => Some(1),
+            Self::Weekly => Some(7),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Reminder {
+    pub id: String,
+    pub text: String,
+    pub due_at_ms: u64,
+    #[serde(default)]
+    pub repeat: Repeat,
 }
 
 /// Something a workspace opens.
@@ -98,6 +144,9 @@ pub struct LauncherItems {
     pub snippets: Vec<Snippet>,
     pub workspaces: Vec<Workspace>,
     pub notes: Vec<Note>,
+    pub sites: Vec<Site>,
+    /// The next one first.
+    pub reminders: Vec<Reminder>,
 }
 
 #[derive(Serialize)]
@@ -150,6 +199,7 @@ fn clean_word(items: &LauncherItems, own_id: &str, word: &str) -> Result<String,
         .iter()
         .map(|s| (&s.id, &s.word, &s.name))
         .chain(items.workspaces.iter().map(|w| (&w.id, &w.word, &w.name)))
+        .chain(items.sites.iter().map(|s| (&s.id, &s.word, &s.name)))
         .find(|(id, other, _)| *id != own_id && **other == word);
     match taken {
         Some((_, _, name)) => Err(DomainError::InvalidInput(format!(
@@ -224,6 +274,34 @@ fn sanitize(raw: LauncherItems) -> LauncherItems {
             out.notes.push(Note { text, ..n });
         }
     }
+    for s in raw.sites {
+        let known = out.sites.iter().any(|o| o.id == s.id);
+        if known || number_of("site_", &s.id).is_none() || out.sites.len() >= MAX_SITES {
+            continue;
+        }
+        if let (Ok(word), Ok(name), Ok(url)) = (
+            clean_word(&out, &s.id, &s.word),
+            clean_name(&s.name),
+            clean_site_url(&s.url),
+        ) {
+            out.sites.push(Site {
+                id: s.id,
+                word,
+                name,
+                url,
+            });
+        }
+    }
+    for r in raw.reminders.into_iter().take(MAX_REMINDERS) {
+        let known = out.reminders.iter().any(|o| o.id == r.id);
+        if known || number_of("remind_", &r.id).is_none() {
+            continue;
+        }
+        if let Ok(text) = clean_text(&r.text, MAX_NOTE_CHARS) {
+            out.reminders.push(Reminder { text, ..r });
+        }
+    }
+    out.reminders.sort_by_key(|r| r.due_at_ms);
     out
 }
 
@@ -391,14 +469,114 @@ impl LauncherItemsStore {
         })
     }
 
-    /// Removes a text, workspace or note.
+    /// Adds a website, or changes the one with `id`.
+    pub fn save_site(
+        &self,
+        id: Option<&str>,
+        word: &str,
+        name: &str,
+        url: &str,
+    ) -> Result<LauncherItems, DomainError> {
+        self.change(|items, _| {
+            let site = Site {
+                id: match id {
+                    Some(id) => id.to_string(),
+                    None => next_id("site_", items.sites.iter().map(|s| &s.id)),
+                },
+                word: clean_word(items, id.unwrap_or_default(), word)?,
+                name: clean_name(name)?,
+                url: clean_site_url(url)?,
+            };
+            place(&mut items.sites, id, site, |s| &s.id, MAX_SITES)
+        })
+    }
+
+    /// The address to open for a saved website and the words typed after its word.
+    pub fn site_address(&self, id: &str, words: &str) -> Result<String, DomainError> {
+        let state = self.lock()?;
+        let site = state.items.sites.iter().find(|s| s.id == id);
+        site_url(&site.ok_or_else(gone)?.url, words)
+    }
+
+    pub fn add_reminder(
+        &self,
+        text: &str,
+        due_at_ms: u64,
+        repeat: Repeat,
+        now_ms: u64,
+    ) -> Result<LauncherItems, DomainError> {
+        if due_at_ms <= now_ms || due_at_ms - now_ms > MAX_AHEAD_MS {
+            return Err(invalid("Choose a time that is still to come."));
+        }
+        self.change(|items, _| {
+            if items.reminders.len() >= MAX_REMINDERS {
+                return Err(DomainError::InvalidInput(format!(
+                    "You can save up to {MAX_REMINDERS} reminders. Remove one first."
+                )));
+            }
+            items.reminders.push(Reminder {
+                id: next_id("remind_", items.reminders.iter().map(|r| &r.id)),
+                text: clean_text(text, MAX_NOTE_CHARS)?.trim().to_string(),
+                due_at_ms,
+                repeat,
+            });
+            items.reminders.sort_by_key(|r| r.due_at_ms);
+            Ok(())
+        })
+    }
+
+    /// Takes the reminders whose time has come. Those that repeat move to their next time, which
+    /// `later` works out from a time and a number of days. A time missed while DeskPilot was
+    /// closed counts once.
+    pub fn take_due(
+        &self,
+        now_ms: u64,
+        later: impl Fn(u64, u16) -> u64,
+    ) -> Result<Vec<Reminder>, DomainError> {
+        let is_due = |r: &Reminder| r.due_at_ms <= now_ms;
+        if !self.lock()?.items.reminders.iter().any(is_due) {
+            return Ok(Vec::new());
+        }
+        let mut due = Vec::new();
+        self.change(|items, _| {
+            due = items
+                .reminders
+                .iter()
+                .filter(|r| is_due(r))
+                .cloned()
+                .collect();
+            items.reminders.retain_mut(|r| {
+                let Some(days) = r.repeat.days().filter(|_| is_due(r)) else {
+                    return !is_due(r);
+                };
+                while r.due_at_ms <= now_ms {
+                    // Always moves forward, whatever `later` answers.
+                    r.due_at_ms = later(r.due_at_ms, days).max(r.due_at_ms + 60 * 60 * 1000);
+                }
+                true
+            });
+            items.reminders.sort_by_key(|r| r.due_at_ms);
+            Ok(())
+        })?;
+        Ok(due)
+    }
+
+    /// Removes a text, workspace, website, note or reminder.
     pub fn remove(&self, id: &str) -> Result<LauncherItems, DomainError> {
         self.change(|items, _| {
-            let count = |i: &LauncherItems| i.snippets.len() + i.workspaces.len() + i.notes.len();
+            let count = |i: &LauncherItems| {
+                i.snippets.len()
+                    + i.workspaces.len()
+                    + i.notes.len()
+                    + i.sites.len()
+                    + i.reminders.len()
+            };
             let before = count(items);
             items.snippets.retain(|s| s.id != id);
             items.workspaces.retain(|w| w.id != id);
             items.notes.retain(|n| n.id != id);
+            items.sites.retain(|s| s.id != id);
+            items.reminders.retain(|r| r.id != id);
             if count(items) == before {
                 return Err(gone());
             }
@@ -506,6 +684,8 @@ fn parse(json: &str) -> Option<LauncherItems> {
         snippets: list(items, "snippets"),
         workspaces: list(items, "workspaces"),
         notes: list(items, "notes"),
+        sites: list(items, "sites"),
+        reminders: list(items, "reminders"),
     }))
 }
 
@@ -666,5 +846,67 @@ mod tests {
         let aside = path.with_extension("json.unreadable");
         assert_eq!(std::fs::read_to_string(&aside).unwrap(), "{ not json");
         let _ = std::fs::remove_file(aside);
+    }
+
+    #[test]
+    fn a_website_takes_words_and_shares_words_with_the_other_items() {
+        let store = LauncherItemsStore::in_memory();
+        store.save_snippet(None, "mail", "Mail", "a@b.c").unwrap();
+        assert!(
+            store
+                .save_site(None, "mail", "Mail", "example.com")
+                .is_err()
+        );
+        let items = store
+            .save_site(None, "shop", "Shop", "shop.example/s?k={words}")
+            .unwrap();
+        assert_eq!(items.sites[0].url, "https://shop.example/s?k={words}");
+        assert_eq!(
+            store.site_address("site_1", "red shoes & socks").unwrap(),
+            "https://shop.example/s?k=red%20shoes%20%26%20socks"
+        );
+        assert!(store.site_address("site_2", "x").is_err());
+        assert!(store.remove("site_1").unwrap().sites.is_empty());
+    }
+
+    #[test]
+    fn reminders_ring_once_or_move_to_their_next_time() {
+        const DAY: u64 = 24 * 60 * 60 * 1000;
+        let later = |ms: u64, days: u16| ms + u64::from(days) * DAY;
+        let store = LauncherItemsStore::in_memory();
+        let now = 10 * DAY;
+        assert!(store.add_reminder("late", now, Repeat::Never, now).is_err());
+        store
+            .add_reminder("bins", now + 2000, Repeat::Weekly, now)
+            .unwrap();
+        let items = store
+            .add_reminder("call mum", now + 1000, Repeat::Never, now)
+            .unwrap();
+        assert_eq!(items.reminders[0].text, "call mum");
+
+        assert!(store.take_due(now, later).unwrap().is_empty());
+        // DeskPilot was closed for ten days: each rings once.
+        let due = store.take_due(now + 10 * DAY, later).unwrap();
+        assert_eq!(due.len(), 2);
+        let left = store.list().unwrap().reminders;
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].due_at_ms, now + 2000 + 14 * DAY);
+        // A clock that does not move forward can't hang DeskPilot.
+        store.take_due(now + 30 * DAY, |ms, _| ms).unwrap();
+    }
+
+    #[test]
+    fn websites_and_reminders_are_read_back_and_bad_ones_dropped() {
+        let json = r#"{"version":1,"items":{
+            "sites":[{"id":"site_1","word":"news","name":"News","url":"https://news.example/"},
+                     {"id":"site_2","word":"bad","name":"Bad","url":"file:///c:/x"}],
+            "reminders":[{"id":"remind_1","text":"b","dueAtMs":20,"repeat":"daily"},
+                         {"id":"remind_2","text":"a","dueAtMs":10},
+                         {"id":"other","text":"c","dueAtMs":5}]}}"#;
+        let items = parse(json).unwrap();
+        assert_eq!(items.sites.len(), 1);
+        let texts: Vec<_> = items.reminders.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(texts, ["a", "b"]);
+        assert_eq!(items.reminders[1].repeat, Repeat::Daily);
     }
 }

@@ -53,6 +53,12 @@ pub fn search_url(
             "Type something to search for.".to_string(),
         ));
     }
+    push_encoded(&mut url, words)?;
+    Ok(url)
+}
+
+/// Adds `words` as an encoded value, which can't change where the address leads.
+fn push_encoded(url: &mut String, words: &str) -> Result<(), DomainError> {
     for byte in words.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
             url.push(char::from(byte));
@@ -65,6 +71,67 @@ pub fn search_url(
             ));
         }
     }
+    Ok(())
+}
+
+/// Where the typed words go in the address of a saved website.
+pub const WORDS_MARK: &str = "{words}";
+
+/// Checks an address the user saved. Only web pages are accepted, and [`WORDS_MARK`] only after
+/// the site's name, so typed words never choose which site opens.
+pub fn clean_site_url(input: &str) -> Result<String, DomainError> {
+    let invalid = || {
+        DomainError::InvalidInput(
+            "Use the address of a web page, such as https://example.com.".to_string(),
+        )
+    };
+    let text = input.trim();
+    let url = if text.contains("://") {
+        text.to_string()
+    } else {
+        format!("https://{text}")
+    };
+    let rest = ["https://", "http://"]
+        .iter()
+        .find_map(|scheme| {
+            url.get(..scheme.len())?
+                .eq_ignore_ascii_case(scheme)
+                .then(|| &url[scheme.len()..])
+        })
+        .ok_or_else(invalid)?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host_ok = !host.is_empty()
+        && !host.starts_with(['.', '-', ':'])
+        && host
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | ':'));
+    let is_clean = !url.contains(|c: char| {
+        c.is_whitespace() || c.is_control() || matches!(c, '"' | '<' | '>' | '\\' | '`')
+    });
+    if !host_ok || !is_clean || url.len() > MAX_URL_CHARS / 2 {
+        return Err(invalid());
+    }
+    Ok(url)
+}
+
+/// The address of a saved website with the typed words in it. Words are ignored when the
+/// address has no place for them. Without words, the part that needs them is left out.
+pub fn site_url(saved: &str, words: &str) -> Result<String, DomainError> {
+    let words = words.trim();
+    let Some((before, after)) = saved.split_once(WORDS_MARK) else {
+        return Ok(saved.to_string());
+    };
+    if words.is_empty() {
+        // "https://shop.example/s?k={words}" opens the shop itself.
+        let start = saved.find("://").map_or(0, |i| i + 3);
+        let end = saved[start..]
+            .find(['/', '?', '#'])
+            .map_or(saved.len(), |i| start + i);
+        return Ok(format!("{}/", &saved[..end]));
+    }
+    let mut url = before.to_string();
+    push_encoded(&mut url, words)?;
+    url.push_str(&after.replace(WORDS_MARK, ""));
     Ok(url)
 }
 
@@ -130,5 +197,45 @@ mod tests {
         for site in sites {
             assert!(url(site, "a").is_ok(), "{site}");
         }
+    }
+
+    #[test]
+    fn saved_websites_are_web_pages_only() {
+        assert_eq!(
+            clean_site_url(" bank.example ").unwrap(),
+            "https://bank.example"
+        );
+        assert_eq!(
+            clean_site_url("http://localhost:3000/a").unwrap(),
+            "http://localhost:3000/a"
+        );
+        for bad in [
+            "",
+            "https://",
+            "file:///c:/windows",
+            "javascript:alert(1)",
+            "ms-settings://display",
+            "https://{words}.example",
+            "https://user@evil.example",
+            "https://a.example/ b",
+            "https://a.example/\"x",
+        ] {
+            assert!(clean_site_url(bad).is_err(), "should refuse {bad:?}");
+        }
+    }
+
+    #[test]
+    fn typed_words_stay_a_value_in_the_address() {
+        let saved = "https://shop.example/s?k={words}&sort=new";
+        assert_eq!(
+            site_url(saved, "a&b=c #d/../é").unwrap(),
+            "https://shop.example/s?k=a%26b%3Dc%20%23d%2F..%2F%C3%A9&sort=new"
+        );
+        assert_eq!(site_url(saved, " ").unwrap(), "https://shop.example/");
+        assert_eq!(
+            site_url("https://a.example/x", "words").unwrap(),
+            "https://a.example/x"
+        );
+        assert!(site_url(saved, &"é".repeat(1000)).is_err());
     }
 }

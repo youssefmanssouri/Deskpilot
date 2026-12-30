@@ -42,6 +42,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_Power",
     "Win32_System_Shutdown",
     "Win32_System_Threading",
+    "Win32_System_Time",
     "Win32_System_ProcessStatus",
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
@@ -56,6 +57,9 @@ tauri-plugin-global-shortcut = "2"
 # COM interfaces for packaged (Microsoft Store / MSIX) apps, and the shell functions that
 # open files, folders and Settings pages, and the sound volume. Same version Tauri/wry already compile (see Cargo.lock): no new crates.
 windows = { version = "=0.62.2", features = [
+    "Foundation_Collections",
+    "Media_Control", # what is playing
+    "Storage_Streams",
     "Win32_Foundation",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",

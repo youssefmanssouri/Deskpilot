@@ -41,7 +41,8 @@ import { ActionsMenu, type MenuAction } from './ActionsMenu';
 import { emojiQuery, loadEmoji, type EmojiList } from './emoji';
 import { GlyphTile } from './GlyphTile';
 import { copyQrPicture, QrPanel } from './QrPanel';
-import { needsFacts, needsLevels, quickGroups, quickItemKey, type QuickItem, type QuickTools } from './quickItems';
+import { MusicPanel, useMusic } from './MusicPanel';
+import { isFocusQuery, needsFacts, needsLevels, quickGroups, quickItemKey, type QuickItem, type QuickTools } from './quickItems';
 import { describeQuickItem, type RowText } from './quickRows';
 import { TakeoffPanel } from './TakeoffPanel';
 import { forgetPasswords } from './timeTools';
@@ -208,7 +209,7 @@ export function buildLauncherGroups(
     groups.push({ label: t('Clipboard history'), items: [{ kind: 'clip-setup' }] });
   }
 
-  const shortcut = tools.webSearch ? parseShortcut(query) : null;
+  const shortcut = tools.webSearch ? parseShortcut(query, tools.sites?.map((s) => s.word)) : null;
   if (shortcut) {
     const { site } = shortcut;
     const words = shortcut.words.trim();
@@ -507,6 +508,8 @@ export function LauncherApp() {
   const [menuIndex, setMenuIndex] = useState<number | null>(null);
   /** The QR code was opened from its row. */
   const [qrOpen, setQrOpen] = useState(false);
+  /** What is playing was opened from its row. */
+  const [musicOpen, setMusicOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   /** The workspace being opened. */
   const [takeoff, setTakeoffState] = useState<WorkspaceDto | null>(null);
@@ -591,6 +594,7 @@ export function LauncherApp() {
     setConfirming(null);
     setAskingClipboard(false);
     setQrOpen(false);
+    setMusicOpen(false);
     setTakeoff(null);
     setMenuIndex(null);
     forgetPasswords();
@@ -674,7 +678,7 @@ export function LauncherApp() {
     if (wantsEmoji) loadEmoji().then(setEmoji, () => {});
   }, [wantsEmoji]);
   // Counts down while timers are shown.
-  const showsTimers = quickTools && parseTimer(query) !== null;
+  const showsTimers = quickTools && (parseTimer(query) !== null || isFocusQuery(query));
   useEffect(() => {
     setNow(Date.now());
     if (!showsTimers) return;
@@ -694,6 +698,8 @@ export function LauncherApp() {
         workspaces: settings?.workspaces ? saved?.workspaces : undefined,
         snippets: saved?.snippets,
         notes: saved?.notes,
+        sites: settings?.webSearch ? (saved?.sites ?? []) : undefined,
+        reminders: saved?.reminders,
         conversions: settings?.conversions,
         quickTools,
         timers,
@@ -709,7 +715,7 @@ export function LauncherApp() {
   );
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const safeIndex = flat.length ? Math.min(activeIndex, flat.length - 1) : 0;
-  const site = settings?.webSearch ? parseShortcut(query) : null;
+  const site = settings?.webSearch ? parseShortcut(query, saved?.sites?.map((s) => s.word)) : null;
   // Asked directly when "clip" can mean nothing else on this PC.
   const askClipboard = askingClipboard || (flat.length === 1 && flat[0].kind === 'clip-setup' && !filesPending);
 
@@ -732,10 +738,15 @@ export function LauncherApp() {
       ? qrItem.text.replace(/^(?=[\w-]+(\.[\w-]+)*\.[a-z]{2,}(\/\S*)?$)/i, 'https://')
       : copiedLink;
 
+  const musicItem = flat.find((i) => i.kind === 'music');
+  const showMusic = musicItem !== undefined && (musicOpen || flat[0] === musicItem);
+  const music = useMusic(showMusic);
+
   const changeQuery = (next: string) => {
     enterWaitingRef.current = false;
     setAskingClipboard(false);
     setQrOpen(false);
+    setMusicOpen(false);
     setMenuIndex(null);
     setQuery(next);
     setActiveIndex(0);
@@ -799,6 +810,9 @@ export function LauncherApp() {
       setNotice({ title: failure, detail: IpcError.fromResponse(err).message });
     }
   };
+
+  const removeSaved = (id: string) =>
+    void changeSaved(t('This couldn\'t be removed'), () => deskpilotApi.removeLauncherItem(id));
 
   const stopTimer = async (id: string) => {
     setNotice(null);
@@ -933,6 +947,34 @@ export function LauncherApp() {
       }
       case 'qr':
         setQrOpen(true);
+        return;
+      case 'site':
+        void openWith(item.site.id, t('Your browser couldn\'t be opened'), () => deskpilotApi.openSite(item.site.id, item.words));
+        return;
+      case 'site-new':
+        showInDeskPilot('settings');
+        return;
+      case 'focus-start':
+        void openWith(item.kind, t('The timer didn\'t start'), () => deskpilotApi.startTimer(item.seconds, item.label, true));
+        return;
+      case 'reminder-add': {
+        const { text, dueAtMs, repeat } = item.reminder;
+        if (!text || !dueAtMs) return;
+        void openWith(item.kind, t('This reminder couldn\'t be saved'), () => deskpilotApi.addReminder(text, dueAtMs, repeat));
+        return;
+      }
+      case 'reminder':
+        return;
+      case 'on-top':
+        void openWith(item.kind, t('This couldn\'t be changed'), () =>
+          deskpilotApi.setWindowOnTop(item.window.id, !item.window.onTop)
+        );
+        return;
+      case 'music':
+        setMusicOpen(true);
+        return;
+      case 'music-control':
+        void openWith(item.kind, t('This didn\'t work'), () => deskpilotApi.controlMusic(item.action));
         return;
     }
     if (item.kind === 'clip') {
@@ -1136,12 +1178,14 @@ export function LauncherApp() {
         return [open(t('Paste')), copyTo('text', t('Copy'), () => deskpilotApi.copySnippet(item.snippet.id)), edit];
       case 'workspace':
         return [open(t('Open all')), edit];
+      case 'site':
+        return [open(t('Open')), edit];
+      case 'reminder':
+        return [remove(t('Remove'), () => removeSaved(item.reminder.id))];
       case 'note':
         return [
           open(t('Copy')),
-          remove(t('Remove'), () =>
-            void changeSaved(t('This couldn\'t be removed'), () => deskpilotApi.removeLauncherItem(item.note.id))
-          ),
+          remove(t('Remove'), () => removeSaved(item.note.id)),
         ];
       case 'timer':
         return [remove(t('Stop timer'), () => void stopTimer(item.timer.id))];
@@ -1176,6 +1220,12 @@ export function LauncherApp() {
       if (e.key === 'Escape') closeTakeoff();
     } else if (menu && menuIndex !== null) {
       onMenuKeyDown(e, menu, Math.min(menuIndex, menu.length - 1));
+    } else if (showMusic && ['ArrowLeft', 'ArrowRight', ' ', 'Enter', 'ArrowDown', 'ArrowUp', 'Tab'].includes(e.key)) {
+      e.preventDefault();
+      if (e.key === ' ' || e.key === 'Enter') {
+        if (!e.repeat) music.control('play-pause');
+      } else if (e.key === 'ArrowLeft') music.control('previous');
+      else if (e.key === 'ArrowRight') music.control('next');
     } else if (showQr && e.key !== 'Escape') {
       if (e.key.toLowerCase() === 'c' && e.ctrlKey && selectionStart === selectionEnd) {
         e.preventDefault();
@@ -1192,9 +1242,9 @@ export function LauncherApp() {
     } else if (e.key === 'Delete' && current?.kind === 'timer' && selectionStart === value.length) {
       e.preventDefault();
       void stopTimer(current.timer.id);
-    } else if (e.key === 'Delete' && current?.kind === 'note' && selectionStart === value.length) {
+    } else if (e.key === 'Delete' && (current?.kind === 'note' || current?.kind === 'reminder') && selectionStart === value.length) {
       e.preventDefault();
-      void changeSaved(t('This couldn\'t be removed'), () => deskpilotApi.removeLauncherItem(current.note.id));
+      removeSaved(current.kind === 'note' ? current.note.id : current.reminder.id);
     } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && inGrid) {
       e.preventDefault();
       const next = safeIndex + (e.key === 'ArrowLeft' ? -1 : 1);
@@ -1256,7 +1306,7 @@ export function LauncherApp() {
 
   const selected = flat[safeIndex];
   const asking = confirming !== null || askClipboard;
-  const hasPanel = asking || showQr || takeoff !== null;
+  const hasPanel = asking || showQr || showMusic || takeoff !== null;
   // An action that changes the list, such as Hide, closes the menu.
   const menu =
     menuIndex !== null && selected && !hasPanel
@@ -1321,6 +1371,8 @@ export function LauncherApp() {
 
       {takeoff ? (
         <TakeoffPanel workspace={takeoff} onLanded={closeTakeoff} onStop={closeTakeoff} />
+      ) : showMusic ? (
+        <MusicPanel {...music} />
       ) : showQr ? (
         <QrPanel text={qrText} isCopiedLink={wantsLink} />
       ) : confirming?.confirm ? (
@@ -1448,6 +1500,15 @@ export function LauncherApp() {
           <span className="launcher-footer-keys">
             {confirming ? <><kbd>{t('Tab')}</kbd> {t('Choose')}</> : <><kbd>{t('Enter')}</kbd> {t('Turn on')}</>}
           </span>
+        ) : showMusic ? (
+          <>
+            <span className="launcher-footer-keys">
+              <kbd>←</kbd> <kbd>→</kbd> {t('Change song')}
+            </span>
+            <span className="launcher-footer-keys">
+              <kbd>{t('Space')}</kbd> {music.music?.playing ? t('Pause') : t('Play')}
+            </span>
+          </>
         ) : showQr ? (
           qrText && (
             <span className="launcher-footer-keys">
@@ -1468,7 +1529,7 @@ export function LauncherApp() {
             <kbd>{t('Enter')}</kbd> {t('Choose')}
           </span>
         )}
-        {!hasPanel && !menu && (selected?.kind === 'timer' || selected?.kind === 'note') && (
+        {!hasPanel && !menu && (selected?.kind === 'timer' || selected?.kind === 'note' || selected?.kind === 'reminder') && (
           <span className="launcher-footer-keys">
             <kbd>{t('Del')}</kbd> {selected.kind === 'timer' ? t('Stop timer') : t('Remove')}
           </span>

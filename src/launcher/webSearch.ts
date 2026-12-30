@@ -22,9 +22,12 @@ export const SEARCH_SITES: SearchSite[] = [
   { id: 'github', name: 'GitHub', shortcut: 'gh', icon: 'm8 8-4 4 4 4M16 8l4 4-4 4' },
 ];
 
-/** The site and words of a query such as "yt cats". The words are empty right after the space. */
-export function parseShortcut(query: string): { site: SearchSite; words: string } | null {
+/**
+ * The site and words of a query such as "yt cats". The words are empty right after the space.
+ * A word the user gave to one of their own websites is theirs.
+ */
+export function parseShortcut(query: string, ownWords: string[] = []): { site: SearchSite; words: string } | null {
   const match = /^(\S+)\s(.*)$/s.exec(query.trimStart());
   const site = match && SEARCH_SITES.find((s) => s.shortcut === match[1].toLowerCase());
-  return site ? { site, words: match[2] } : null;
+  return site && !ownWords.includes(site.shortcut) ? { site, words: match[2] } : null;
 }

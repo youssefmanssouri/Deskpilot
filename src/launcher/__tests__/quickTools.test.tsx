@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import * as tauriCore from '@tauri-apps/api/core';
 import { buildLauncherGroups, LauncherApp, moveSelection, type LauncherGroup, type LauncherTools } from '../LauncherApp';
+import { clockText, FocusWindow } from '../FocusWindow';
 import { TimerWindow } from '../TimerWindow';
 import { noteTime } from '../quickItems';
 import { applyLanguage } from '../../lib/i18n';
@@ -46,9 +47,14 @@ const saved: LauncherItemsDto = {
     },
   ],
   notes: [{ id: 'note_1', text: 'Printer code is on the shelf', createdAtMs: 1000 }],
+  sites: [
+    { id: 'site_1', word: 'amazon', name: 'Amazon', url: 'https://www.amazon.com/s?k={words}' },
+    { id: 'site_2', word: 'bank', name: 'My bank', url: 'https://bank.example/' },
+  ],
+  reminders: [{ id: 'remind_1', text: 'pay the bill', dueAtMs: 4_000_000_000_000, repeat: 'never' }],
 };
-const chrome: OpenWindowDto = { id: '7:42', title: 'Flight prices', appName: 'Chrome', applicationId: null };
-const timer: TimerDto = { id: 'timer_1', label: 'tea', seconds: 600, endsAtMs: Date.now() + 65_000, rung: false };
+const chrome: OpenWindowDto = { id: '7:42', title: 'Flight prices', appName: 'Chrome', applicationId: null, onTop: false };
+const timer: TimerDto = { id: 'timer_1', kind: 'timer', pausedMs: null, label: 'tea', seconds: 600, endsAtMs: Date.now() + 65_000, rung: false };
 const invoice: FileResultDto = { id: 'file_1', name: 'invoice.pdf', folder: 'Documents', isFolder: false, canOpen: true };
 
 const all: LauncherTools = {
@@ -291,11 +297,11 @@ describe('quick tools in the launcher', () => {
     await press('Delete');
     expect(calls('remove_timer')).toEqual([{ id: 'timer_1' }]);
     await press('Enter');
-    expect(calls('start_timer')).toEqual([{ seconds: 600, label: 'tea' }]);
+    expect(calls('start_timer')).toEqual([{ seconds: 600, label: 'tea', focus: false }]);
   });
 
   it('saves and removes notes', async () => {
-    await open({ remove_launcher_item: () => ({ ...saved, notes: [] }) });
+    await open({ remove_launcher_item: () => ({ ...saved, notes: [], sites: [], reminders: [] }) });
     await type('note');
     await press('Delete');
     expect(calls('remove_launcher_item')).toEqual([{ id: 'note_1' }]);
@@ -355,5 +361,104 @@ describe('timer window', () => {
     await act(async () => fireEvent.click(screen.getByText('5 more minutes')));
     expect(calls('extend_timer')).toEqual([{ id: 'timer_1', seconds: 300 }]);
     expect(screen.queryByRole('heading')).toBeNull();
+  });
+});
+
+describe('websites, reminders, focus, on top and music', () => {
+  it('opens or searches a saved website', async () => {
+    await open();
+    await type('amazon red shoes & socks');
+    expect(selected()).toContain('Search Amazon for “red shoes & socks”');
+    expect(screen.getByText('Make a new shortcut')).toBeTruthy();
+    await press('Enter');
+    expect(calls('open_site')).toEqual([{ id: 'site_1', words: 'red shoes & socks' }]);
+    expect(labels('ban', all, [app(3, 'Bandicam')])).toEqual(['Apps', 'Your websites']);
+    expect(labels('bank', { ...all, sites: undefined })).toEqual([]);
+  });
+
+  it('a word of the user wins over a built-in one', () => {
+    const site = { id: 'site_3', word: 'yt', name: 'My channel', url: 'https://video.example/' };
+    const found = labels('yt cats', { ...all, webSearch: true, sites: [site] });
+    expect(found).toContain('Your websites');
+    expect(found).not.toContain('YouTube');
+    expect(labels('yt cats', { ...all, webSearch: true })).toContain('YouTube');
+  });
+
+  it('saves a reminder and removes one', async () => {
+    await open({ remove_launcher_item: () => ({ ...saved, reminders: [] }) });
+    await type('remind me in 10 min call mum');
+    expect(selected()).toContain('Call mum');
+    await press('ArrowDown');
+    expect(selected()).toContain('Pay the bill');
+    await press('Delete');
+    expect(calls('remove_launcher_item')).toEqual([{ id: 'remind_1' }]);
+    await press('Enter');
+    expect(calls('add_reminder')[0]).toMatchObject({ text: 'call mum', repeat: 'never' });
+  });
+
+  it('does not save a reminder without a time or a text', async () => {
+    await open();
+    for (const query of ['remind me call mum', 'remind me tomorrow']) {
+      await type(query);
+      await press('Enter');
+    }
+    expect(calls('add_reminder')).toEqual([]);
+  });
+
+  it('starts a focus time of 25 minutes unless another one is typed', async () => {
+    await open();
+    await type('focus write the report');
+    await press('Enter');
+    await type('focus 50 min mail');
+    await press('Enter');
+    expect(calls('start_timer')).toEqual([
+      { seconds: 1500, label: 'write the report', focus: true },
+      { seconds: 3000, label: 'mail', focus: true },
+    ]);
+  });
+
+  it('keeps the window of the user on top', async () => {
+    await open();
+    await type('on top');
+    expect(selected()).toContain('Keep this window on top');
+    await press('Enter');
+    expect(calls('set_window_on_top')).toEqual([{ windowId: chrome.id, onTop: true }]);
+  });
+
+  it('shows what is playing and controls it with the keyboard', async () => {
+    const music = { title: 'Above the Clouds', artist: 'The Paper Planes', playing: true, player: 'spotify', positionMs: 60000, lengthMs: 180000 };
+    await open({ get_music: () => music });
+    await type('music');
+    expect(screen.getByText('Above the Clouds')).toBeTruthy();
+    expect(screen.getByText('Playing in Spotify')).toBeTruthy();
+    await press('ArrowRight');
+    await press(' ');
+    expect(calls('control_music')).toEqual([{ action: 'next' }, { action: 'play-pause' }]);
+    expect(labels('music', all, [app(3, 'Music Maker')])).toEqual(['Apps', 'Music']);
+    expect(labels('music', all, [app(3, 'Groove Music')])[0]).toBe('Apps');
+  });
+
+  it('the focus clock can be paused and stopped', async () => {
+    const focus = { ...timer, id: 'timer_2', kind: 'focus' as const, label: 'Report', endsAtMs: Date.now() + 600_000 };
+    vi.mocked(tauriCore.invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'list_timers') return [timer, focus];
+      return cmd === 'pause_timer' ? [{ ...focus, pausedMs: 65_000 }] : [];
+    });
+    await act(async () => void render(<FocusWindow />));
+    expect(screen.getByText('Report')).toBeTruthy();
+    await act(async () => void fireEvent.click(screen.getByText('Pause')));
+    expect(screen.getByText('01:05')).toBeTruthy();
+    expect(calls('pause_timer')).toEqual([{ id: 'timer_2', paused: true }]);
+    await act(async () => void fireEvent.click(screen.getByText('Stop')));
+    expect(calls('remove_timer')).toEqual([{ id: 'timer_2' }]);
+    expect(clockText(3_900_000)).toBe('1:05:00');
+  });
+
+  it('a reminder says what it is about', async () => {
+    const reminder = { ...timer, kind: 'reminder' as const, label: 'call mum', rung: true };
+    vi.mocked(tauriCore.invoke).mockImplementation(async (cmd: string) => (cmd === 'list_timers' ? [reminder] : []));
+    await act(async () => void render(<TimerWindow />));
+    expect(screen.getByRole('heading').textContent).toBe('Call mum');
+    expect(screen.getByText('DeskPilot reminder')).toBeTruthy();
   });
 });

@@ -68,6 +68,8 @@ pub fn run() {
                         let _ = window.hide();
                         api.prevent_close();
                     }
+                } else if window.label() == commands::timers::FOCUS_WINDOW_LABEL {
+                    commands::timers::stop_focus(window.app_handle());
                 } else if window.label() == commands::timers::TIMER_WINDOW_LABEL {
                     commands::timers::dismiss_rung(window.app_handle());
                 } else {
@@ -141,6 +143,7 @@ pub fn run() {
             // 4. Tray, then start hidden if Windows launched DeskPilot at login. Only hide
             //    when the tray exists, so the app is never left without a visible window.
             tray::init_tray_lifecycle(app, settings.language)?;
+            commands::timers::watch_reminders(app.handle().clone());
             let started_at_login = std::env::args().any(|a| a == AUTOSTART_ARG);
             if started_at_login && app.state::<AppState>().is_tray_available() {
                 let _ = tray::hide_main_window(app.handle());
@@ -195,6 +198,9 @@ pub fn run() {
             commands::launcher_items::save_snippet,
             commands::launcher_items::save_workspace,
             commands::launcher_items::add_note,
+            commands::launcher_items::save_site,
+            commands::launcher_items::open_site,
+            commands::launcher_items::add_reminder,
             commands::launcher_items::remove_launcher_item,
             commands::launcher_items::pick_workspace_folder,
             commands::launcher_items::paste_snippet,
@@ -202,6 +208,10 @@ pub fn run() {
             commands::launcher_items::open_workspace_item,
             commands::quick_tools::get_previous_window,
             commands::quick_tools::move_window,
+            commands::quick_tools::set_window_on_top,
+            commands::quick_tools::get_music,
+            commands::quick_tools::get_music_picture,
+            commands::quick_tools::control_music,
             commands::quick_tools::paste_emoji,
             commands::quick_tools::copy_private_text,
             commands::quick_tools::get_copied_link,
@@ -219,6 +229,7 @@ pub fn run() {
             commands::timers::start_timer,
             commands::timers::remove_timer,
             commands::timers::extend_timer,
+            commands::timers::pause_timer,
             commands::updates::check_for_update,
             commands::updates::install_update,
             commands::updates::cancel_update,

@@ -6,9 +6,12 @@ import { foldText } from '../components/appSearch';
 import type {
   LevelId,
   LevelsDto,
+  MusicAction,
   NoteDto,
   OpenWindowDto,
   PcFactsDto,
+  ReminderDto,
+  SiteDto,
   SnippetDto,
   TimerDto,
   WorkspaceDto,
@@ -17,8 +20,10 @@ import { formatLocale, getLanguage, localizeQuantity, t } from '../lib/i18n';
 import { convert } from './convert';
 import { emojiQuery, searchEmoji, type Emoji, type EmojiList } from './emoji';
 import type { LauncherGroup } from './LauncherApp';
+import { parseReminder, type ReminderQuery } from './reminders';
 import { dateAnswer, passwordOf, passwordQuery, worldClock } from './timeTools';
 import { formatDuration, parseTimer } from './timers';
+import { SETTINGS_PAGES } from './settingsPages';
 import { matchLayouts, type WindowLayout } from './windowLayouts';
 
 /** An answer that Enter copies. */
@@ -46,7 +51,18 @@ export type QuickItem =
   /** `value` is undefined until it was read; `target` is the value typed, if any. */
   | { kind: 'level'; level: LevelId; value: number | null | undefined; target?: number }
   /** Shows a QR code: of `text`, or of the copied link when it is empty. */
-  | { kind: 'qr'; text: string };
+  | { kind: 'qr'; text: string }
+  /** A saved website; `words` are typed after its word. */
+  | { kind: 'site'; site: SiteDto; words: string }
+  | { kind: 'site-new' }
+  | { kind: 'focus-start'; seconds: number; label: string }
+  /** Without a time, the row explains how to write one. */
+  | { kind: 'reminder-add'; reminder: ReminderQuery }
+  | { kind: 'reminder'; reminder: ReminderDto }
+  | { kind: 'on-top'; window: OpenWindowDto }
+  /** Shows what is playing. */
+  | { kind: 'music' }
+  | { kind: 'music-control'; action: MusicAction };
 
 export interface QuickTools {
   workspaces?: WorkspaceDto[];
@@ -54,6 +70,9 @@ export interface QuickTools {
   conversions?: boolean;
   quickTools?: boolean;
   notes?: NoteDto[];
+  /** Undefined while web search is off. */
+  sites?: SiteDto[];
+  reminders?: ReminderDto[];
   timers?: TimerDto[];
   /** The window the user came from. */
   previousWindow?: OpenWindowDto | null;
@@ -66,6 +85,16 @@ export interface QuickTools {
 
 const MAX_NOTES = 20;
 const MAX_PARTIAL = 3;
+const MAX_REMINDERS = 20;
+const FOCUS_SECONDS = 25 * 60;
+const SITE_WORDS = ['shortcut', 'shortcuts', 'website', 'websites', 'sites', 'raccourci', 'raccourcis', 'sites web'];
+const ON_TOP_WORDS = ['on top', 'always on top', 'keep on top', 'pin window', 'au dessus', 'toujours au dessus', 'premier plan', 'au premier plan', 'toujours visible'];
+const MUSIC_WORDS: Record<MusicAction | 'show', string[]> = {
+  show: ['music', 'musique', 'song', 'now playing', 'chanson', 'morceau'],
+  'play-pause': ['pause', 'play', 'resume', 'play music', 'pause music', 'lecture', 'reprendre', 'pause musique'],
+  next: ['next', 'next song', 'next track', 'skip', 'suivant', 'suivante', 'chanson suivante', 'morceau suivant'],
+  previous: ['previous', 'previous song', 'previous track', 'precedent', 'precedente', 'chanson precedente', 'morceau precedent'],
+};
 
 export const QUICK_ICONS = {
   convert: 'M5 9h13l-3-3M19 15H6l3 3',
@@ -174,6 +203,25 @@ function noteQuery(query: string): string | null {
   return match ? (match[1] ?? '').trim() : null;
 }
 
+/** How long and what for, after "focus". */
+function focusQuery(query: string): { seconds: number; label: string } | null {
+  const match = /^(?:focus|concentration)(?:\s+([\s\S]*))?$/i.exec(query.trim());
+  if (!match) return null;
+  const rest = (match[1] ?? '').trim();
+  const timer = parseTimer(`timer ${rest}`);
+  if (timer?.seconds) return { seconds: timer.seconds, label: timer.label };
+  return { seconds: FOCUS_SECONDS, label: rest.replace(/^(?:on|for|sur|pour)\s+/i, '').slice(0, 60) };
+}
+
+export const isFocusQuery = (query: string) => focusQuery(query) !== null;
+
+/** The saved website whose word starts the query, and the words after it. */
+function siteQuery(sites: SiteDto[], query: string): { site: SiteDto; words: string } | null {
+  const [, word, words] = /^(\S+)(?:\s+([\s\S]*))?$/.exec(query.trim()) ?? [];
+  const site = word && sites.find((s) => s.word === foldText(word));
+  return site ? { site, words: (words ?? '').trim() } : null;
+}
+
 /** Text after "qr", or null for other queries. */
 function qrQuery(query: string): string | null {
   const match = /^qr(?: code)?(?:\s+(.*))?$/i.exec(query.trim());
@@ -228,6 +276,23 @@ export function quickGroups(query: string, tools: QuickTools): QuickGroups {
   };
   if (workspaceGroup.items.length) (workspaces.exact.length ? first : afterApps).push(workspaceGroup);
   if (snippetGroup.items.length) (snippets.exact.length ? first : afterApps).push(snippetGroup);
+
+  const sites = tools.sites ?? [];
+  const typedSite = siteQuery(sites, query);
+  const siteRow = (site: SiteDto, words = ''): QuickItem => ({ kind: 'site', site, words });
+  if (typedSite) {
+    const others = sites.filter((s) => s !== typedSite.site).slice(0, MAX_PARTIAL);
+    first.push({ label: t('Your websites'), items: [siteRow(typedSite.site, typedSite.words)] });
+    if (typedSite.words) {
+      first.push({ label: t('Others you made'), items: [...others.map((s) => siteRow(s)), { kind: 'site-new' }] });
+    }
+  } else if (tools.sites && SITE_WORDS.includes(q)) {
+    afterApps.push({ label: t('Your websites'), items: [...sites.map((s) => siteRow(s)), { kind: 'site-new' }] });
+  } else {
+    const { exact, partial } = byWord(sites, q);
+    const items = [...exact, ...partial].map((s) => siteRow(s));
+    if (items.length) (exact.length ? first : afterApps).push({ label: t('Your websites'), items });
+  }
   if (!tools.quickTools) return { first, afterApps };
 
   const answer = (label: string, a: Answer): LauncherGroup => ({ label, items: [{ kind: 'answer', answer: a }] });
@@ -257,6 +322,35 @@ export function quickGroups(query: string, tools: QuickTools): QuickGroups {
     const target = timer.seconds === null ? afterApps : first;
     target.push({ label: t('Timer'), items: [{ kind: 'timer-start', seconds: timer.seconds, label: timer.label }] });
     if (running.length) target.push({ label: t('Running'), items: running.map((r) => ({ kind: 'timer', timer: r })) });
+  }
+
+  const focus = focusQuery(query);
+  if (focus) {
+    const running = (tools.timers ?? []).filter((r) => !r.rung && r.kind === 'focus');
+    const quiet = SETTINGS_PAGES.filter((page) => page.id === 'do-not-disturb');
+    const target = q === 'focus' ? afterApps : first;
+    if (running.length) target.push({ label: t('Running'), items: running.map((r) => ({ kind: 'timer', timer: r })) });
+    target.push({
+      label: t('Focus'),
+      items: [{ kind: 'focus-start', ...focus }, ...quiet.map((page) => ({ kind: 'setting' as const, page }))],
+    });
+  }
+
+  const reminder = parseReminder(query, now);
+  if (reminder) {
+    const target = reminder.dueAtMs ? first : afterApps;
+    target.push({ label: t('Reminder'), items: [{ kind: 'reminder-add', reminder }] });
+    const coming = (tools.reminders ?? []).slice(0, MAX_REMINDERS);
+    if (coming.length) target.push({ label: t('Coming up'), items: coming.map((r) => ({ kind: 'reminder', reminder: r })) });
+  }
+
+  if (tools.previousWindow && ON_TOP_WORDS.includes(q)) {
+    first.push({ label: t('Your window'), items: [{ kind: 'on-top', window: tools.previousWindow }] });
+  }
+
+  const music = (Object.keys(MUSIC_WORDS) as (keyof typeof MUSIC_WORDS)[]).find((key) => MUSIC_WORDS[key].includes(q));
+  if (music) {
+    afterApps.push({ label: t('Music'), items: [music === 'show' ? { kind: 'music' } : { kind: 'music-control', action: music }] });
   }
 
   const note = noteQuery(query);
@@ -320,6 +414,16 @@ export function quickItemKey(item: QuickItem): string {
       return item.note.id;
     case 'level':
       return item.level;
+    case 'site':
+      return item.site.id;
+    case 'reminder':
+      return item.reminder.id;
+    case 'site-new':
+    case 'focus-start':
+    case 'reminder-add':
+    case 'on-top':
+    case 'music':
+    case 'music-control':
     case 'timer-start':
     case 'note-add':
     case 'qr':
