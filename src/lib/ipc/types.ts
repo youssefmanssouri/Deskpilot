@@ -262,7 +262,7 @@ export interface ShortcutStatusDto {
 }
 
 /** Views the main window can be asked to show. Mirrors CatalogView. */
-export type NavigableView = 'home' | 'applications' | 'processes' | 'system' | 'settings';
+export type NavigableView = 'home' | 'applications' | 'files' | 'processes' | 'system' | 'settings';
 
 /** Payload of the "deskpilot://navigate" event sent to the main window. */
 export interface NavigateRequestDto {
@@ -353,6 +353,39 @@ export interface SizedFileDto extends FileResultDto {
 
 /** What can be done with a copy of the screen. */
 export type ScreenTool = 'screenshot' | 'color' | 'text';
+
+export interface FilePreviewDto {
+  /** The extension, such as "pdf". */
+  extension: string;
+  bytes: number;
+  pages: number | null;
+  /** The start of a text file. */
+  text: string | null;
+  /** Kept online only: it is not downloaded for a preview. */
+  isOnline: boolean;
+}
+
+/** The files chosen to be changed together. */
+export interface BatchFilesDto {
+  names: string[];
+  bytes: number;
+  /** Only then the type and size can change. */
+  allPictures: boolean;
+  canUndo: boolean;
+}
+
+export interface BatchChangeDto {
+  /** "Holiday" makes "Holiday 1", "Holiday 2"…; empty keeps the names. */
+  name: string;
+  newType: 'same' | 'jpg' | 'png';
+  maxWidth: number | null;
+}
+
+export interface BatchResultDto {
+  changed: number;
+  skipped: string[];
+  bytes: number;
+}
 
 export interface SpaceDto {
   bytes: number;

@@ -46,6 +46,7 @@ import { copyQrPicture, QrPanel } from './QrPanel';
 import { MusicPanel, useMusic } from './MusicPanel';
 import { isFocusQuery, formatSpace, needsFacts, needsLevels, needsSpace, quickGroups, quickItemKey, type QuickItem, type QuickTools } from './quickItems';
 import { describeQuickItem, type RowText } from './quickRows';
+import { PreviewPane } from './PreviewPane';
 import { TakeoffPanel } from './TakeoffPanel';
 import { TourPanel, tourSteps } from './TourPanel';
 import { forgetPasswords } from './timeTools';
@@ -73,6 +74,7 @@ export interface LauncherAction {
 export const LAUNCHER_ACTIONS: LauncherAction[] = [
   { id: 'home', label: 'Open DeskPilot', keywords: 'home deskpilot main window', view: 'home' },
   { id: 'apps', label: 'Browse all apps', keywords: 'apps applications catalog list', view: 'applications' },
+  { id: 'files', label: 'Rename or convert many files', keywords: 'files rename batch convert resize pictures photos jpg png images', view: 'files' },
   { id: 'processes', label: 'Show running processes', keywords: 'processes tasks running memory', view: 'processes' },
   { id: 'system', label: 'Show system resources', keywords: 'system cpu memory disk drives uptime', view: 'system' },
 ];
@@ -534,6 +536,10 @@ export function LauncherApp() {
   const [qrOpen, setQrOpen] = useState(false);
   /** What is playing was opened from its row. */
   const [musicOpen, setMusicOpen] = useState(false);
+  /** The preview covers the results. */
+  const [isPreviewBig, setIsPreviewBig] = useState(false);
+  /** The selection was moved since the last letter, so Space no longer belongs to the text. */
+  const [isMoving, setIsMoving] = useState(false);
   const [tourIndex, setTourIndex] = useState(0);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   /** The workspace being opened. */
@@ -622,6 +628,8 @@ export function LauncherApp() {
     setMusicOpen(false);
     setTakeoff(null);
     setMenuIndex(null);
+    setIsPreviewBig(false);
+    setIsMoving(false);
     forgetPasswords();
     setQuery('');
     setActiveIndex(0);
@@ -787,6 +795,8 @@ export function LauncherApp() {
     setQrOpen(false);
     setMusicOpen(false);
     setMenuIndex(null);
+    setIsPreviewBig(false);
+    setIsMoving(false);
     setQuery(next);
     setActiveIndex(0);
     setNotice(null);
@@ -1347,6 +1357,17 @@ export function LauncherApp() {
     const current = flat[safeIndex];
     const { selectionStart, selectionEnd, value } = e.currentTarget;
     const inGrid = current?.kind === 'layout' || current?.kind === 'emoji';
+    if (preview && isPreviewBig && (e.key === 'Escape' || e.key === ' ')) {
+      e.preventDefault();
+      setIsPreviewBig(false);
+      return;
+    }
+    if (preview && isMoving && e.key === ' ' && !e.ctrlKey) {
+      e.preventDefault();
+      setIsPreviewBig(true);
+      return;
+    }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !hasPanel && !menu) setIsMoving(true);
     if (showTour && ['Enter', 'ArrowDown', 'ArrowUp', 'Tab'].includes(e.key)) {
       // Tab goes on to the buttons.
       if (e.key === 'Tab') return;
@@ -1461,6 +1482,7 @@ export function LauncherApp() {
           },
         }))
       : null;
+  const preview = settings?.filePreviews && !hasPanel && selected?.kind === 'file' && !selected.file.isFolder ? selected.file : null;
   const selectedEmoji = selected?.kind === 'emoji' ? selected.emoji.name : null;
   const emptyText = clipQuery(query) === '' && settings?.clipboardHistory && clips.length === 0
     ? t('Nothing copied yet. Copy something and it shows up here.')
@@ -1565,6 +1587,7 @@ export function LauncherApp() {
           busy={busyId !== null}
         />
       ) : (
+      <div className={`launcher-body ${preview ? 'with-preview' : ''}`}>
       <ul id="launcher-results" className="launcher-results" role="listbox" aria-label={t('Results')}>
         {emptyText && (
           <li className="launcher-empty" role="presentation">
@@ -1642,6 +1665,8 @@ export function LauncherApp() {
           </li>
         )}
       </ul>
+      {preview && <PreviewPane file={preview} isBig={isPreviewBig} onToggleBig={() => setIsPreviewBig((big) => !big)} />}
+      </div>
       )}
       {menu && menu.length > 0 && selected && (
         <ActionsMenu
@@ -1715,6 +1740,11 @@ export function LauncherApp() {
               <kbd>{t('Del')}</kbd> {t('Remove')}
             </span>
           </>
+        )}
+        {preview && !menu && isMoving && (
+          <span className="launcher-footer-keys">
+            <kbd>{t('Space')}</kbd> {isPreviewBig ? t('Smaller') : t('Bigger')}
+          </span>
         )}
         {!hasPanel && !menu && actionsFor(selected).length > 0 && (
           <span className="launcher-footer-keys">

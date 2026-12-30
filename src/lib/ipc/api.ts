@@ -32,6 +32,10 @@ import type {
   WorkspaceItemDto,
   BookmarkDto,
   PipOutfit,
+  FilePreviewDto,
+  BatchFilesDto,
+  BatchChangeDto,
+  BatchResultDto,
   ScreenTool,
   DiskSpaceDto,
   SpaceDto,
@@ -462,6 +466,40 @@ export const deskpilotApi = {
   /** Copies the text in a PNG and returns it; empty when there is none. */
   copyTextFromPicture(png: Blob): Promise<string> {
     return invokeWithFile<string>('copy_text_from_picture', png);
+  },
+
+  getFilePreview(fileId: string): Promise<FilePreviewDto> {
+    return invokeSafe<FilePreviewDto>('get_file_preview', { fileId });
+  },
+
+  /** A picture of the file, or null when Windows has none. */
+  getFilePicture(fileId: string): Promise<Blob | null> {
+    return invokeFile('get_file_picture', { fileId });
+  },
+
+  setFilePreviews(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_file_previews', { enabled });
+  },
+
+  getBatchFiles(): Promise<BatchFilesDto> {
+    return invokeSafe<BatchFilesDto>('get_batch_files');
+  },
+
+  pickBatchFiles(): Promise<BatchFilesDto> {
+    return invokeSafe<BatchFilesDto>('pick_batch_files');
+  },
+
+  /** The new names, in order. Changes nothing. */
+  previewBatch(change: BatchChangeDto): Promise<string[]> {
+    return invokeSafe<string[]>('preview_batch', { change });
+  },
+
+  runBatch(change: BatchChangeDto): Promise<BatchResultDto> {
+    return invokeSafe<BatchResultDto>('run_batch', { change });
+  },
+
+  undoBatch(): Promise<BatchFilesDto> {
+    return invokeSafe<BatchFilesDto>('undo_batch');
   },
 
   /** Puts a PNG on the clipboard. */

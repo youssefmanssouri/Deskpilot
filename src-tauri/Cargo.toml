@@ -57,6 +57,7 @@ tauri-plugin-global-shortcut = "2"
 # COM interfaces for packaged (Microsoft Store / MSIX) apps, and the shell functions that
 # open files, folders and Settings pages, and the sound volume. Same version Tauri/wry already compile (see Cargo.lock): no new crates.
 windows = { version = "=0.62.2", features = [
+    "Data_Pdf", # first page of a PDF
     "Foundation_Collections",
     "Globalization", # required by OcrEngine
     "Graphics_Imaging", # required by OcrEngine

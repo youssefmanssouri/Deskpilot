@@ -1,0 +1,85 @@
+/* Many files at once. */
+
+.files-head,
+.files-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dp-space-3);
+}
+
+.files-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--dp-space-4);
+}
+
+.files-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--dp-space-3);
+}
+
+.files-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-1);
+  font-size: var(--dp-font-size-sm);
+  font-weight: var(--dp-font-weight-semibold);
+}
+
+.files-fields input,
+.files-fields select {
+  width: 100%;
+  height: 38px;
+  padding: 0 var(--dp-space-3);
+  box-sizing: border-box;
+  border: 1px solid var(--dp-border-medium);
+  border-radius: var(--dp-radius-md);
+  background-color: var(--dp-surface-card);
+  color: var(--dp-text-primary);
+  font: inherit;
+  font-weight: 400;
+}
+
+.files-fields select option { background-color: light-dark(#ffffff, #1c1c1f); }
+
+.files-fields :is(input, select):focus-visible {
+  outline: 2px solid var(--dp-focus-ring);
+}
+
+.files-fields select:disabled { opacity: 0.5; }
+
+.files-list {
+  max-height: 340px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.files-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--dp-space-4);
+  margin-bottom: var(--dp-space-2);
+  padding: 9px var(--dp-space-3);
+  border-radius: var(--dp-radius-md);
+  background-color: var(--dp-surface-hover);
+  font-size: var(--dp-font-size-sm);
+}
+
+.files-list li > :not(svg) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files-list li > span { color: var(--dp-text-secondary); }
+
+.files-progress {
+  width: 100%;
+  accent-color: var(--dp-accent-primary);
+}

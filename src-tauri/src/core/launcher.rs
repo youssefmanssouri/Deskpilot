@@ -27,7 +27,14 @@ pub const SHORTCUT_CHANGED_EVENT: &str = "deskpilot://shortcut-changed";
 pub const FALLBACK_SHORTCUTS: [&str; 3] = ["Alt+Shift+Space", "Ctrl+Alt+K", "Ctrl+Alt+J"];
 
 /// Views the main window accepts. Mirrors the frontend's `CatalogView`.
-pub const NAVIGABLE_VIEWS: [&str; 5] = ["home", "applications", "processes", "system", "settings"];
+pub const NAVIGABLE_VIEWS: [&str; 6] = [
+    "home",
+    "applications",
+    "files",
+    "processes",
+    "system",
+    "settings",
+];
 
 /// Validated request for the main window to change view.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

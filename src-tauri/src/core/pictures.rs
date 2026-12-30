@@ -38,6 +38,18 @@ impl Picture {
             .collect()
     }
 
+    /// The same picture with its see-through parts on white.
+    pub fn flat(&self) -> Self {
+        let bgra = self
+            .on_white()
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|[b, g, r]| [*b, *g, *r, 255])
+            .collect();
+        Self { bgra, ..*self }
+    }
+
     /// The header and rows (last one first) that the clipboard and `.bmp` files use.
     pub fn dib(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(40 + self.bgra.len());

@@ -10,6 +10,7 @@ import {
 import { ApplicationCard } from './ApplicationCard';
 import { ApplicationInspector } from './ApplicationInspector';
 import { HomeView, pushRecentEntry } from './HomeView';
+import { FilesView } from './FilesView';
 import { SettingsView } from './SettingsView';
 import { ProcessMonitor, type ProcessFocus } from './ProcessMonitor';
 import { SystemMonitor } from './SystemMonitor';
@@ -19,7 +20,7 @@ import { canLaunch } from './launchPolicy';
 import './ApplicationCatalog.css';
 import { t, translateMessage } from '../lib/i18n';
 
-export type CatalogView = 'home' | 'applications' | 'processes' | 'system' | 'settings';
+export type CatalogView = 'home' | 'applications' | 'files' | 'processes' | 'system' | 'settings';
 
 export type SourceFilterId = 'all' | 'hklm-64' | 'hklm-32' | 'hkcu' | 'start-menu';
 
@@ -488,6 +489,8 @@ export function ApplicationCatalog({
     <div className={`catalog-container ${className}`.trim()}>
       {activeView === 'settings' ? (
         <SettingsView onHistoryCleared={() => setHistory([])} />
+      ) : activeView === 'files' ? (
+        <FilesView />
       ) : activeView === 'home' ? (
         <HomeView
           applications={visibleApps}

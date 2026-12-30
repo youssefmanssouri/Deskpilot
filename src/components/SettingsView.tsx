@@ -574,7 +574,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
               {t('Find files and folders')}
             </span>
             <span className="settings-row-help">
-              {t('Searches names in Desktop, Documents, Downloads, Pictures, Music and Videos. The list stays in memory on this PC and file contents are never read.')}
+              {t('Searches names in Desktop, Documents, Downloads, Pictures, Music and Videos. The list stays in memory on this PC and searching never reads what is in the files.')}
             </span>
           </div>
           <button

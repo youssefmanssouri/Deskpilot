@@ -54,6 +54,7 @@ pub fn run() {
         .manage(LauncherItemsStore::in_memory())
         .manage(crate::core::bookmarks::BookmarkStore::default())
         .manage(commands::screen_tools::ScreenCopy::default())
+        .manage(commands::batch_files::BatchStore::default())
         .manage(TimerStore::default())
         .manage(commands::timers::TimerClock::default())
         .manage(commands::clipboard::ClipboardWatch::default())
@@ -246,6 +247,14 @@ pub fn run() {
             commands::screen_tools::close_screen_tool,
             commands::screen_tools::copy_text_from_picture,
             commands::screen_tools::shrink_screen_tool,
+            commands::file_preview::get_file_preview,
+            commands::file_preview::get_file_picture,
+            commands::file_preview::set_file_previews,
+            commands::batch_files::get_batch_files,
+            commands::batch_files::pick_batch_files,
+            commands::batch_files::preview_batch,
+            commands::batch_files::run_batch,
+            commands::batch_files::undo_batch,
             commands::pictures::copy_picture,
             commands::pictures::save_picture,
             commands::quick_tools::set_pip_outfit,

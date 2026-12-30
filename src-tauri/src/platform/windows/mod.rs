@@ -4,6 +4,7 @@ pub mod autostart;
 pub mod clipboard;
 mod com;
 pub mod elevation;
+pub mod file_preview;
 pub mod icon_extractor;
 pub mod local_time;
 pub mod music;
@@ -30,6 +31,7 @@ pub use clipboard::{
     write_clipboard, write_file, write_picture, write_private_text,
 };
 pub use elevation::is_process_elevated;
+pub use file_preview::{is_online_only, pdf_first_page, pdf_pages, thumbnail};
 pub use icon_extractor::extract_icon_rgba;
 pub use local_time::add_local_days;
 pub use music::{Music, MusicAction, control_music, current_music, music_picture};
@@ -48,8 +50,8 @@ pub use quick_tools::{
 };
 pub use screen::{capture_screen, read_text};
 pub use shell_open::{
-    is_safe_to_open, open_path, open_settings_page, open_web_page, personal_folders, pick_folder,
-    run_as_administrator, show_in_folder,
+    is_safe_to_open, open_path, open_settings_page, open_web_page, personal_folders, pick_files,
+    pick_folder, run_as_administrator, show_in_folder,
 };
 pub use system_provider::WindowsSystemProvider;
 pub use updater::{

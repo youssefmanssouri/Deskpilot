@@ -561,3 +561,28 @@ describe('the welcome tour', () => {
     expect(calls('set_tour_done')).toEqual([{ done: true }]);
   });
 });
+
+describe('the preview', () => {
+  it('shows the selected file, and Space makes it bigger only while moving through the list', async () => {
+    await open({
+      get_settings: () => ({ ...settings, filePreviews: true }),
+      search_files: () => [invoice, { ...invoice, id: 'file_2', name: 'invoice.txt' }],
+      get_file_preview: (args) =>
+        args.fileId === 'file_2'
+          ? { extension: 'txt', bytes: 2048, pages: null, text: 'Total: 460', isOnline: false }
+          : { extension: 'pdf', bytes: 86_016, pages: 1, text: null, isOnline: false },
+      get_file_picture: () => [],
+    });
+    await type('invoice');
+    expect(await screen.findByText('PDF, 1 page, 84.0 KB')).toBeTruthy();
+    await press(' ');
+    expect(document.querySelector('.launcher-preview.big')).toBeNull();
+    await press('ArrowDown');
+    expect(await screen.findByText('Total: 460')).toBeTruthy();
+    await press(' ');
+    expect(document.querySelector('.launcher-preview.big')).not.toBeNull();
+    await press('Escape');
+    expect(document.querySelector('.launcher-preview.big')).toBeNull();
+    expect(input().value).toBe('invoice');
+  });
+});

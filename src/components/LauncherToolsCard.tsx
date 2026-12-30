@@ -21,7 +21,7 @@ interface LauncherToolsCardProps {
 /** Switches of the launcher's optional tools. */
 export function LauncherToolsCard({ settings, busy, run, notice, error }: LauncherToolsCardProps) {
   const [choosing, setChoosing] = useState(false);
-  const { clipboardHistory, clipboardCount, clipboardKept, pcCommands, webSearch, searchEngine, workspaces, conversions, quickTools, bookmarks } = settings;
+  const { clipboardHistory, clipboardCount, clipboardKept, pcCommands, webSearch, searchEngine, workspaces, conversions, quickTools, bookmarks, filePreviews } = settings;
 
   const toggle = (id: string, label: string, help: string, on: boolean, change: () => void) => (
     <div className="settings-row">
@@ -149,6 +149,13 @@ export function LauncherToolsCard({ settings, busy, run, notice, error }: Launch
         t('Finds bookmarks of Chrome, Edge, Firefox, Brave and Vivaldi. They are read on this PC and never sent.'),
         bookmarks,
         () => void run(() => deskpilotApi.setBookmarks(!bookmarks))
+      )}
+      {toggle(
+        'file-previews',
+        t('File preview'),
+        t('Shows the selected picture, PDF or text next to the results. Only that file is read, on this PC.'),
+        filePreviews,
+        () => void run(() => deskpilotApi.setFilePreviews(!filePreviews))
       )}
       {toggle(
         'workspaces',

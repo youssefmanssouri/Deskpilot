@@ -756,3 +756,81 @@ body:has(.launcher) {
   outline: 2px solid var(--dp-focus-ring);
   outline-offset: 2px;
 }
+
+/* The selected file, next to the results. */
+.launcher-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.launcher-preview {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 236px;
+  padding: var(--dp-space-3);
+  border-left: 1px solid var(--dp-border-subtle);
+  cursor: zoom-in;
+}
+
+.launcher-preview.big {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: auto;
+  border: 0;
+  background-color: light-dark(#f4f4f6, #1c1c1f);
+  cursor: zoom-out;
+}
+
+.launcher-preview-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.launcher-preview canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 4px;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.22);
+}
+
+.launcher-preview pre {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: var(--dp-space-2);
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: var(--dp-radius-md);
+  background-color: light-dark(#ffffff, #111113);
+  font-family: var(--dp-font-mono);
+  font-size: 9px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.launcher-preview.big pre { overflow-y: auto; font-size: 12px; }
+
+.launcher-preview-none {
+  padding: 0 var(--dp-space-2);
+  color: var(--dp-text-secondary);
+  font-size: var(--dp-font-size-sm);
+  text-align: center;
+}
+
+.launcher-preview p {
+  margin: var(--dp-space-2) 0 0;
+  font-size: var(--dp-font-size-xs);
+  color: var(--dp-text-secondary);
+  text-align: center;
+}
+
+.launcher-preview.big .launcher-preview-page { align-items: safe center; overflow-y: auto; }
+.launcher-preview.big canvas { max-height: none; }
