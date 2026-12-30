@@ -36,7 +36,7 @@
 ## Why DeskPilot
 
 - **Small and quick.** A ~5.1 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
-- **Private by design.** No accounts and no telemetry. The only network use is a regular check for a new version, which you can turn off. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
+- **Private by design.** No accounts and no telemetry. The only automatic network use is a regular check for a new version, which you can turn off; `install` and `update` use winget. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
 - **Auditable.** MIT licensed. 869 automated tests (401 Rust + 468 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
@@ -108,7 +108,7 @@ The captures below are real Windows screenshots of DeskPilot, with installed app
 
 ## Features
 
-DeskPilot combines a modern, monochrome command center with low-level Windows integration across four primary interfaces: **Home**, **Applications**, **Processes**, and **System Intelligence**, supplemented by a global **Quick Launcher** and **System Tray** presence.
+DeskPilot combines a modern, monochrome command center with low-level Windows integration across five primary interfaces: **Home**, **Applications**, **Files**, **Processes**, and **System Intelligence**, supplemented by a global **Quick Launcher** and **System Tray** presence.
 
 ### Home: overview and quick actions
 - **PC Summary:** Host system health, active Windows build, and real-time CPU and memory telemetry sparklines.
@@ -156,6 +156,17 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - Answers: `battery`, `space`, `ip`, `time in tokyo`, `days until 14 july`, `today + 45 days`, and `password 20` for a new password.
 - Arrow keys to navigate, `Enter` to open, `Ctrl+Enter` to inspect an app in DeskPilot, `Ctrl+Shift+Enter` to run an app as administrator (Windows asks for permission; not available for Store apps), `Esc` to clear the query or close.
 
+### More in the quick launcher (v0.11.0)
+- **Apps:** `install vlc` and `update` run winget, after a confirmation. This needs the internet.
+- **Files:** a preview of the selected picture, PDF or text, and `clean` for old downloads, temporary files and the Recycle Bin.
+- **Browser:** bookmarks of Chrome, Edge, Firefox, Brave and Vivaldi, and your own words for websites, as in `amazon desk lamp`.
+- **Screen:** `screenshot` with arrows, boxes, text and hiding, `copy text` to read text from the screen, and `color` to pick a colour.
+- **Time:** `remind me tomorrow at 9 to call mum` and `focus 25`.
+- **Windows and music:** `on top` and `music`.
+
+### Files: many at once
+- Renames a group of files, or converts and resizes pictures as new files next to the originals. Shows every new name first, never overwrites a file, and can undo the last change.
+
 ### Processes: strictly read-only monitor
 - Enumerates running processes with a Toolhelp32 snapshot on a dedicated background worker pool.
 - Shows PID, parent PID, name, executable path, start time, working-set memory, session ID, current CPU % (measured between refreshes from the same `GetProcessTimes` data, no extra access rights), and cumulative CPU time. Sorted by memory at first; click a column to sort by it.
@@ -172,7 +183,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 ### Settings & Local Preferences
 - Theme: Light, Dark, or matching Windows.
 - Sky: five colour looks for the background, buttons and charts, or Auto, which follows the time of day.
-- Quick Launcher global shortcut configuration, and switches for file search, clipboard history (with apps to leave out), PC commands and web search.
+- Quick Launcher global shortcut configuration, and switches for file search, clipboard history (with apps to leave out), PC commands, web search, bookmarks, file preview and installing apps.
 - Optional "Start with Windows" per-user startup entry (`HKCU\...\Run`).
 - Recent apps history toggle (clearing history deletes `launch-history.json`).
 - Glass effect: translucent cards over the sky, drawn by DeskPilot, so it always matches the theme and works on Windows 10 and 11.
@@ -196,7 +207,7 @@ GitHub Actions Windows runner (see .github/workflows/screenshots.yml).
 To set accurate expectations for this preview:
 
 - **No process termination**, suspension, or priority changes. DeskPilot is strictly a monitor, not a task killer.
-- **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`), clipboard items you keep, saved texts, workspaces and notes in `%LOCALAPPDATA%\com.deskpilot.app` (`clipboard` and `launcher-items.json`), and all can be deleted anytime.
+- **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`), clipboard items you keep, saved texts, websites, workspaces, notes and reminders in `%LOCALAPPDATA%\com.deskpilot.app` (`clipboard` and `launcher-items.json`), and all can be deleted anytime.
 - **No Microsoft Store manifest parsing** — the optional Store-app source reads names and icons from the Windows shell, not from Appx manifests.
 - **No custom launch arguments** (only those stored in a Start menu shortcut), no launching from Downloads or temp folders.
 - **No silent updates.** DeskPilot tells you when a new version is out and installs it when you press Update now.
