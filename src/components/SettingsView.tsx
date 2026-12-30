@@ -309,7 +309,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
               {t('Check for updates')}
             </span>
             <span className="settings-row-help">
-              {t('Asks GitHub once a day whether there is a newer version. Nothing about you or your PC is sent.')}
+              {t('Asks GitHub whether there is a newer version when DeskPilot opens and every few hours. Nothing about you or your PC is sent.')}
             </span>
           </div>
           <button

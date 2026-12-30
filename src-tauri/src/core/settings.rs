@@ -65,7 +65,7 @@ pub struct Settings {
     pub language: LanguagePreference,
     /// Find files and folders by name in the quick launcher.
     pub file_search: bool,
-    /// Ask GitHub once a day whether there is a newer DeskPilot.
+    /// Ask GitHub regularly whether there is a newer DeskPilot.
     pub check_updates: bool,
     /// Remember what is copied. Off until the user turns it on.
     pub clipboard_history: bool,

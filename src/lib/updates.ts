@@ -5,7 +5,12 @@ import { onTauriEvent } from './tauriEnv';
 /** Shared with the Rust side (commands::updates). */
 export const UPDATE_PROGRESS_EVENT = 'deskpilot://update-progress';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+/** While DeskPilot stays open in the background. */
+const CHECK_EVERY_MS = 3 * 60 * MINUTE_MS;
+/** When it is opened or the user comes back to it. Avoids asking again on every click. */
+const CHECK_ON_OPEN_MS = 10 * MINUTE_MS;
 const LAST_CHECK_KEY = 'deskpilot.updateCheck';
 const LATER_KEY = 'deskpilot.updateLater';
 const LAST_VERSION_KEY = 'deskpilot.lastVersion';
@@ -39,6 +44,7 @@ const initial: UpdatesState = {
 
 let state = initial;
 let cancelRequested = false;
+let checkingQuietly = false;
 const listeners = new Set<() => void>();
 
 function set(change: Partial<UpdatesState>): void {
@@ -92,19 +98,36 @@ function applyCheck(result: UpdateCheckDto, checkedAt: number): void {
   });
 }
 
-export async function checkForUpdate(automatic = false): Promise<void> {
+async function askForUpdate(automatic: boolean): Promise<void> {
+  const result = await deskpilotApi.checkForUpdate(automatic);
+  const checkedAt = Date.now();
+  write(LAST_CHECK_KEY, JSON.stringify({ result, checkedAt }));
+  applyCheck(result, checkedAt);
+}
+
+/** The check the user asked for. */
+export async function checkForUpdate(): Promise<void> {
   if (state.phase !== 'idle') return;
-  set(automatic ? { phase: 'checking' } : { phase: 'checking', error: null });
+  set({ phase: 'checking', error: null });
   try {
-    const result = await deskpilotApi.checkForUpdate(automatic);
-    const checkedAt = Date.now();
-    write(LAST_CHECK_KEY, JSON.stringify({ result, checkedAt }));
-    applyCheck(result, checkedAt);
+    await askForUpdate(false);
   } catch (err) {
-    // A failed automatic check (offline, switched off) stays quiet and is tried again later.
-    if (!automatic) set({ error: IpcError.fromResponse(err).message });
+    set({ error: IpcError.fromResponse(err).message });
   } finally {
     set({ phase: 'idle' });
+  }
+}
+
+/** Runs unseen, so it never gets in the way of the buttons. */
+export async function checkQuietly(): Promise<void> {
+  if (state.phase !== 'idle' || checkingQuietly) return;
+  checkingQuietly = true;
+  try {
+    await askForUpdate(true);
+  } catch {
+    // Offline or switched off. It is tried again later.
+  } finally {
+    checkingQuietly = false;
   }
 }
 
@@ -146,8 +169,8 @@ export function dismissUpdated(): void {
 }
 
 /**
- * Restores the last answer and checks once a day while the app runs. Called by the main window
- * once the app version is known. Returns a function that stops the checks.
+ * Restores the last answer, and checks when the app starts, when its window is opened and every
+ * few hours while it runs. Called by the main window once the app version is known. Returns a function that stops the checks.
  */
 export function startUpdateChecks(installed: string): () => void {
   const previous = read(LAST_VERSION_KEY);
@@ -160,15 +183,21 @@ export function startUpdateChecks(installed: string): () => void {
   const last = readLastCheck();
   if (last) applyCheck(last.result, last.checkedAt);
 
-  const checkIfDue = () => {
-    if (!state.checkedAt || Date.now() - state.checkedAt >= DAY_MS) void checkForUpdate(true);
+  const checkIfOlderThan = (age: number) => {
+    if (!state.checkedAt || Date.now() - state.checkedAt >= age) void checkQuietly();
   };
+  const onOpen = () => checkIfOlderThan(CHECK_ON_OPEN_MS);
   // Leaves the first seconds to the app list and icons.
-  const first = setTimeout(checkIfDue, 5_000);
-  const hourly = setInterval(checkIfDue, 60 * 60 * 1000);
+  const first = setTimeout(() => {
+    onOpen();
+    // Closing the window keeps DeskPilot in the tray, so opening it again is not a new start.
+    window.addEventListener('focus', onOpen);
+  }, 5_000);
+  const regular = setInterval(() => checkIfOlderThan(CHECK_EVERY_MS), 30 * MINUTE_MS);
   return () => {
     clearTimeout(first);
-    clearInterval(hourly);
+    clearInterval(regular);
+    window.removeEventListener('focus', onOpen);
   };
 }
 
@@ -184,4 +213,5 @@ export function useUpdates(): UpdatesState {
 
 export function resetUpdatesForTests(): void {
   state = initial;
+  checkingQuietly = false;
 }
