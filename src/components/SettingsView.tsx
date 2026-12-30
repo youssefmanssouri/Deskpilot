@@ -8,9 +8,11 @@ import {
 } from '../lib/ipc';
 import { applyAppearance } from '../lib/appearance';
 import { setSkyPreference, SKIES, useSkyPreference, type SkyPreference } from '../lib/sky';
+import { checkForUpdate, useUpdates } from '../lib/updates';
+import { openReleasePage, UpdateButton, updateSize } from './UpdateCard';
 import { setPipEnabled, usePipEnabled } from './pipRules';
 import './SettingsView.css';
-import { applyLanguage, t, translateMessage, type LanguagePreference } from '../lib/i18n';
+import { applyLanguage, getLanguage, t, translateMessage, type LanguagePreference } from '../lib/i18n';
 
 /**
  * Builds a shortcut string ("Ctrl+Alt+K") from a key press, or returns null while only
@@ -65,7 +67,7 @@ const LANGUAGES: { id: LanguagePreference; label: string }[] = [
   { id: 'fr', label: 'Français' },
 ];
 
-type Section = 'appearance' | 'apps' | 'launcher' | 'startup' | 'privacy';
+type Section = 'appearance' | 'apps' | 'launcher' | 'startup' | 'privacy' | 'updates';
 
 interface StartupNotice {
   kind: 'warning' | 'error';
@@ -138,13 +140,15 @@ export interface SettingsViewProps {
 }
 
 /**
- * Settings: theme, sky, glass effect, Store apps, launcher shortcut, start with Windows, launch history.
+ * Settings: theme, sky, glass effect, Store apps, launcher shortcut, start with Windows, launch
+ * history and updates.
  * Every change is saved by the backend immediately; errors are shown next to the setting.
  */
 export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
   const [settings, setSettings] = useState<SettingsDto | null>(null);
   const showPip = usePipEnabled();
   const sky = useSkyPreference();
+  const updates = useUpdates();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Section, string>>>({});
   const [notice, setNotice] = useState<Partial<Record<Section, string>>>({});
@@ -256,6 +260,74 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
 
   return (
     <div className="settings-view" role="region" aria-label={t('Settings')}>
+      {/* Updates */}
+      <section className="settings-card" aria-labelledby="settings-updates">
+        <h2 id="settings-updates" className="settings-card-title">
+          {t('Updates')}
+        </h2>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label">DeskPilot {updates.installed}</span>
+            <span className="settings-row-help" aria-live="polite">
+              {updates.phase === 'checking'
+                ? t('Checking…')
+                : updates.available
+                  ? t('DeskPilot {0} is ready ({1}).', updates.available.version, updateSize(updates.available.sizeBytes))
+                  : updates.checkedAt
+                    ? t('You’re up to date. Last checked: {0}.', new Date(updates.checkedAt).toLocaleString(getLanguage()))
+                    : t('Not checked yet.')}
+            </span>
+          </div>
+          <div className="settings-inline">
+            {updates.available && updates.phase === 'idle' ? (
+              <>
+                <button
+                  type="button"
+                  className="settings-button"
+                  onClick={() => openReleasePage(updates.available!.version)}
+                >
+                  {t('What’s new')}
+                </button>
+                <UpdateButton available={updates.available} />
+              </>
+            ) : (
+              <button
+                type="button"
+                className="settings-button"
+                disabled={updates.phase !== 'idle'}
+                onClick={() => void checkForUpdate()}
+              >
+                {t('Check now')}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-check-updates-label">
+              {t('Check for updates')}
+            </span>
+            <span className="settings-row-help">
+              {t('Asks GitHub once a day whether there is a newer version. Nothing about you or your PC is sent.')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-switch"
+            aria-checked={settings.checkUpdates}
+            aria-labelledby="settings-check-updates-label"
+            disabled={busy === 'updates'}
+            onClick={() => void run('updates', () => deskpilotApi.setCheckUpdates(!settings.checkUpdates))}
+          />
+        </div>
+        {(errors.updates || updates.error) && (
+          <p className="settings-error" role="alert">
+            {errors.updates ?? translateMessage(updates.error!)}
+          </p>
+        )}
+      </section>
+
       {/* Appearance */}
       <section className="settings-card" aria-labelledby="settings-appearance">
         <h2 id="settings-appearance" className="settings-card-title">

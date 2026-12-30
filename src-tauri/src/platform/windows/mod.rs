@@ -9,6 +9,7 @@ pub mod packaged_apps;
 pub mod process_provider;
 pub mod shell_open;
 pub mod system_provider;
+pub mod updater;
 
 pub use app_windows::{OpenWindow, list_open_windows, switch_to_window};
 pub use application_discovery::{RawDiscoveredEntry, WindowsApplicationScanner};
@@ -26,7 +27,10 @@ pub use process_provider::{
     RawProcessCandidate, WindowsProcessProvider, filetime_ticks_to_iso8601,
 };
 pub use shell_open::{
-    is_safe_to_open, open_path, open_settings_page, personal_folders, run_as_administrator,
-    show_in_folder,
+    is_safe_to_open, open_path, open_settings_page, open_web_page, personal_folders,
+    run_as_administrator, show_in_folder,
 };
 pub use system_provider::WindowsSystemProvider;
+pub use updater::{
+    clear_downloads, download_installer, fetch_small, is_installed_copy, start_installer,
+};

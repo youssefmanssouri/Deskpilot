@@ -34,7 +34,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - To open Start menu shortcuts the way Windows does, DeskPilot reads the arguments and working folder stored in them. They are kept in memory only, and are never saved, shown or sent to the user interface.
 
 ### Settings File
-- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, and whether recent apps are remembered) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames. The chosen sky and whether Pip is shown are kept in the app's own local browser storage on this PC.
+- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, whether recent apps are remembered, and whether to check for updates) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames. The chosen sky, whether Pip is shown, and the time and answer of the last update check are kept in the app's own local browser storage on this PC.
 - A missing or damaged settings file is treated as the default settings. Deleting the file resets DeskPilot's preferences.
 
 ### Start with Windows (optional, off by default)
@@ -43,7 +43,9 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - This is the only change DeskPilot makes to the Windows registry. It affects the current user only and requires no administrator rights.
 
 ### Network Behavior & Telemetry
-- The audited application code contains no implemented outbound HTTP or WebSocket client, analytics, telemetry, crash reporting, or automatic update mechanism.
+- **Update checks (since v0.8.0, on by default):** once a day while it runs, DeskPilot downloads one small public file, `build-manifest.json`, from its latest release on GitHub to see whether there is a newer version. The request contains the app name `DeskPilot` and nothing about you, your PC, your apps or your installed version. As with any download, GitHub sees your IP address. Turn it off in **Settings → Updates**; DeskPilot then contacts nobody unless you press **Check now**.
+- **Updating:** only when you press **Update now**, DeskPilot downloads the installer from the same GitHub release, checks its size and SHA-256 against that file, and starts Windows Installer. The installer is kept in `%LOCALAPPDATA%\com.deskpilot.app\updates` and deleted the next time DeskPilot starts.
+- The application code contains no other outbound HTTP or WebSocket client, and no analytics, telemetry or crash reporting.
 - All communication between the React presentation layer and the Rust backend is strictly confined to local Tauri Inter-Process Communication (IPC) pipes within the local machine.
 - All presentation assets (HTML, JavaScript bundles, CSS stylesheets, and icons) are packaged directly into the application binary and served locally without remote resource fetches.
 
@@ -51,7 +53,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 
 ## 2. Platform Runtime & Operating System Boundaries
 
-While the audited application code contains no implemented outbound network clients, analytics, or persistent log files, the software operates atop host platforms with independent behaviors:
+While the application code contains no network clients other than the update check above, no analytics, and no persistent log files, the software operates atop host platforms with independent behaviors:
 
 ### Microsoft Edge WebView2 Runtime
 - DeskPilot utilizes the Microsoft Edge WebView2 control to render its graphical interface.

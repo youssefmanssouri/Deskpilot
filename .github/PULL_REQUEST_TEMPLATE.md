@@ -9,7 +9,7 @@
 - [ ] Tried the change in the running app (`npm run tauri dev`)
 
 ## Checklist
-- [ ] No telemetry, network calls, accounts or cloud services added
+- [ ] No telemetry, accounts or cloud services added, and no network calls beyond the update check
 - [ ] Process monitoring stays read-only (no termination, suspension or priority changes)
 - [ ] No shell commands (`cmd.exe`, `powershell.exe`) or new launch mechanisms without review
 - [ ] Frontend never receives raw paths it did not have before, and the backend never trusts frontend input

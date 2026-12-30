@@ -60,6 +60,8 @@ pub struct SettingsDto {
     pub language: LanguagePreference,
     /// Files and folders can be found by name in the quick launcher.
     pub file_search: bool,
+    /// DeskPilot asks GitHub once a day whether there is a newer version.
+    pub check_updates: bool,
 }
 
 fn map_startup_status(
@@ -232,6 +234,7 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         store_apps: settings.store_apps,
         language: settings.language,
         file_search: settings.file_search,
+        check_updates: settings.check_updates,
     })
 }
 
@@ -267,6 +270,18 @@ pub fn set_language<R: Runtime>(
         .update(|s| s.language = language)
         .map_err(IpcErrorDto::from)?;
     crate::tray::apply_language(&app, language);
+    notify(&app)
+}
+
+/// Automatic update checks. "Check now" still works when they are off.
+#[tauri::command]
+pub fn set_check_updates<R: Runtime>(
+    app: AppHandle<R>,
+    enabled: bool,
+) -> Result<SettingsDto, IpcErrorDto> {
+    app.state::<SettingsStore>()
+        .update(|s| s.check_updates = enabled)
+        .map_err(IpcErrorDto::from)?;
     notify(&app)
 }
 
@@ -487,6 +502,7 @@ mod tests {
             language: LanguagePreference::System,
             store_apps: false,
             file_search: true,
+            check_updates: true,
         };
         serde_json::to_value(&dto).unwrap()
     }

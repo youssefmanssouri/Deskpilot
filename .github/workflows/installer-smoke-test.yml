@@ -12,12 +12,18 @@ on:
     paths:
       - '.github/workflows/installer-smoke-test.yml'
       - 'scripts/smoke-test-installer.ps1'
+      - 'scripts/test-update.mjs'
       - 'src-tauri/tauri.conf.json'
       - 'src-tauri/Cargo.toml'
       - 'src-tauri/Cargo.lock'
       - 'src-tauri/capabilities/**'
       - 'src-tauri/wix/**'
       - 'src-tauri/src/main.rs'
+      - 'src-tauri/src/commands/updates.rs'
+      - 'src-tauri/src/core/updates.rs'
+      - 'src-tauri/src/platform/windows/updater.rs'
+      - 'src/lib/updates.ts'
+      - 'src/components/UpdateCard.tsx'
       - 'src-tauri/src/platform/windows/autostart.rs'
       - 'package.json'
       - 'package-lock.json'
@@ -77,3 +83,76 @@ jobs:
           name: installer-smoke-logs
           path: ${{ github.workspace }}/smoke-logs
           retention-days: 7
+
+  # Builds this code as version 0.0.1, installs it, presses "Update now" in the real app, and
+  # checks that the latest published release is installed and opened.
+  update-test:
+    name: Update from an older version (Windows)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: "${{ github.workspace }}/target"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install Playwright client (no browser download)
+        run: npm install --no-save playwright-core@1.48.2
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: '1.99.1'
+          targets: x86_64-pc-windows-msvc
+
+      - name: Setup MSVC developer command prompt
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Build this code as version 0.0.1
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          foreach ($file in 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json') {
+            $text = Get-Content $file -Raw
+            $pattern = if ($file -like '*.lock') { '(name = "deskpilot"\r?\nversion = ")' } else { '(?m)^(\s*"?version"?\s*[:=]\s*")' }
+            $changed = ([regex]"$pattern$([regex]::Escape($version))").Replace($text, '${1}0.0.1', 1)
+            if ($changed -eq $text) { throw "Version $version not found in $file" }
+            Set-Content $file $changed -NoNewline
+          }
+          npm run tauri -- build --bundles msi -- --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install version 0.0.1
+        shell: pwsh
+        run: |
+          $msi = "${{ github.workspace }}\target\release\bundle\msi\deskpilot_0.0.1_x64_en-US.msi"
+          $install = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "msiexec exit code $($install.ExitCode)" }
+
+      - name: Update it from inside the app
+        run: node scripts/test-update.mjs "${{ github.workspace }}/update-test"
+
+      # Printed as base64 because the artifact store is not reachable from everywhere.
+      - name: Print pictures to the log (base64)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "${{ github.workspace }}/update-test" -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Output "=== BEGIN $($_.Name) ==="
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Output $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+            Write-Output "=== END $($_.Name) ==="
+          }

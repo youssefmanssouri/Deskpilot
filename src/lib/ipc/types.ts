@@ -307,4 +307,18 @@ export interface SettingsDto {
   language: LanguagePreference;
   /** Files and folders can be found by name in the quick launcher. */
   fileSearch: boolean;
+  /** DeskPilot asks GitHub once a day whether there is a newer version. */
+  checkUpdates: boolean;
+}
+
+/** Answer to "is there a newer version?". `update` is null when DeskPilot is up to date. */
+export interface UpdateCheckDto {
+  update: { version: string; sizeBytes: number } | null;
+  /** False for a standalone copy, which can't update itself. */
+  canInstall: boolean;
+}
+
+export interface UpdateProgressDto {
+  receivedBytes: number;
+  sizeBytes: number;
 }

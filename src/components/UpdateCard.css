@@ -1,0 +1,69 @@
+/* Update message on Home. Buttons use the shared .settings-button styles. */
+
+.update-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--dp-space-3) var(--dp-space-4);
+  margin-bottom: var(--dp-space-4);
+  padding: var(--dp-space-3) var(--dp-space-4);
+  background-color: var(--dp-surface-card);
+  border: 1px solid var(--dp-border-subtle);
+  border-radius: var(--dp-radius-xl);
+  box-shadow: var(--dp-shadow-xs);
+}
+
+.update-card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+}
+
+.update-card-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.update-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.update-card-text > span {
+  font-size: var(--dp-font-size-sm);
+  color: var(--dp-text-muted);
+}
+
+.update-card-text > .update-card-error {
+  color: var(--dp-status-missing);
+}
+
+.update-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dp-space-2);
+}
+
+.update-card-bar {
+  height: 7px;
+  margin-top: var(--dp-space-2);
+  border-radius: var(--dp-radius-pill);
+  background-color: var(--dp-surface-active);
+  overflow: hidden;
+}
+
+.update-card-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--dp-accent-primary);
+  transition: width 0.2s ease-out;
+}
