@@ -3,6 +3,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 /** Event names shared with the Rust side (core::launcher). */
 export const NAVIGATE_EVENT = 'deskpilot://navigate';
+/** Sent when the working launcher shortcut changes by itself. */
+export const SHORTCUT_CHANGED_EVENT = 'deskpilot://shortcut-changed';
 export const LAUNCHER_SHOWN_EVENT = 'deskpilot://launcher-shown';
 export const SETTINGS_CHANGED_EVENT = 'deskpilot://settings-changed';
 export const TIMERS_CHANGED_EVENT = 'deskpilot://timers-changed';

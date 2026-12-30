@@ -5,9 +5,10 @@ import {
   type NavigateRequestDto,
   type ShortcutStatusDto,
 } from './lib/ipc';
-import { isTauriRuntime, NAVIGATE_EVENT, onTauriEvent } from './lib/tauriEnv';
+import { isTauriRuntime, NAVIGATE_EVENT, onTauriEvent, SHORTCUT_CHANGED_EVENT } from './lib/tauriEnv';
 import { applyAppearance } from './lib/appearance';
 import { startUpdateChecks } from './lib/updates';
+import { ShortcutNotice } from './components/ShortcutNotice';
 import { UpdateCard } from './components/UpdateCard';
 import {
   ApplicationCatalog,
@@ -114,9 +115,18 @@ function AppContent() {
     });
   }, []);
 
+  const refreshShortcut = useCallback(() => {
+    deskpilotApi.getLauncherShortcut().then(setShortcut).catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    deskpilotApi.getLauncherShortcut().then(setShortcut).catch(() => {});
+    refreshShortcut();
+    return onTauriEvent(SHORTCUT_CHANGED_EVENT, refreshShortcut);
+  }, [refreshShortcut]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
     deskpilotApi
       .getSettings()
       .then((s) => {
@@ -130,10 +140,8 @@ function AppContent() {
   // Keep the sidebar shortcut hint current after it is changed in Settings.
   useEffect(() => {
     if (activeView !== 'settings' || !isTauriRuntime()) return;
-    return () => {
-      deskpilotApi.getLauncherShortcut().then(setShortcut).catch(() => {});
-    };
-  }, [activeView]);
+    return refreshShortcut;
+  }, [activeView, refreshShortcut]);
 
   useEffect(() => {
     deskpilotApi.getAppStatus().then(setAppStatus).catch(() => null);
@@ -364,10 +372,11 @@ function AppContent() {
             <span className="app-nav-label">{t('Settings')}</span>
           </button>
           {shortcut && (
-            <div
+            <button
+              type="button"
               className={`sidebar-launcher-hint ${shortcut.registered ? '' : 'warning'}`.trim()}
-              role="status"
-              title={shortcut.message ? translateMessage(shortcut.message) : undefined}
+              title={shortcut.message ? translateMessage(shortcut.message) : t('Open the quick launcher')}
+              onClick={() => void deskpilotApi.openLauncher().catch(() => {})}
             >
               {shortcut.registered ? (
                 <>
@@ -375,9 +384,9 @@ function AppContent() {
                   <span>{t('opens the quick launcher from anywhere')}</span>
                 </>
               ) : (
-                <span>{t('Quick launcher shortcut unavailable. Hover for details.')}</span>
+                <span>{t('Open the quick launcher')}</span>
               )}
-            </div>
+            </button>
           )}
           <SidebarTelemetryPulse />
         </div>
@@ -406,6 +415,13 @@ function AppContent() {
               </div>
             )}
             <UpdateCard onHome={activeView === 'home'} />
+            {activeView === 'home' && shortcut && (
+              <ShortcutNotice
+                shortcut={shortcut}
+                onChanged={refreshShortcut}
+                onChoose={() => setActiveView('settings')}
+              />
+            )}
             <ApplicationCatalog
               activeView={activeView}
               onViewChange={setActiveView}

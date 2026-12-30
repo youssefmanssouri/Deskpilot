@@ -1,4 +1,6 @@
-use crate::commands::launcher::{register_launcher_shortcut, unregister_launcher_shortcut};
+use crate::commands::launcher::{
+    activate_launcher_shortcut, register_launcher_shortcut, unregister_launcher_shortcuts,
+};
 use crate::core::launcher::LauncherShortcutState;
 use crate::core::settings::{
     LanguagePreference, SettingsStore, StartupMutationError, StartupRegistry, StartupState,
@@ -337,24 +339,27 @@ pub fn set_launcher_shortcut<R: Runtime>(
     let status = app.state::<LauncherShortcutState>();
     let current = store.get().map_err(IpcErrorDto::from)?.launcher_shortcut;
 
-    let already_active = status.status().map(|s| s.registered).unwrap_or(false);
+    let already_active = status
+        .status()
+        .is_ok_and(|s| s.registered && s.replaces.is_none());
     if next == current && already_active {
         return build_dto(&app);
     }
 
-    unregister_launcher_shortcut(&app, &current);
+    unregister_launcher_shortcuts(&app);
     if register_launcher_shortcut(&app, &next).is_err() {
         // Keep the launcher reachable with the previous shortcut.
-        match register_launcher_shortcut(&app, &current) {
-            Ok(()) => status.set_registered(&current),
-            Err(_) => status.set_failed(&current),
-        }
+        activate_launcher_shortcut(&app, &current);
+        let working = status
+            .status()
+            .map(|s| s.accelerator)
+            .unwrap_or_else(|_| shortcut_label(&current));
         return Err(IpcErrorDto {
             code: "UNAVAILABLE".to_string(),
             message: format!(
                 "{} is already used by another app or reserved by Windows. Your shortcut is still {}.",
                 shortcut_label(&next),
-                shortcut_label(&current)
+                working
             ),
             details: None,
         });

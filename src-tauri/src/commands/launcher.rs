@@ -1,12 +1,14 @@
 use crate::core::launcher::{
     LAUNCHER_SHOWN_EVENT, LAUNCHER_WINDOW_LABEL, LauncherShortcutState, NAVIGATE_EVENT,
-    ShortcutStatus, validate_navigate_request,
+    SHORTCUT_CHANGED_EVENT, ShortcutStatus, first_free_fallback, validate_navigate_request,
 };
+use crate::core::settings::SettingsStore;
 use crate::error::IpcErrorDto;
 use crate::models::ApplicationDto;
 use crate::state::AppState;
 use crate::tray::{self, MAIN_WINDOW_LABEL};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -20,13 +22,24 @@ impl PreviousWindow {
     }
 }
 
-/// Shows the launcher centred and focused, or hides it if it is already visible.
-/// Called by the global shortcut handler.
+/// True when the launcher is the window the user is typing in.
+fn has_focus<R: Runtime>(window: &tauri::WebviewWindow<R>) -> bool {
+    #[cfg(target_os = "windows")]
+    return window
+        .hwnd()
+        .is_ok_and(|hwnd| hwnd.0 as usize == crate::platform::foreground_window());
+    #[cfg(not(target_os = "windows"))]
+    window.is_focused().unwrap_or(false)
+}
+
+/// Shows the launcher centred and focused, or hides it if the user is already in it. A
+/// launcher that is open but lost the focus is brought back instead, so a press always
+/// does something visible. Called by the global shortcut handler.
 pub fn toggle_launcher<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window(LAUNCHER_WINDOW_LABEL) else {
         return Ok(());
     };
-    if window.is_visible()? {
+    if window.is_visible()? && has_focus(&window) {
         window.hide()?;
     } else {
         #[cfg(target_os = "windows")]
@@ -68,10 +81,65 @@ pub fn register_launcher_shortcut<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
-/// Unregisters a shortcut previously registered by DeskPilot. Errors are ignored: the
-/// shortcut may already be gone, and there is nothing useful to report.
-pub fn unregister_launcher_shortcut<R: Runtime>(app: &AppHandle<R>, canonical: &str) {
-    let _ = app.global_shortcut().unregister(canonical);
+/// Unregisters the launcher's shortcuts. Errors are ignored: they may already be gone, and
+/// there is nothing useful to report. The launcher is the only user of global shortcuts.
+pub fn unregister_launcher_shortcuts<R: Runtime>(app: &AppHandle<R>) {
+    let _ = app.global_shortcut().unregister_all();
+}
+
+/// Makes the launcher reachable: with `chosen`, or, when another app has it, with the first
+/// free fallback while DeskPilot keeps asking for `chosen` in the background.
+pub fn activate_launcher_shortcut<R: Runtime>(app: &AppHandle<R>, chosen: &str) {
+    let status = app.state::<LauncherShortcutState>();
+    if register_launcher_shortcut(app, chosen).is_ok() {
+        status.set_registered(chosen);
+        return;
+    }
+    match first_free_fallback(chosen, |s| register_launcher_shortcut(app, s).is_ok()) {
+        Some(fallback) => status.set_fallback(chosen, fallback),
+        None => status.set_failed(chosen),
+    }
+    retry_shortcut(app.clone(), chosen.to_string());
+}
+
+/// Asks Windows for `chosen` until the app that has it lets go, or the user picks another.
+/// Quick at first: right after an update, the closing old version can still hold it.
+fn retry_shortcut<R: Runtime>(app: AppHandle<R>, chosen: String) {
+    std::thread::spawn(move || {
+        for attempt in 0_u32.. {
+            std::thread::sleep(Duration::from_secs(if attempt < 10 { 1 } else { 30 }));
+            let status = app.state::<LauncherShortcutState>();
+            let still_chosen = app
+                .state::<SettingsStore>()
+                .get()
+                .is_ok_and(|s| s.launcher_shortcut == chosen);
+            let still_missing = status
+                .status()
+                .is_ok_and(|s| !s.registered || s.replaces.is_some());
+            if !still_chosen || !still_missing {
+                return;
+            }
+            if register_launcher_shortcut(&app, &chosen).is_ok() {
+                // The fallback stays active until DeskPilot restarts: the user may have
+                // just learned it.
+                status.set_registered(&chosen);
+                let _ = app.emit_to(MAIN_WINDOW_LABEL, SHORTCUT_CHANGED_EVENT, ());
+                return;
+            }
+        }
+    });
+}
+
+/// Opens the launcher without the shortcut, from the main window or the tray menu.
+pub fn open_launcher_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(err) = toggle_launcher(app) {
+        eprintln!("[DeskPilot] Failed to open the quick launcher: {err}");
+    }
+}
+
+#[tauri::command]
+pub fn open_launcher<R: Runtime>(app: AppHandle<R>) {
+    open_launcher_window(&app);
 }
 
 fn hide_launcher_window<R: Runtime>(app: &AppHandle<R>) {
