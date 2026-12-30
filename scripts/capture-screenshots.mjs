@@ -810,7 +810,10 @@ async function checkV11(browser, main, launcher, input) {
   await part('text from the screen', async () => {
     const page = await tool('text');
     await drag(page, 4, 40, 500, 300);
-    await page.getByText('Copied').waitFor({ timeout: 20_000 });
+    await page.getByText('Copied').waitFor({ timeout: 20_000 }).catch((err) => {
+      photographScreen('real_screen_text_failed.png');
+      throw err;
+    });
     await shot(page, 'real_v11_text.png', { atOnce: true });
     expect(/room 204/i.test(clipboard()), 'the text is copied', clipboard());
     await call('close_screen_tool');
@@ -825,6 +828,7 @@ async function checkV11(browser, main, launcher, input) {
     photographScreen('real_screen_screenshot.png');
     await page.getByRole('button', { name: 'Copy', exact: true }).click();
     await sleep(2000);
+    photographScreen('real_screen_copied.png');
     const size = powershell(`${FORMS} $p = [System.Windows.Forms.Clipboard]::GetImage(); "$($p.Width)x$($p.Height)"`).trim();
     expect(size === '490x340', 'the picture is copied', size);
     await call('close_screen_tool');
@@ -954,7 +958,12 @@ try {
   // A window that is still opening has an empty address, so it cannot be told apart yet.
   const main = await findPage(browser, (u) => /^(https?|tauri):/.test(u) && !u.includes('window=launcher'));
   main.on('pageerror', (err) => console.error('page error:', err.stack ?? err.message));
-  main.on('console', (m) => m.type() === 'error' && console.error('console error:', m.text()));
+  main.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    console.error('console error:', m.text());
+    // Without the IPC protocol, pictures don't reach the backend.
+    if (m.text().includes('Content Security Policy')) checksFailed = true;
+  });
   await prepare(main, 'light');
   // GitHub's Windows runners have UAC turned off, so every process is elevated even when
   // started with runas /trustlevel, and DeskPilot correctly shows its administrator warning.

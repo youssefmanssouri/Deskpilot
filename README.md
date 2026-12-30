@@ -409,7 +409,7 @@ We encourage testers to exercise and report findings on these core capabilities:
 
 - identified no telemetry or crash reporting. The only HTTP client is the updater added in v0.8.0: a regular check of the latest GitHub release, which can be turned off in Settings (see [PRIVACY.md](PRIVACY.md));
 - writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to three schema-bounded local JSON files (`settings.json`, `launch-history.json` and `app-preferences.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`), the clipboard items the user chose to keep (`%LOCALAPPDATA%\com.deskpilot.app\clipboard\`) and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
-- serves its UI from assets embedded in the executable, under a Content Security Policy that only allows same-origin resources.
+- serves its UI from assets embedded in the executable, under a Content Security Policy that only allows same-origin resources and Tauri's local IPC protocol (`ipc.localhost` never leaves the app).
 
 This is a source-inspection finding, not proof of runtime behavior across all execution conditions or platform dependencies.
 
@@ -434,7 +434,7 @@ The web UI is treated as untrusted; the Rust backend decides what is allowed.
 | :--- | :--- |
 | Minimal IPC surface | 35 typed commands: app status, intent validation, elevation check, discover applications, launch application, get application icon, get/clear launch history, get app choices, set pinned/hidden/alias, list applications, hide launcher, show main window, get/set launcher shortcut, run application as administrator, refresh file index, search files, open file, show file in folder, list open windows, switch to window, open Windows settings page, get/set settings (theme, language, history enabled, start with Windows, glass effect, Store apps, file search), list processes, get system metrics. |
 | Minimal WebView permissions | Tauri capability set is `core:default` only — no filesystem, shell, or opener plugins. |
-| Content Security Policy | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self';` |
+| Content Security Policy | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self';` |
 | Opaque application IDs | The UI receives application IDs, names, publishers, versions, sources, and availability — not executable paths. Launch requests carry only an ID, validated as `app_` + 32 lowercase hex characters. |
 | Opaque file and window IDs | File results carry an ID, a name and a folder label, never a full path. Only an item that was just returned can be opened, after checking that it still exists inside a searched local folder. |
 | No command interpreter | Processes are created directly without wrapping them in `cmd.exe`/PowerShell. `ShellExecuteExW` is used only for documents and folders, a fixed list of `ms-settings:` pages, and administrator starts of validated programs. Arguments come only from the Start menu shortcut that was opened, never from the UI. |
