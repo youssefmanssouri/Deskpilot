@@ -70,7 +70,7 @@ export interface CoPilotProps {
 }
 
 /** Pip, a penguin, and the plane, facing right. The face follows the mood. */
-function PipPlane({ mood }: { mood: PipMood }) {
+export function PipPlane({ mood }: { mood: PipMood }) {
   const asleep = mood === 'asleep';
   return (
     <svg className="pip-plane" viewBox="0 0 150 110" aria-hidden="true">

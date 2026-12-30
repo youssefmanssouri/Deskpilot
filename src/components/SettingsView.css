@@ -260,3 +260,54 @@
   border-left: 3px solid var(--dp-status-missing);
   font-size: var(--dp-font-size-sm);
 }
+
+/* Apps left out of the clipboard history */
+.settings-app-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-2);
+  padding: var(--dp-space-3);
+  border: 1px solid var(--dp-border-subtle);
+  border-radius: var(--dp-radius-md);
+  background-color: var(--dp-surface-subtle);
+}
+
+.settings-app-picker input[type="search"] {
+  padding: 7px 12px;
+  border: 1px solid var(--dp-border-medium);
+  border-radius: var(--dp-radius-md);
+  background-color: var(--dp-surface-card);
+  color: var(--dp-text-primary);
+  font-family: var(--dp-font-sans);
+  font-size: var(--dp-font-size-sm);
+}
+
+.settings-app-picker ul {
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-app-picker label {
+  display: flex;
+  align-items: center;
+  gap: var(--dp-space-2);
+  padding: 6px var(--dp-space-2);
+  border-radius: var(--dp-radius-sm);
+  font-size: var(--dp-font-size-sm);
+  cursor: pointer;
+}
+
+.settings-app-picker label:hover {
+  background-color: var(--dp-surface-hover);
+}
+
+.settings-app-picker label .settings-row-help {
+  margin-left: auto;
+}
+
+.settings-app-picker input {
+  accent-color: var(--dp-accent-primary);
+}

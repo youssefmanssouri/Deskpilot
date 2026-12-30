@@ -6,6 +6,7 @@
 use crate::core::file_search::{FileResultDto, FileSearchStore};
 use crate::core::windows_settings::settings_page_uri;
 use crate::error::{DomainError, IpcErrorDto};
+use crate::models::DiscoveredApplication;
 use crate::state::AppState;
 use serde::Serialize;
 use std::path::Path;
@@ -53,6 +54,24 @@ fn fallback_app_name(program: &str) -> Option<String> {
     (!stem.eq_ignore_ascii_case("ApplicationFrameHost")).then(|| stem.to_string())
 }
 
+/// Name of a program to show: its name in the catalog, else its file name.
+pub(super) fn program_name(apps: &[DiscoveredApplication], program: &str) -> Option<String> {
+    find_app(apps, program)
+        .map(|app| app.display_name.clone())
+        .or_else(|| fallback_app_name(program))
+}
+
+fn find_app<'a>(
+    apps: &'a [DiscoveredApplication],
+    program: &str,
+) -> Option<&'a DiscoveredApplication> {
+    apps.iter().find(|a| {
+        a.target_path
+            .as_deref()
+            .is_some_and(|t| t.eq_ignore_ascii_case(program))
+    })
+}
+
 /// Reads the personal folders again if the index is missing or old. Called when the launcher
 /// opens; does nothing when file search is switched off.
 #[tauri::command(async)]
@@ -88,19 +107,11 @@ pub fn list_open_windows(state: State<'_, AppState>) -> Result<Vec<OpenWindowDto
         .into_iter()
         .map(|window| {
             let program = window.program.as_deref();
-            let app = program.and_then(|program| {
-                apps.iter().find(|a| {
-                    a.target_path
-                        .as_deref()
-                        .is_some_and(|t| t.eq_ignore_ascii_case(program))
-                })
-            });
+            let app = program.and_then(|program| find_app(&apps, program));
             OpenWindowDto {
                 id: window_id(window.handle, window.process_id),
                 title: window.title,
-                app_name: app
-                    .map(|a| a.display_name.clone())
-                    .or_else(|| program.and_then(fallback_app_name)),
+                app_name: program.and_then(|program| program_name(&apps, program)),
                 application_id: app.map(|a| a.id.clone()),
             }
         })

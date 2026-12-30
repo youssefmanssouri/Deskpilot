@@ -89,7 +89,7 @@ fn describe_window(hwnd: HWND) -> Option<OpenWindow> {
     }
 }
 
-fn program_path(process_id: u32) -> Option<String> {
+pub(super) fn program_path(process_id: u32) -> Option<String> {
     let mut buffer = [0u16; 1024];
     let mut length = buffer.len() as u32;
     // SAFETY: the handle is checked and closed once; `length` holds the buffer size.

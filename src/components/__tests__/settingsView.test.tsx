@@ -26,6 +26,12 @@ const base: SettingsDto = {
   language: 'system',
   fileSearch: true,
   checkUpdates: true,
+  clipboardHistory: false,
+  clipboardCount: 0,
+  clipboardKept: 0,
+  pcCommands: true,
+  webSearch: true,
+  searchEngine: 'google',
 };
 
 const calls = (cmd: string) => vi.mocked(tauriCore.invoke).mock.calls.filter(([c]) => c === cmd);
@@ -74,6 +80,21 @@ function backend(
         return state;
       case 'set_check_updates':
         state = { ...state, checkUpdates: a.enabled as boolean };
+        return state;
+      case 'set_clipboard_history':
+        state = { ...state, clipboardHistory: a.enabled as boolean, clipboardCount: 0, clipboardKept: 0 };
+        return state;
+      case 'clear_clips':
+        state = { ...state, clipboardCount: 0, clipboardKept: 0 };
+        return state;
+      case 'set_pc_commands':
+        state = { ...state, pcCommands: a.enabled as boolean };
+        return state;
+      case 'set_web_search':
+        state = { ...state, webSearch: a.enabled as boolean };
+        return state;
+      case 'set_search_engine':
+        state = { ...state, searchEngine: a.engine as SettingsDto['searchEngine'] };
         return state;
       case 'set_store_apps':
         state = { ...state, storeApps: a.enabled as boolean };
@@ -589,5 +610,84 @@ describe('file search setting', () => {
     });
     expect(calls('set_file_search')).toEqual([['set_file_search', { enabled: false }]]);
     expect(toggle.getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+describe('launcher tools', () => {
+  afterEach(cleanup);
+
+  it('clipboard history is off by default; turning it off says that everything was forgotten', async () => {
+    backend();
+    render(<SettingsView />);
+    const toggle = await screen.findByRole('switch', { name: 'Clipboard history' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByText('Forget everything copied')).toBeNull();
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(screen.getByText('0 items, 0 kept.')).toBeDefined();
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(calls('set_clipboard_history').map(([, a]) => a)).toEqual([{ enabled: true }, { enabled: false }]);
+    expect(screen.getByText(/everything copied was forgotten/)).toBeDefined();
+  });
+
+  it('clears everything copied', async () => {
+    backend({ clipboardHistory: true, clipboardCount: 23, clipboardKept: 2 });
+    render(<SettingsView />);
+    expect(await screen.findByText('23 items, 2 kept.')).toBeDefined();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    });
+    expect(calls('clear_clips')).toHaveLength(1);
+    expect((screen.getByRole('button', { name: 'Clear all' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('lets apps be left out', async () => {
+    backend({ clipboardHistory: true });
+    const usual = vi.mocked(tauriCore.invoke).getMockImplementation()!;
+    let ignored = false;
+    const list = () => [
+      { program: 'keepass.exe', name: 'KeePass', ignored },
+      { program: 'notepad.exe', name: 'Notepad', ignored: false },
+    ];
+    vi.mocked(tauriCore.invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'set_clipboard_app_ignored') ignored = (args as { ignored: boolean }).ignored;
+      return cmd.includes('clipboard_app') ? list() : usual(cmd, args);
+    });
+    render(<SettingsView />);
+    const choose = await screen.findByRole('button', { name: 'Choose apps' });
+    await act(async () => {
+      fireEvent.click(choose);
+    });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find an app' }), { target: { value: 'keep' } });
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    expect(boxes).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(boxes[0]);
+    });
+    expect(calls('set_clipboard_app_ignored')).toEqual([
+      ['set_clipboard_app_ignored', { program: 'keepass.exe', ignored: true }],
+    ]);
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('PC commands and web search can be turned off, and the search engine chosen', async () => {
+    backend();
+    render(<SettingsView />);
+    const click = async (role: string, name: string) => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole(role, { name }));
+      });
+    };
+    await screen.findByRole('switch', { name: 'PC commands' });
+    await click('switch', 'PC commands');
+    expect(calls('set_pc_commands')).toEqual([['set_pc_commands', { enabled: false }]]);
+    await click('radio', 'DuckDuckGo');
+    expect(calls('set_search_engine')).toEqual([['set_search_engine', { engine: 'duckduckgo' }]]);
+    await click('switch', 'Web search');
+    expect(calls('set_web_search')).toEqual([['set_web_search', { enabled: false }]]);
+    expect(screen.queryByRole('radio', { name: 'Bing' })).toBeNull();
   });
 });

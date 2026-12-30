@@ -15,7 +15,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 
 ### In-Memory Application State
 - In the audited application codebase (including application discovery, search indexing, launcher execution, process management, system monitoring, and system tray lifecycle), all application runtime state (indexed application catalog entries, active process cache, and system metrics) is held exclusively in volatile host memory (`AppState` guarded by standard concurrency primitives).
-- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices and the settings file described below.
+- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices, the settings file and, only if you keep something, the kept clipboard items described below.
 - Session indices and in-memory caches are discarded when the application process terminates.
 
 ### Local Launch History ("Recent apps")
@@ -30,11 +30,18 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - Apps you pin, hide or give a search alias are stored in `app-preferences.json` in the same folder: the catalog identifier, the display name, and those choices. No paths or arguments are stored. Nothing is written until you use one of these features.
 - Unpinning, showing again or clearing an alias removes the choice; an app with no choices left is removed from the file. Deleting the file clears everything.
 
+### Clipboard History (optional, off by default)
+- DeskPilot does not read the clipboard until you turn on **Clipboard history**, in the quick launcher or in **Settings → Launcher tools**.
+- While it is on, DeskPilot remembers the last 50 texts and pictures you copy, with the time and the name of the app they were copied from. They are held in memory only and are gone when you quit DeskPilot. Nothing is sent anywhere.
+- Items you choose to **keep** (up to 50) are saved so they survive a restart, in `%LOCALAPPDATA%\com.deskpilot.app\clipboard\`. These files are not encrypted: anyone who can open your Windows account's files can read them, so don't keep passwords.
+- Copies that a program marks as private, as many password managers do, are never read. DeskPilot cannot recognise a password that is not marked. Under **Never remember from** you can choose apps whose copies are always ignored; their file names are stored in `settings.json`.
+- **Clear all** forgets everything, kept items included. Turning the setting off does the same and stops reading the clipboard.
+
 ### Shortcut Arguments
 - To open Start menu shortcuts the way Windows does, DeskPilot reads the arguments and working folder stored in them. They are kept in memory only, and are never saved, shown or sent to the user interface.
 
 ### Settings File
-- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, whether recent apps are remembered, and whether to check for updates) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames. The chosen sky, whether Pip is shown, and the time and answer of the last update check are kept in the app's own local browser storage on this PC.
+- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, launcher tools and apps left out of the clipboard history, whether recent apps are remembered, and whether to check for updates) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames. The chosen sky, whether Pip is shown, and the time and answer of the last update check are kept in the app's own local browser storage on this PC.
 - A missing or damaged settings file is treated as the default settings. Deleting the file resets DeskPilot's preferences.
 
 ### Start with Windows (optional, off by default)
@@ -45,6 +52,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 ### Network Behavior & Telemetry
 - **Update checks (since v0.8.0, on by default):** once a day while it runs, DeskPilot downloads one small public file, `build-manifest.json`, from its latest release on GitHub to see whether there is a newer version. The request contains the app name `DeskPilot` and nothing about you, your PC, your apps or your installed version. As with any download, GitHub sees your IP address. Turn it off in **Settings → Updates**; DeskPilot then contacts nobody unless you press **Check now**.
 - **Updating:** only when you press **Update now**, DeskPilot downloads the installer from the same GitHub release, checks its size and SHA-256 against that file, and starts Windows Installer. The installer is kept in `%LOCALAPPDATA%\com.deskpilot.app\updates` and deleted the next time DeskPilot starts.
+- **Web search (on by default):** when nothing on the PC matches, the quick launcher offers to search the web. Nothing is sent while you type. When you press Enter, DeskPilot opens the search in your default browser, which sends the words to the site you chose (Google, Bing, DuckDuckGo, YouTube, Google Maps, Wikipedia or GitHub). It can be turned off in **Settings → Launcher tools**.
 - The application code contains no other outbound HTTP or WebSocket client, and no analytics, telemetry or crash reporting.
 - All communication between the React presentation layer and the Rust backend is strictly confined to local Tauri Inter-Process Communication (IPC) pipes within the local machine.
 - All presentation assets (HTML, JavaScript bundles, CSS stylesheets, and icons) are packaged directly into the application binary and served locally without remote resource fetches.

@@ -46,6 +46,25 @@ export function clearAppIconCache() {
   cache.clear();
 }
 
+/** Draws raw RGBA pixels, so the Content Security Policy needs no `data:` images. */
+export function PixelCanvas({ pixels }: { pixels: Uint8ClampedArray<ArrayBuffer> }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx || typeof ImageData === 'undefined') return;
+    ctx.putImageData(new ImageData(pixels, APP_ICON_SIZE, APP_ICON_SIZE), 0, 0);
+  }, [pixels]);
+  return (
+    <canvas
+      ref={canvasRef}
+      className="app-icon-canvas"
+      width={APP_ICON_SIZE}
+      height={APP_ICON_SIZE}
+      data-testid="app-icon-canvas"
+    />
+  );
+}
+
 interface AppIconProps {
   applicationId: string;
   displayName: string;
@@ -53,13 +72,9 @@ interface AppIconProps {
   className: string;
 }
 
-/**
- * An application's real icon, or its initials until the icon loads or when it has none.
- * Drawn on a canvas from raw pixels, so the Content Security Policy needs no `data:` images.
- */
+/** An application's real icon, or its initials until the icon loads or when it has none. */
 export function AppIcon({ applicationId, displayName, className }: AppIconProps) {
   const [pixels, setPixels] = useState<Uint8ClampedArray<ArrayBuffer> | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -72,22 +87,10 @@ export function AppIcon({ applicationId, displayName, className }: AppIconProps)
     };
   }, [applicationId]);
 
-  useEffect(() => {
-    const ctx = pixels ? canvasRef.current?.getContext('2d') : null;
-    if (!pixels || !ctx || typeof ImageData === 'undefined') return;
-    ctx.putImageData(new ImageData(pixels, APP_ICON_SIZE, APP_ICON_SIZE), 0, 0);
-  }, [pixels]);
-
   return (
     <span className={`${className}${pixels ? ' has-icon' : ''}`} aria-hidden="true">
       {pixels ? (
-        <canvas
-          ref={canvasRef}
-          className="app-icon-canvas"
-          width={APP_ICON_SIZE}
-          height={APP_ICON_SIZE}
-          data-testid="app-icon-canvas"
-        />
+        <PixelCanvas pixels={pixels} />
       ) : (
         getAppInitials(displayName)
       )}

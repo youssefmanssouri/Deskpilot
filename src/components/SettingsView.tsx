@@ -10,6 +10,7 @@ import { applyAppearance } from '../lib/appearance';
 import { setSkyPreference, SKIES, useSkyPreference, type SkyPreference } from '../lib/sky';
 import { checkForUpdate, useUpdates } from '../lib/updates';
 import { openReleasePage, UpdateButton, updateSize } from './UpdateCard';
+import { LauncherToolsCard } from './LauncherToolsCard';
 import { setPipEnabled, usePipEnabled } from './pipRules';
 import './SettingsView.css';
 import { applyLanguage, getLanguage, t, translateMessage, type LanguagePreference } from '../lib/i18n';
@@ -67,7 +68,7 @@ const LANGUAGES: { id: LanguagePreference; label: string }[] = [
   { id: 'fr', label: 'Français' },
 ];
 
-type Section = 'appearance' | 'apps' | 'launcher' | 'startup' | 'privacy' | 'updates';
+type Section = 'appearance' | 'apps' | 'launcher' | 'tools' | 'startup' | 'privacy' | 'updates';
 
 interface StartupNotice {
   kind: 'warning' | 'error';
@@ -596,6 +597,14 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
           </p>
         )}
       </section>
+
+      <LauncherToolsCard
+        settings={settings}
+        busy={busy === 'tools'}
+        run={(action, done) => run('tools', action, done)}
+        notice={notice.tools}
+        error={errors.tools}
+      />
 
       {/* Startup */}
       <section className="settings-card" aria-labelledby="settings-startup">

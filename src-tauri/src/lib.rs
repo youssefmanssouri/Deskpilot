@@ -11,7 +11,7 @@ use crate::commands::launcher::register_launcher_shortcut;
 use crate::core::app_preferences::{APP_PREFERENCES_FILE_NAME, AppPreferencesStore};
 use crate::core::launcher::{LAUNCHER_WINDOW_LABEL, LauncherShortcutState};
 use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore};
-use crate::core::{FileSearchStore, HISTORY_FILE_NAME, LaunchHistoryStore};
+use crate::core::{ClipboardStore, FileSearchStore, HISTORY_FILE_NAME, LaunchHistoryStore};
 use state::AppState;
 use std::ffi::OsString;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
@@ -47,6 +47,9 @@ pub fn run() {
         .manage(AppPreferencesStore::in_memory())
         .manage(SettingsStore::in_memory())
         .manage(FileSearchStore::new())
+        .manage(ClipboardStore::new())
+        .manage(commands::clipboard::ClipboardWatch::default())
+        .manage(commands::launcher::PreviousWindow::default())
         .manage(crate::core::updates::UpdateState::default())
         .manage(crate::core::AppIconCache::new())
         .on_window_event(|window, event| match event {
@@ -94,6 +97,16 @@ pub fn run() {
             history.set_enabled(settings.history_enabled);
             app.state::<FileSearchStore>()
                 .set_enabled(settings.file_search);
+            // Clipboard history, if the user turned it on. A failure only leaves it empty.
+            app.state::<ClipboardStore>().attach_folder(
+                commands::clipboard::clipboard_folder(app.handle()),
+                settings.clipboard_history,
+            );
+            if let Err(err) =
+                commands::clipboard::watch_clipboard(app.handle(), settings.clipboard_history)
+            {
+                eprintln!("[DeskPilot] Clipboard history is not running: {err}");
+            }
             commands::updates::remove_old_downloads(app.handle());
 
             // 2. Main window. Built here, after the settings are loaded.
@@ -152,6 +165,20 @@ pub fn run() {
             commands::settings::set_store_apps,
             commands::settings::set_file_search,
             commands::settings::set_check_updates,
+            commands::launcher_tools::run_pc_command,
+            commands::launcher_tools::search_web,
+            commands::launcher_tools::set_pc_commands,
+            commands::launcher_tools::set_web_search,
+            commands::launcher_tools::set_search_engine,
+            commands::clipboard::list_clips,
+            commands::clipboard::get_clip_thumbnail,
+            commands::clipboard::paste_clip,
+            commands::clipboard::set_clip_kept,
+            commands::clipboard::remove_clip,
+            commands::clipboard::clear_clips,
+            commands::clipboard::set_clipboard_history,
+            commands::clipboard::list_clipboard_apps,
+            commands::clipboard::set_clipboard_app_ignored,
             commands::updates::check_for_update,
             commands::updates::install_update,
             commands::updates::cancel_update,

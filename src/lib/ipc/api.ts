@@ -7,12 +7,15 @@ import type {
   AppPreferenceDto,
   AppStatusDto,
   ApplicationDto,
+  ClipDto,
+  ClipboardAppDto,
   CommandIntentDto,
   DiscoveryResultDto,
   FileResultDto,
   LaunchHistoryEntryDto,
   NavigableView,
   OpenWindowDto,
+  SearchEngine,
   SettingsDto,
   ShortcutStatusDto,
   ThemePreference,
@@ -22,6 +25,14 @@ import type {
   ProcessListResultDto,
   SystemMetricsDto,
 } from './types';
+
+/** Calls a command that answers with raw RGBA bytes of a 64 x 64 picture; empty means none. */
+async function invokePixels(command: string, args: Record<string, string>): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
+  const raw = await invokeSafe<ArrayBuffer | number[] | null>(command, args);
+  if (!raw) return null;
+  const bytes = raw instanceof ArrayBuffer ? new Uint8ClampedArray(raw) : Uint8ClampedArray.from(raw);
+  return bytes.length === APP_ICON_SIZE * APP_ICON_SIZE * 4 ? bytes : null;
+}
 
 /**
  * Domain-level IPC API client for DeskPilot.
@@ -41,13 +52,8 @@ export const deskpilotApi = {
    * Real icon of a catalog application as raw RGBA bytes (64 x 64, top row first),
    * or `null` when it has none. Looked up by catalog ID only.
    */
-  async getApplicationIcon(applicationId: string): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
-    const raw = await invokeSafe<ArrayBuffer | number[] | null>('get_application_icon', {
-      applicationId,
-    });
-    if (!raw) return null;
-    const bytes = raw instanceof ArrayBuffer ? new Uint8ClampedArray(raw) : Uint8ClampedArray.from(raw);
-    return bytes.length === APP_ICON_SIZE * APP_ICON_SIZE * 4 ? bytes : null;
+  getApplicationIcon(applicationId: string): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
+    return invokePixels('get_application_icon', { applicationId });
   },
 
   /** True when DeskPilot runs as administrator, so apps it launches do too. */
@@ -226,6 +232,71 @@ export const deskpilotApi = {
 
   setCheckUpdates(enabled: boolean): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_check_updates', { enabled });
+  },
+
+  /** Remembered copies, newest first. Empty while clipboard history is off. */
+  listClips(): Promise<ClipDto[]> {
+    return invokeSafe<ClipDto[]>('list_clips');
+  },
+
+  /** Thumbnail of a copied picture, in the same form as `getApplicationIcon`. */
+  getClipThumbnail(clipId: string): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
+    return invokePixels('get_clip_thumbnail', { clipId });
+  },
+
+  /** Copies an item again, closes the launcher and pastes into the window the user came from. */
+  pasteClip(clipId: string): Promise<boolean> {
+    return invokeSafe<boolean>('paste_clip', { clipId });
+  },
+
+  /** Kept items survive a restart. Returns the updated list, as does `removeClip`. */
+  setClipKept(clipId: string, kept: boolean): Promise<ClipDto[]> {
+    return invokeSafe<ClipDto[]>('set_clip_kept', { clipId, kept });
+  },
+
+  removeClip(clipId: string): Promise<ClipDto[]> {
+    return invokeSafe<ClipDto[]>('remove_clip', { clipId });
+  },
+
+  /** Forgets everything that was copied, including kept items. */
+  clearClips(): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('clear_clips');
+  },
+
+  /** Turning history off also forgets everything that was copied. */
+  setClipboardHistory(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_clipboard_history', { enabled });
+  },
+
+  /** Programs that can be left out of the clipboard history. */
+  listClipboardApps(): Promise<ClipboardAppDto[]> {
+    return invokeSafe<ClipboardAppDto[]>('list_clipboard_apps');
+  },
+
+  setClipboardAppIgnored(program: string, ignored: boolean): Promise<ClipboardAppDto[]> {
+    return invokeSafe<ClipboardAppDto[]>('set_clipboard_app_ignored', { program, ignored });
+  },
+
+  /** Commands that ask first are refused unless `confirmed`. */
+  runPcCommand(commandId: string, confirmed: boolean): Promise<void> {
+    return invokeSafe<void>('run_pc_command', { commandId, confirmed });
+  },
+
+  /** Opens a search in the browser. `site` is an ID from `webSearch.ts`, or "web". */
+  searchWeb(site: string, words: string): Promise<void> {
+    return invokeSafe<void>('search_web', { site, words });
+  },
+
+  setPcCommands(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_pc_commands', { enabled });
+  },
+
+  setWebSearch(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_web_search', { enabled });
+  },
+
+  setSearchEngine(engine: SearchEngine): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_search_engine', { engine });
   },
 
   /** Asks GitHub for the latest version. An automatic check is refused while the setting is off. */

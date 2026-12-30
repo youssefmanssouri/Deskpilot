@@ -217,3 +217,107 @@ body:has(.launcher) {
     radial-gradient(80% 80% at 60% 110%, var(--dp-glow-3), transparent),
     var(--dp-surface-canvas);
 }
+
+/* Site chip in front of the words, as in "yt cats". */
+.launcher-chip {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: var(--dp-radius-md);
+  background-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+  font-family: var(--dp-font-display);
+  font-weight: var(--dp-font-weight-semibold);
+}
+
+/* A question from Pip in place of the results. */
+.launcher-ask {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--dp-space-3) var(--dp-space-6);
+  text-align: center;
+  color: var(--dp-text-secondary);
+}
+
+/* Centres the content, but stays scrollable from the top when it is too tall. */
+.launcher-ask::before,
+.launcher-ask::after {
+  content: "";
+  margin: auto;
+}
+
+.launcher-ask-pip {
+  width: 104px;
+  flex-shrink: 0;
+}
+
+.launcher-ask-pip.asleep * {
+  animation: none;
+}
+
+.launcher-ask h2 {
+  margin: var(--dp-space-1) 0;
+  font-family: var(--dp-font-display);
+  font-size: var(--dp-font-size-xl);
+  font-weight: var(--dp-font-weight-bold);
+  letter-spacing: -0.02em;
+  color: var(--dp-text-primary);
+}
+
+.launcher-ask p {
+  margin: 0;
+  max-width: 460px;
+}
+
+.launcher-ask ul {
+  margin: var(--dp-space-2) 0 0;
+  padding-left: 18px;
+  text-align: left;
+  font-size: var(--dp-font-size-sm);
+}
+
+.launcher-ask li {
+  margin-top: 2px;
+}
+
+.launcher-ask-buttons {
+  display: flex;
+  gap: var(--dp-space-2);
+  margin-top: var(--dp-space-4);
+}
+
+.launcher-ask-buttons button {
+  height: 36px;
+  padding: 0 20px;
+  border-radius: var(--dp-radius-pill);
+  border: 1px solid var(--dp-border-medium);
+  background-color: var(--dp-surface-card);
+  color: var(--dp-text-primary);
+  font-family: var(--dp-font-sans);
+  font-size: var(--dp-font-size-sm);
+  font-weight: var(--dp-font-weight-semibold);
+  cursor: pointer;
+}
+
+.launcher-ask-buttons button.primary {
+  background-color: var(--dp-accent-primary);
+  border-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+}
+
+.launcher-ask-buttons button:focus-visible {
+  outline: 2px solid var(--dp-focus-ring);
+  outline-offset: 2px;
+}
+
+.launcher-tile--picture {
+  overflow: hidden;
+  background: none;
+}
+
+.launcher-tile--color {
+  border: 1px solid var(--dp-border-medium);
+}

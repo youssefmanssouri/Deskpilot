@@ -404,7 +404,7 @@ h1, h2, h3, h4,
   width: 100vw;
   height: 100vh;
   padding: var(--dp-space-3);
-  overflow: hidden;
+  overflow: clip; /* never scrolls, unlike hidden */
   background-color: var(--dp-surface-canvas);
 }
 
@@ -643,7 +643,7 @@ h1, h2, h3, h4,
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: hidden;
+  overflow: clip; /* never scrolls, unlike hidden */
 }
 
 .app-header {

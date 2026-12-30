@@ -1,7 +1,9 @@
 pub mod applications;
+pub mod clipboard;
 pub mod history;
 pub mod icons;
 pub mod launcher;
+pub mod launcher_tools;
 pub mod preferences;
 pub mod processes;
 pub mod quick_search;
