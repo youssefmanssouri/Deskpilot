@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
 
 PackageIdentifier: YoussefManssouri.DeskPilot
-PackageVersion: 0.9.1
+PackageVersion: 0.10.0
 PackageLocale: en-US
 Publisher: Youssef Manssouri
 PublisherUrl: https://deskpilot.youssefmanssouri.site
@@ -28,7 +28,7 @@ Tags:
   - windows
   - local-first
   - tauri
-ReleaseNotesUrl: https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.9.1
+ReleaseNotesUrl: https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.10.0
 InstallationNotes: >-
   This installer is intentionally unsigned (NotSigned). Verify the SHA-256 checksum
   before installing. Systems with Smart App Control or strict WDAC policies blocking
