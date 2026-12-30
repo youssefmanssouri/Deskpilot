@@ -3,7 +3,7 @@
 //! Privacy and safety boundaries:
 //! - Stores only the opaque application id, its display name, the last launch time, how
 //!   many times it was launched, and at which hours of the day it is usually opened.
-//!   Never paths, arguments, working directories or usernames.
+//!   Launch counts per hour are kept for a week, for "My week". Never paths, arguments, working directories or usernames.
 //! - Lives in a single JSON file in DeskPilot's app-data folder; nothing leaves the machine.
 //! - Entries are recorded by the backend after a successful launch, never supplied by
 //!   the frontend, so page scripts cannot inject arbitrary history.
@@ -40,6 +40,9 @@ const SITTING_MS: u64 = 6 * 60 * 60 * 1000;
 
 const MS_PER_HOUR: u64 = 60 * 60 * 1000;
 
+/// "My week" covers this many hours; older counts are dropped.
+const WEEK_HOURS: u32 = 7 * 24;
+
 /// Files written before launch counts existed hold one launch per entry.
 fn one_launch() -> u32 {
     1
@@ -60,6 +63,9 @@ pub struct LaunchHistoryEntry {
     /// to local time. Counts only: no dates are kept.
     #[serde(default)]
     pub hour_counts: [u16; 24],
+    /// Launches in the last week as (hours since the Unix epoch, count), newest first.
+    #[serde(default)]
+    pub week: Vec<(u32, u16)>,
 }
 
 impl LaunchHistoryEntry {
@@ -73,6 +79,7 @@ impl LaunchHistoryEntry {
             launched_at_ms,
             launch_count: 1,
             hour_counts,
+            week: vec![((launched_at_ms / MS_PER_HOUR) as u32, 1)],
         }
     }
 }
@@ -101,6 +108,14 @@ pub fn sanitize_display_name(raw: &str) -> Option<String> {
     }
 }
 
+/// Drops counts that are not from the week before `now`.
+fn keep_week(week: Vec<(u32, u16)>, now: u32) -> Vec<(u32, u16)> {
+    week.into_iter()
+        .filter(|(hour, _)| *hour <= now && now - hour < WEEK_HOURS)
+        .take(WEEK_HOURS as usize)
+        .collect()
+}
+
 /// Validates and normalizes a single entry. Returns `None` for entries that must be dropped.
 fn sanitize_entry(entry: LaunchHistoryEntry) -> Option<LaunchHistoryEntry> {
     InputGuard::validate_application_id(&entry.application_id).ok()?;
@@ -111,6 +126,7 @@ fn sanitize_entry(entry: LaunchHistoryEntry) -> Option<LaunchHistoryEntry> {
         launched_at_ms: entry.launched_at_ms,
         launch_count: entry.launch_count.max(1),
         hour_counts: entry.hour_counts,
+        week: keep_week(entry.week, (entry.launched_at_ms / MS_PER_HOUR) as u32),
     })
 }
 
@@ -148,6 +164,15 @@ pub fn push_entry(
                 count.saturating_add(earlier)
             };
         }
+    }
+    let now = (entry.launched_at_ms / MS_PER_HOUR) as u32;
+    if let Some(older) = entries.iter().find(|e| e.application_id == id) {
+        let mut week = older.week.clone();
+        match week.first_mut() {
+            Some((hour, count)) if *hour == now => *count = count.saturating_add(1),
+            _ => week.insert(0, (now, 1)),
+        }
+        entry.week = keep_week(week, now);
     }
     out.push(entry);
     out.extend(
@@ -376,6 +401,7 @@ mod tests {
             launched_at_ms: 1,
             launch_count: 1,
             hour_counts: [0; 24],
+            week: Vec::new(),
         };
         let empty_name = LaunchHistoryEntry {
             application_id: id(5),
@@ -383,6 +409,7 @@ mod tests {
             launched_at_ms: 2,
             launch_count: 1,
             hour_counts: [0; 24],
+            week: Vec::new(),
         };
         let out = sanitize_entries(vec![
             entry(1, 50),
@@ -522,5 +549,22 @@ mod tests {
         assert_eq!(store.entries().unwrap().len(), 1);
         store.clear().unwrap();
         assert!(store.entries().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_week_of_launches_is_counted_by_hour() {
+        let store = LaunchHistoryStore::in_memory();
+        let id = &id(1);
+        let start = 1_000 * MS_PER_HOUR;
+        for at in [start, start + 5, start + MS_PER_HOUR] {
+            store.record(id, "Notepad", at).unwrap();
+        }
+        assert_eq!(store.entries().unwrap()[0].week, [(1_001, 1), (1_000, 2)]);
+        // A week after the first launches, only the later one is left.
+        store
+            .record(id, "Notepad", start + u64::from(WEEK_HOURS) * MS_PER_HOUR)
+            .unwrap();
+        assert_eq!(store.entries().unwrap()[0].week, [(1_168, 1), (1_001, 1)]);
+        assert_eq!(store.entries().unwrap()[0].launch_count, 4);
     }
 }

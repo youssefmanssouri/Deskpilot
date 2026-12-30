@@ -11,6 +11,7 @@ pub mod launcher;
 pub mod launcher_items;
 pub mod pc_commands;
 pub mod persistence;
+pub mod pictures;
 pub mod process_cpu;
 pub mod process_service;
 pub mod settings;

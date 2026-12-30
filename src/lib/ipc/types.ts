@@ -214,6 +214,8 @@ export interface LaunchHistoryEntryDto {
   launchCount: number;
   /** Sittings started in each UTC hour of the day (24 counts); missing in older data. */
   hourCounts?: number[];
+  /** Launches in the last week as [hours since 1970, count]; missing in older data. */
+  week?: [number, number][];
 }
 
 /** What the user chose for one app. Only apps with a choice are listed; pins are in order. */

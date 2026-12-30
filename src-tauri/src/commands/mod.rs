@@ -7,6 +7,7 @@ pub mod icons;
 pub mod launcher;
 pub mod launcher_items;
 pub mod launcher_tools;
+pub mod pictures;
 pub mod preferences;
 pub mod processes;
 pub mod quick_search;

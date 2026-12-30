@@ -31,6 +31,7 @@ import type {
   TimerDto,
   WorkspaceItemDto,
   BookmarkDto,
+  PipOutfit,
   DiskSpaceDto,
   SpaceDto,
   MusicAction,
@@ -44,6 +45,11 @@ async function invokePixels(command: string, args: Record<string, string>): Prom
   if (!raw) return null;
   const bytes = raw instanceof ArrayBuffer ? new Uint8ClampedArray(raw) : Uint8ClampedArray.from(raw);
   return bytes.length === APP_ICON_SIZE * APP_ICON_SIZE * 4 ? bytes : null;
+}
+
+/** Sends a file as raw bytes, which is much faster than as a list of numbers. */
+async function invokeWithFile<T>(command: string, file: Blob, headers: Record<string, string> = {}): Promise<T> {
+  return invokeSafe<T>(command, new Uint8Array(await file.arrayBuffer()), { headers });
 }
 
 /** A picture file sent as raw bytes, or null when there is none. */
@@ -426,6 +432,24 @@ export const deskpilotApi = {
 
   setBookmarks(enabled: boolean): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_bookmarks', { enabled });
+  },
+
+  /** Puts a PNG on the clipboard. */
+  copyPicture(png: Blob): Promise<void> {
+    return invokeWithFile<void>('copy_picture', png);
+  },
+
+  /** Asks where to save a PNG. False when the user cancels. */
+  savePicture(png: Blob, fileName: string): Promise<boolean> {
+    return invokeWithFile<boolean>('save_picture', png, { 'x-file-name': fileName });
+  },
+
+  setPipOutfit(outfit: PipOutfit): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_pip_outfit', { outfit });
+  },
+
+  setTourDone(done: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_tour_done', { done });
   },
 
   getDiskSpace(): Promise<DiskSpaceDto> {

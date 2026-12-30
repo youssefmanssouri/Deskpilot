@@ -47,6 +47,7 @@ import { MusicPanel, useMusic } from './MusicPanel';
 import { isFocusQuery, formatSpace, needsFacts, needsLevels, needsSpace, quickGroups, quickItemKey, type QuickItem, type QuickTools } from './quickItems';
 import { describeQuickItem, type RowText } from './quickRows';
 import { TakeoffPanel } from './TakeoffPanel';
+import { TourPanel, tourSteps } from './TourPanel';
 import { forgetPasswords } from './timeTools';
 import { parseTimer } from './timers';
 import { describeLaunchError } from '../components/launchErrorDescription';
@@ -533,6 +534,7 @@ export function LauncherApp() {
   const [qrOpen, setQrOpen] = useState(false);
   /** What is playing was opened from its row. */
   const [musicOpen, setMusicOpen] = useState(false);
+  const [tourIndex, setTourIndex] = useState(0);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   /** The workspace being opened. */
   const [takeoff, setTakeoffState] = useState<WorkspaceDto | null>(null);
@@ -974,8 +976,35 @@ export function LauncherApp() {
   const askCommand = (command: PcCommand, { title, detail }: Confirmation, run = () => void runCommand(command, true)) =>
     ask({ title: t(title), detail: t(detail), label: t(command.label), run });
 
+  // Any app of this PC will do for the first try; Notepad is the one everybody has.
+  const tourApp = apps.find((a) => /^(notepad|bloc-notes)$/i.test(a.displayName))?.displayName;
+  const steps = settings?.tourDone === false ? tourSteps(tourApp, settings.startWithWindows === true) : null;
+  const tour = steps && { steps, index: Math.min(tourIndex, steps.length - 1) };
+  const showTour = tour !== null && query === '';
+  const nextTourStep = () => {
+    changeQuery('');
+    setTourIndex((i) => i + 1);
+    inputRef.current?.focus();
+  };
+  const endTour = async (startWithWindows: boolean) => {
+    setBusyId('tour');
+    setNotice(null);
+    try {
+      if (startWithWindows) await deskpilotApi.setStartWithWindows(true);
+      applySettings(await deskpilotApi.setTourDone(true));
+      setTourIndex(0);
+    } catch (err) {
+      setNotice({ title: t('This didn\'t work'), detail: IpcError.fromResponse(err).message });
+    } finally {
+      setBusyId(null);
+      inputRef.current?.focus();
+    }
+  };
+
   const activate = (item: LauncherItem | undefined, how: 'open' | 'details' | 'admin') => {
     if (!item || busyId) return;
+    // What the tour asked for is done.
+    if (tour && query.trim() === tour.steps[tour.index].word) setTourIndex(tour.index + 1);
     switch (item.kind) {
       case 'workspace':
         setNotice(null);
@@ -1311,7 +1340,13 @@ export function LauncherApp() {
     const current = flat[safeIndex];
     const { selectionStart, selectionEnd, value } = e.currentTarget;
     const inGrid = current?.kind === 'layout' || current?.kind === 'emoji';
-    if (takeoff) {
+    if (showTour && ['Enter', 'ArrowDown', 'ArrowUp', 'Tab'].includes(e.key)) {
+      // Tab goes on to the buttons.
+      if (e.key === 'Tab') return;
+      e.preventDefault();
+      const { word } = tour.steps[tour.index];
+      if (e.key === 'Enter' && !e.repeat && word) changeQuery(word);
+    } else if (takeoff) {
       if (e.key !== 'Escape' && e.key !== 'Enter') return;
       e.preventDefault();
       if (e.key === 'Escape') closeTakeoff();
@@ -1406,7 +1441,7 @@ export function LauncherApp() {
 
   const selected = flat[safeIndex];
   const asking = confirming !== null || askClipboard;
-  const hasPanel = asking || showQr || showMusic || takeoff !== null;
+  const hasPanel = asking || showQr || showMusic || showTour || takeoff !== null;
   // An action that changes the list, such as Hide, closes the menu.
   const menu =
     menuIndex !== null && selected && !hasPanel
@@ -1471,7 +1506,24 @@ export function LauncherApp() {
         </div>
       )}
 
-      {takeoff ? (
+      {tour && !showTour && !takeoff && !confirming && (
+        <div className="launcher-tour-bar">
+          <span>{t('That’s it! Press Enter to try it, or go on with the tour.')}</span>
+          <button type="button" onClick={nextTourStep}>
+            {t('Next')}
+          </button>
+        </div>
+      )}
+
+      {showTour ? (
+        <TourPanel
+          {...tour}
+          busy={busyId !== null}
+          onNext={nextTourStep}
+          onSkip={() => void endTour(false)}
+          onStartWithWindows={() => void endTour(true)}
+        />
+      ) : takeoff ? (
         <TakeoffPanel workspace={takeoff} onLanded={closeTakeoff} onStop={closeTakeoff} />
       ) : showMusic ? (
         <MusicPanel {...music} />
@@ -1602,6 +1654,12 @@ export function LauncherApp() {
           <span className="launcher-footer-keys">
             {confirming ? <><kbd>{t('Tab')}</kbd> {t('Choose')}</> : <><kbd>{t('Enter')}</kbd> {t('Turn on')}</>}
           </span>
+        ) : showTour ? (
+          tour.steps[tour.index].word && (
+            <span className="launcher-footer-keys">
+              <kbd>{t('Enter')}</kbd> {t('Try it')}
+            </span>
+          )
         ) : showMusic ? (
           <>
             <span className="launcher-footer-keys">

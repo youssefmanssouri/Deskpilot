@@ -7,7 +7,7 @@ use crate::commands::quick_search::{OpenWindowDto, describe_window, parse_window
 use crate::commands::settings::{SettingsDto, notify};
 use crate::core::FileSearchStore;
 use crate::core::clipboard_history::ClipContent;
-use crate::core::settings::SettingsStore;
+use crate::core::settings::{PipOutfit, SettingsStore};
 use crate::core::window_layout::resolve_layout;
 use crate::error::{DomainError, IpcErrorDto};
 use crate::platform::WindowsSystemProvider;
@@ -329,6 +329,27 @@ pub fn set_workspaces<R: Runtime>(
 ) -> Result<SettingsDto, IpcErrorDto> {
     app.state::<SettingsStore>()
         .update(|s| s.workspaces = enabled)?;
+    notify(&app)
+}
+
+#[tauri::command]
+pub fn set_pip_outfit<R: Runtime>(
+    app: AppHandle<R>,
+    outfit: PipOutfit,
+) -> Result<SettingsDto, IpcErrorDto> {
+    app.state::<SettingsStore>()
+        .update(|s| s.pip_outfit = outfit)?;
+    notify(&app)
+}
+
+/// Remembers that the welcome tour is over, or shows it again.
+#[tauri::command]
+pub fn set_tour_done<R: Runtime>(
+    app: AppHandle<R>,
+    done: bool,
+) -> Result<SettingsDto, IpcErrorDto> {
+    app.state::<SettingsStore>()
+        .update(|s| s.tour_done = done)?;
     notify(&app)
 }
 

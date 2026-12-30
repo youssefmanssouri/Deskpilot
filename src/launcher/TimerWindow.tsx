@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PipPlane } from '../components/CoPilot';
+import { PipPlane } from '../components/PipPlane';
 import { applyAppearance } from '../lib/appearance';
 import { deskpilotApi, IpcError, type SettingsDto, type TimerDto } from '../lib/ipc';
 import { applyLanguage, formatLocale, t, translateMessage, useLanguage } from '../lib/i18n';

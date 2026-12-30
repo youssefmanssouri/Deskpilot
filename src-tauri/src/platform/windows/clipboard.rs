@@ -346,6 +346,18 @@ pub fn write_private_text(window: usize, text: &str) -> Result<(), DomainError> 
     )
 }
 
+/// Copies a picture, for apps that take PNG files and for those that only know bitmaps.
+pub fn write_picture(
+    window: usize,
+    png: Vec<u8>,
+    picture: &crate::core::pictures::Picture,
+) -> Result<(), DomainError> {
+    write_formats(
+        window,
+        vec![(named_format(w!("PNG")), png), (CF_DIB, picture.dib())],
+    )
+}
+
 /// Copies a file or folder, to be pasted in File Explorer or an email.
 pub fn write_file(window: usize, path: &Path) -> Result<(), DomainError> {
     write_formats(window, vec![(CF_HDROP, encode_file(path))])

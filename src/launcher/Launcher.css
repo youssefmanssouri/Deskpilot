@@ -701,9 +701,58 @@ body:has(.launcher) {
 
 /* What can be freed. */
 .launcher-space {
-  grid-template-columns: 170px minmax(0, 1fr) 72px;
+  grid-template-columns: 200px minmax(0, 1fr) 72px;
 }
 
 .launcher-space .launcher-level-track {
   cursor: default;
+}
+
+/* The welcome tour. */
+.launcher-tour-dots {
+  display: flex;
+  gap: 6px;
+  margin-top: var(--dp-space-3);
+}
+
+.launcher-tour-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background-color: var(--dp-border-strong, var(--dp-border-medium));
+}
+
+.launcher-tour-dots .done { background-color: var(--dp-accent-primary); }
+
+.launcher-tour-dots .current {
+  width: 22px;
+  background-color: var(--dp-accent-primary);
+}
+
+.launcher-tour-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dp-space-3);
+  margin: var(--dp-space-2) var(--dp-space-3) 0;
+  padding: 6px 6px 6px var(--dp-space-3);
+  border-radius: var(--dp-radius-md);
+  background-color: var(--dp-surface-hover);
+  color: var(--dp-text-secondary);
+  font-size: var(--dp-font-size-sm);
+}
+
+.launcher-tour-bar button {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: var(--dp-radius-pill);
+  background-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+  font: var(--dp-font-weight-semibold) var(--dp-font-size-sm) var(--dp-font-sans);
+  cursor: pointer;
+}
+
+.launcher-tour-bar button:focus-visible {
+  outline: 2px solid var(--dp-focus-ring);
+  outline-offset: 2px;
 }

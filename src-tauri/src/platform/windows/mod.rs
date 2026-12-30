@@ -9,6 +9,7 @@ pub mod local_time;
 pub mod music;
 pub mod os_version;
 pub mod packaged_apps;
+pub mod pictures;
 pub mod power;
 pub mod process_provider;
 pub mod quick_tools;
@@ -25,7 +26,7 @@ pub use autostart::{
 };
 pub use clipboard::{
     ClipboardWatcher, CopiedItem, foreground_window, paste_into, read_clipboard_text,
-    write_clipboard, write_file, write_private_text,
+    write_clipboard, write_file, write_picture, write_private_text,
 };
 pub use elevation::is_process_elevated;
 pub use icon_extractor::extract_icon_rgba;
@@ -35,6 +36,7 @@ pub use os_version::windows_is_french;
 pub use packaged_apps::{
     activate_packaged_app, enumerate_packaged_apps, extract_packaged_icon_rgba,
 };
+pub use pictures::{decode_picture, encode_picture, pick_picture_place, read_picture};
 pub use power::{move_to_recycle_bin, recycle_bin_size, run_pc_command};
 pub use process_provider::{
     RawProcessCandidate, WindowsProcessProvider, filetime_ticks_to_iso8601,

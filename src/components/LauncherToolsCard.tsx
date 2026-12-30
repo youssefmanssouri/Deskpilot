@@ -43,6 +43,13 @@ export function LauncherToolsCard({ settings, busy, run, notice, error }: Launch
     </div>
   );
 
+  const showTour = () =>
+    void run(async () => {
+      const settings = await deskpilotApi.setTourDone(false);
+      await deskpilotApi.openLauncher();
+      return settings;
+    });
+
   return (
     <section className="settings-card" aria-labelledby="settings-tools">
       <h2 id="settings-tools" className="settings-card-title">
@@ -127,6 +134,15 @@ export function LauncherToolsCard({ settings, busy, run, notice, error }: Launch
           </div>
         </div>
       )}
+      <div className="settings-row">
+        <div className="settings-row-text">
+          <span className="settings-row-label">{t('Welcome tour')}</span>
+          <span className="settings-row-help">{t('Pip shows the quick launcher in five steps.')}</span>
+        </div>
+        <button type="button" className="settings-button" disabled={busy} onClick={showTour}>
+          {t('Show the tour')}
+        </button>
+      </div>
       {toggle(
         'bookmarks',
         t('Browser bookmarks'),

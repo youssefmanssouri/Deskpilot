@@ -11,6 +11,9 @@ import {
   rankName,
   type PipMood,
 } from './pipRules';
+import { PipPlane } from './PipPlane';
+import { PipOutfits } from './PipOutfits';
+import { WeekCard } from './WeekCard';
 import { findHeaviestProgram, findUsualApp, getPipTip } from './pipTips';
 import { getSkyPeriod } from '../lib/sky';
 import './CoPilot.css';
@@ -69,52 +72,6 @@ export interface CoPilotProps {
   onShowSystem: () => void;
 }
 
-/** Pip, a penguin, and the plane, facing right. The face follows the mood. */
-export function PipPlane({ mood }: { mood: PipMood }) {
-  const asleep = mood === 'asleep';
-  return (
-    <svg className="pip-plane" viewBox="0 0 150 110" aria-hidden="true">
-      {/* Scarf */}
-      <path className="pip-scarf" d="M62 56 Q46 47 33 55 Q26 59 17 53 Q23 65 35 64 Q50 61 62 65 Z" />
-      {/* Head */}
-      <circle className="pip-head" cx="76" cy="39" r="24" />
-      <path className="pip-cap" d="M53 33 A24 24 0 0 1 98 30 Q75 22 53 33 Z" />
-      <path className="pip-strap" d="M53 40 H100" />
-      <g className="pip-eyes">
-        <circle className="pip-lens" cx="74" cy="41" r="9.5" />
-        <circle className="pip-lens" cx="93" cy="41" r="8.5" />
-        {asleep ? (
-          <path className="pip-lid" d="M68 42 q6 5 12 0 M88 42 q5 5 10 0" />
-        ) : (
-          <g className="pip-pupils">
-            <circle cx="77" cy="42" r="4.4" />
-            <circle cx="95" cy="42" r="4" />
-            <circle className="pip-glint" cx="78.5" cy="40" r="1.5" />
-            <circle className="pip-glint" cx="96.3" cy="40" r="1.3" />
-          </g>
-        )}
-      </g>
-      <path className="pip-beak" d="M81 49 Q92 47 101 53 Q92 59 82 57 Z" />
-      {mood === 'hot' && (
-        <g className="pip-sweat">
-          <path d="M52 12 q-8 11 0 14 q8 -3 0 -14 Z" />
-          <path d="M108 14 q-8 11 0 14 q8 -3 0 -14 Z" />
-        </g>
-      )}
-      {/* Plane */}
-      <path className="pip-body-dark" d="M24 66 L12 42 Q26 39 40 62 Z" />
-      <path className="pip-body" d="M20 68 Q22 60 40 60 L112 58 Q130 60 130 75 Q130 91 108 92 L62 92 Q32 88 20 68 Z" />
-      <path className="pip-stripe" d="M27 77 Q70 84 129 79 L128 84 Q72 90 34 82 Z" />
-      <path className="pip-wing" d="M58 76 H98 Q104 80 97 84 H50 Q46 80 58 76 Z" />
-      <path className="pip-gear" d="M72 92 L68 101 M100 92 L104 101" />
-      <circle className="pip-wheel" cx="67" cy="103" r="5" />
-      <circle className="pip-wheel" cx="105" cy="103" r="5" />
-      <ellipse className="pip-prop" cx="135" cy="74" rx="3.5" ry="25" />
-      <circle className="pip-nose" cx="133" cy="74" r="5.5" />
-    </svg>
-  );
-}
-
 /**
  * Pip, the co-pilot: a small character on Home that reacts to this PC (time of day, processor,
  * memory, opened apps) and points out what is worth a look.
@@ -136,6 +93,7 @@ export function CoPilot({
   const [pokes, setPokes] = useState(0);
   const [isPoked, setIsPoked] = useState(false);
   const [, setDismissCount] = useState(0);
+  const [open, setOpen] = useState<'outfits' | 'week' | null>(null);
 
   useEffect(() => {
     if (!isPoked) return;
@@ -211,6 +169,14 @@ export function CoPilot({
         <div className="copilot-progress" aria-hidden="true">
           <i style={{ width: `${progress}%` }} />
         </div>
+        <div className="copilot-links">
+          <button type="button" onClick={() => setOpen('outfits')}>
+            {t('Dress Pip')}
+          </button>
+          <button type="button" onClick={() => setOpen('week')}>
+            {t('My week')}
+          </button>
+        </div>
       </div>
 
       <button
@@ -246,6 +212,8 @@ export function CoPilot({
       <span className="visually-hidden" role="status">
         {pokeLine}
       </span>
+      {open === 'outfits' && <PipOutfits flights={flights} onClose={() => setOpen(null)} />}
+      {open === 'week' && <WeekCard history={history} now={now} onClose={() => setOpen(null)} />}
     </section>
   );
 }

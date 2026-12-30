@@ -519,3 +519,45 @@ describe('bookmarks and disk space', () => {
     expect(calls('recycle_files')).toEqual([{ fileIds: ['file_2'], confirmed: true }]);
   });
 });
+
+describe('the welcome tour', () => {
+  const openTour = async (startWithWindows = false) => {
+    let done = false;
+    const current = () => ({ ...settings, startWithWindows, tourDone: done });
+    await open({
+      get_settings: current,
+      set_tour_done: (args) => {
+        done = args?.done === true;
+        return current();
+      },
+      set_start_with_windows: current,
+    });
+  };
+
+  it('fills in what to try, keeps its place and ends for good', async () => {
+    await openTour();
+    expect(screen.getByRole('heading').textContent).toContain('Hi, I’m Pip!');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Next' })));
+    await press('Enter');
+    expect(input().value).toBe('12*7');
+    expect(selected()).toContain('84');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Next' })));
+    expect(input().value).toBe('');
+    expect(screen.getByRole('heading').textContent).toBe('Now type “left”');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Skip the tour' })));
+    expect(calls('set_tour_done')).toEqual([{ done: true }]);
+    expect(calls('set_start_with_windows')).toEqual([]);
+    expect(screen.queryByText('Now type “left”')).toBeNull();
+  });
+
+  it('offers to start with Windows at the end', async () => {
+    await openTour();
+    for (let i = 0; i < 4; i++) {
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Next' })));
+    }
+    expect(screen.getByRole('heading').textContent).toBe('Shall I start with Windows?');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Start with Windows' })));
+    expect(calls('set_start_with_windows')).toEqual([{ enabled: true }]);
+    expect(calls('set_tour_done')).toEqual([{ done: true }]);
+  });
+});
