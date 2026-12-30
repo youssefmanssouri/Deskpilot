@@ -127,7 +127,7 @@ export function worldClock(query: string, now: Date = new Date()): TimeAnswer | 
     list.find((p) => p.folded.startsWith(wanted));
   if (!place) return null;
   const locale = formatLocale();
-  const time = new Intl.DateTimeFormat(locale, { timeZone: place.zone, hour: '2-digit', minute: '2-digit' }).format(now);
+  const time = new Intl.DateTimeFormat(locale, { timeZone: place.zone, timeStyle: 'short' }).format(now);
   const day = capitalize(new Intl.DateTimeFormat(getLanguage(), { timeZone: place.zone, weekday: 'long' }).format(now));
   const difference = offsetMinutes(now, place.zone) - offsetMinutes(now);
   const hours = Math.floor(Math.abs(difference) / 60);

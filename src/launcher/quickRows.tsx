@@ -80,9 +80,7 @@ export function describeQuickItem(
       const start = t('Start a {0} timer', formatDuration(seconds));
       const end = new Date(now + seconds * 1000);
       const time = new Intl.DateTimeFormat(formatLocale(), {
-        hour: '2-digit',
-        minute: '2-digit',
-        ...(seconds < 60 ? { second: '2-digit' } : {}),
+        timeStyle: seconds < 60 ? 'medium' : 'short',
       }).format(end);
       return {
         tile: <GlyphTile path={QUICK_ICONS.clock} />,

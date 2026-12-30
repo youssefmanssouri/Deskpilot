@@ -161,7 +161,7 @@ export function noteTime(createdAtMs: number, now: number): string {
   const daysAgo = Math.ceil((midnight.getTime() - createdAtMs) / 86400000);
   const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
   if (daysAgo <= 0) {
-    return t('Today, {0}', new Intl.DateTimeFormat(formatLocale(), { hour: '2-digit', minute: '2-digit' }).format(date));
+    return t('Today, {0}', new Intl.DateTimeFormat(formatLocale(), { timeStyle: 'short' }).format(date));
   }
   if (daysAgo === 1) return t('Yesterday');
   if (daysAgo < 7) return capitalize(new Intl.DateTimeFormat(getLanguage(), { weekday: 'long' }).format(date));

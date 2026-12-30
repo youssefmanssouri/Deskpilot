@@ -439,6 +439,17 @@
   font-weight: var(--dp-font-weight-bold);
 }
 
+/* Initials, for an app without an icon of its own. */
+span.settings-item-icon:not(.has-icon) {
+  background-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+}
+
+svg.settings-item-icon {
+  padding: 2px;
+  color: var(--dp-text-secondary);
+}
+
 .settings-one-line {
   min-width: 0;
   white-space: nowrap;
