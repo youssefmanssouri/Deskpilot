@@ -10,8 +10,8 @@ use std::time::Duration;
 use windows_sys::Win32::Foundation::{GlobalFree, HGLOBAL, HWND};
 use windows_sys::Win32::System::DataExchange::{
     AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
-    GetClipboardOwner, IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW,
-    RemoveClipboardFormatListener, SetClipboardData,
+    GetClipboardOwner, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+    RegisterClipboardFormatW, RemoveClipboardFormatListener, SetClipboardData,
 };
 use windows_sys::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
@@ -23,8 +23,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId,
-    HWND_MESSAGE, IsWindow, MSG, PostThreadMessageW, SetForegroundWindow, WM_CLIPBOARDUPDATE,
-    WM_QUIT,
+    HWND_MESSAGE, IsWindow, KillTimer, MSG, PostThreadMessageW, SetForegroundWindow, SetTimer,
+    WM_CLIPBOARDUPDATE, WM_QUIT, WM_TIMER,
 };
 use windows_sys::core::{PCWSTR, w};
 
@@ -37,6 +37,11 @@ const CF_UNICODETEXT: u32 = 13;
 /// Another program may be using the clipboard for a moment.
 const OPEN_ATTEMPTS: u32 = 15;
 const OPEN_RETRY_DELAY: Duration = Duration::from_millis(20);
+
+/// How long the clipboard must be quiet before it is read. Many programs copy in two steps, and
+/// opening the clipboard between them makes their copy fail.
+const SETTLE_MS: u32 = 150;
+const SETTLE_TIMER: usize = 1;
 
 /// Something another program copied.
 pub struct CopiedItem {
@@ -102,17 +107,78 @@ fn watch(started: &mpsc::Sender<Option<u32>>, on_copy: impl Fn(CopiedItem)) {
             return;
         }
         let _ = started.send(Some(GetCurrentThreadId()));
+        let mut waiting: Option<Source> = None;
         let mut message: MSG = std::mem::zeroed();
         while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
-            if message.message == WM_CLIPBOARDUPDATE
-                && let Some(item) = read_copy(window)
-            {
-                on_copy(item);
+            match message.message {
+                WM_CLIPBOARDUPDATE => {
+                    waiting = Some(Source::now(waiting.as_ref()));
+                    // Starting it again restarts the wait.
+                    SetTimer(window, SETTLE_TIMER, SETTLE_MS, None);
+                }
+                WM_TIMER => {
+                    KillTimer(window, SETTLE_TIMER);
+                    let Some(source) = waiting.take() else {
+                        continue;
+                    };
+                    match read_copy(window, source) {
+                        Read::Item(item) => on_copy(item),
+                        Read::Nothing => {}
+                        Read::Changed => {
+                            waiting = Some(Source::now(None));
+                            SetTimer(window, SETTLE_TIMER, SETTLE_MS, None);
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         RemoveClipboardFormatListener(window);
         DestroyWindow(window);
     }
+}
+
+/// Where the copy on the clipboard came from, noted when Windows reports it.
+struct Source {
+    /// DeskPilot itself copied it, by pasting from the history.
+    ours: bool,
+    /// Full paths. Read at once: the program may close before the copy is read.
+    owner: Option<String>,
+    foreground: Option<String>,
+    sequence: u32,
+}
+
+impl Source {
+    /// `earlier` is the report just before this one, when it has not been read yet. Programs
+    /// often copy in two steps and may be gone after the second.
+    fn now(earlier: Option<&Self>) -> Self {
+        // SAFETY: plain queries.
+        let (owner, front, sequence, own_id) = unsafe {
+            (
+                GetClipboardOwner(),
+                GetForegroundWindow(),
+                GetClipboardSequenceNumber(),
+                GetCurrentProcessId(),
+            )
+        };
+        let owner = process_of(owner);
+        Self {
+            ours: owner == Some(own_id),
+            owner: match owner {
+                Some(id) => program_path(id),
+                None => earlier.and_then(|source| source.owner.clone()),
+            },
+            foreground: process_of(front).and_then(program_path),
+            sequence,
+        }
+    }
+}
+
+enum Read {
+    Item(CopiedItem),
+    Nothing,
+    /// Something else was copied in the meantime, maybe by another program.
+    Changed,
 }
 
 /// Closes the clipboard when dropped.
@@ -189,25 +255,28 @@ fn is_private(open: &OpenedClipboard) -> bool {
             .is_some_and(|value| value.iter().take(4).any(|byte| *byte != 0))
 }
 
-fn read_copy(window: HWND) -> Option<CopiedItem> {
-    // SAFETY: plain queries.
-    let (owner, front) = unsafe { (GetClipboardOwner(), GetForegroundWindow()) };
-    let owner = process_of(owner);
-    // DeskPilot's own writes (pasting from the history) are not new copies.
-    // SAFETY: always succeeds.
-    if owner == Some(unsafe { GetCurrentProcessId() }) {
-        return None;
+fn read_copy(window: HWND, source: Source) -> Read {
+    if source.ours {
+        return Read::Nothing;
     }
-    let open = OpenedClipboard::open(window)?;
+    let Some(open) = OpenedClipboard::open(window) else {
+        return Read::Nothing;
+    };
+    // SAFETY: a plain query. Nobody else can change the clipboard while it is open.
+    if unsafe { GetClipboardSequenceNumber() } != source.sequence {
+        return Read::Changed;
+    }
     if is_private(&open) {
-        return None;
+        return Read::Nothing;
     }
-    let content = read_content(&open)?;
+    let Some(content) = read_content(&open) else {
+        return Read::Nothing;
+    };
     drop(open);
-    Some(CopiedItem {
+    Read::Item(CopiedItem {
         content,
-        owner: owner.and_then(program_path),
-        foreground: process_of(front).and_then(program_path),
+        owner: source.owner,
+        foreground: source.foreground,
     })
 }
 

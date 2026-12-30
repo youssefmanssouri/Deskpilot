@@ -523,7 +523,12 @@ try {
       await sleep(800);
       await shot(main, 'real_settings_tools.png');
 
-      await call('set_clipboard_history', { enabled: false });
+    } catch (err) {
+      checksFailed = true;
+      console.error(err.message);
+    }
+    try {
+      await toolsFor(launcher).call('set_clipboard_history', { enabled: false });
       await checkLauncherTools(launcher);
     } catch (err) {
       checksFailed = true;
