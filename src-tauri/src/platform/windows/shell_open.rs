@@ -75,6 +75,11 @@ pub fn open_settings_page(uri: &'static str) -> Result<(), DomainError> {
     shell_open(HSTRING::from(uri))
 }
 
+/// Opens a page in the default browser. `url` is built in `core::updates`, never by the UI.
+pub fn open_web_page(url: &str) -> Result<(), DomainError> {
+    shell_open(HSTRING::from(url))
+}
+
 fn shell_open(target: HSTRING) -> Result<(), DomainError> {
     on_com_thread("deskpilot-shell-open", move || {
         let mut info = execute_info(w!("open"), &target);

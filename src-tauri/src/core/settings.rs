@@ -64,6 +64,8 @@ pub struct Settings {
     pub language: LanguagePreference,
     /// Find files and folders by name in the quick launcher.
     pub file_search: bool,
+    /// Ask GitHub once a day whether there is a newer DeskPilot.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -76,6 +78,7 @@ impl Default for Settings {
             store_apps: true,
             language: LanguagePreference::System,
             file_search: true,
+            check_updates: true,
         }
     }
 }
@@ -117,6 +120,9 @@ pub fn settings_from_json(value: &Value) -> Settings {
     }
     if let Some(b) = obj.get("fileSearch").and_then(Value::as_bool) {
         s.file_search = b;
+    }
+    if let Some(b) = obj.get("checkUpdates").and_then(Value::as_bool) {
+        s.check_updates = b;
     }
     s
 }
@@ -780,6 +786,18 @@ mod tests {
         assert!(!off.store_apps);
         let saved = serde_json::to_value(&off).unwrap();
         assert!(!settings_from_json(&json!({ "settings": saved })).store_apps);
+    }
+
+    #[test]
+    fn update_checks_are_on_until_switched_off() {
+        let read = |v: Value| settings_from_json(&json!({ "settings": v })).check_updates;
+        assert!(Settings::default().check_updates);
+        assert!(read(json!({ "checkUpdates": "no" })));
+        let off = Settings {
+            check_updates: false,
+            ..Settings::default()
+        };
+        assert!(!read(serde_json::to_value(&off).unwrap()));
     }
 
     #[test]

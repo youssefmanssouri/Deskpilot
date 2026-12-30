@@ -16,6 +16,7 @@ import type {
   SettingsDto,
   ShortcutStatusDto,
   ThemePreference,
+  UpdateCheckDto,
   LaunchResult,
   LaunchResultDto,
   ProcessListResultDto,
@@ -221,6 +222,29 @@ export const deskpilotApi = {
   /** Turning file search off also forgets the in-memory index. */
   setFileSearch(enabled: boolean): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_file_search', { enabled });
+  },
+
+  setCheckUpdates(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_check_updates', { enabled });
+  },
+
+  /** Asks GitHub for the latest version. An automatic check is refused while the setting is off. */
+  checkForUpdate(automatic: boolean): Promise<UpdateCheckDto> {
+    return invokeSafe<UpdateCheckDto>('check_for_update', { automatic });
+  },
+
+  /** Downloads and checks the latest version, starts its installer and quits DeskPilot. */
+  installUpdate(): Promise<void> {
+    return invokeSafe<void>('install_update');
+  },
+
+  cancelUpdate(): Promise<void> {
+    return invokeSafe<void>('cancel_update');
+  },
+
+  /** Opens the release page of a version in the browser. */
+  openReleasePage(version: string): Promise<void> {
+    return invokeSafe<void>('open_release_page', { version });
   },
 };
 

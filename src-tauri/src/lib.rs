@@ -47,6 +47,7 @@ pub fn run() {
         .manage(AppPreferencesStore::in_memory())
         .manage(SettingsStore::in_memory())
         .manage(FileSearchStore::new())
+        .manage(crate::core::updates::UpdateState::default())
         .manage(crate::core::AppIconCache::new())
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
@@ -93,6 +94,7 @@ pub fn run() {
             history.set_enabled(settings.history_enabled);
             app.state::<FileSearchStore>()
                 .set_enabled(settings.file_search);
+            commands::updates::remove_old_downloads(app.handle());
 
             // 2. Main window. Built here, after the settings are loaded.
             WebviewWindowBuilder::new(
@@ -149,6 +151,11 @@ pub fn run() {
             commands::settings::set_glass_effect,
             commands::settings::set_store_apps,
             commands::settings::set_file_search,
+            commands::settings::set_check_updates,
+            commands::updates::check_for_update,
+            commands::updates::install_update,
+            commands::updates::cancel_update,
+            commands::updates::open_release_page,
             commands::quick_search::refresh_file_index,
             commands::quick_search::search_files,
             commands::quick_search::open_file,

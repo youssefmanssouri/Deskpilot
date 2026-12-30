@@ -13,6 +13,7 @@ pub mod settings;
 pub mod shell_link;
 pub mod status_service;
 pub mod system_service;
+pub mod updates;
 pub mod windows_settings;
 
 pub use app_icons::AppIconCache;

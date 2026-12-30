@@ -62,3 +62,7 @@ jobs:
 
       - name: Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      # Needs the internet, so it is kept out of the normal test run.
+      - name: Download and check the real latest release
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib real_latest_release -- --ignored

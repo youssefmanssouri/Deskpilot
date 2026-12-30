@@ -7,6 +7,8 @@ import {
 } from './lib/ipc';
 import { isTauriRuntime, NAVIGATE_EVENT, onTauriEvent } from './lib/tauriEnv';
 import { applyAppearance } from './lib/appearance';
+import { startUpdateChecks } from './lib/updates';
+import { UpdateCard } from './components/UpdateCard';
 import {
   ApplicationCatalog,
   type CatalogView,
@@ -136,6 +138,12 @@ function AppContent() {
   useEffect(() => {
     deskpilotApi.getAppStatus().then(setAppStatus).catch(() => null);
   }, []);
+
+  const version = appStatus?.version;
+  useEffect(() => {
+    if (!version || !isTauriRuntime()) return;
+    return startUpdateChecks(version);
+  }, [version]);
 
   // Apps launched from an elevated DeskPilot inherit administrator rights.
   const [isElevated, setIsElevated] = useState(false);
@@ -397,6 +405,7 @@ function AppContent() {
                 <strong>{t('DeskPilot is running as administrator.')}</strong>{' '}{t('Apps you launch from it also get administrator rights. For everyday use, close DeskPilot and open it normally.')}
               </div>
             )}
+            <UpdateCard onHome={activeView === 'home'} />
             <ApplicationCatalog
               activeView={activeView}
               onViewChange={setActiveView}

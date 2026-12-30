@@ -25,6 +25,7 @@ const base: SettingsDto = {
   storeApps: false,
   language: 'system',
   fileSearch: true,
+  checkUpdates: true,
 };
 
 const calls = (cmd: string) => vi.mocked(tauriCore.invoke).mock.calls.filter(([c]) => c === cmd);
@@ -70,6 +71,9 @@ function backend(
         return state;
       case 'set_language':
         state = { ...state, language: a.language as SettingsDto['language'] };
+        return state;
+      case 'set_check_updates':
+        state = { ...state, checkUpdates: a.enabled as boolean };
         return state;
       case 'set_store_apps':
         state = { ...state, storeApps: a.enabled as boolean };

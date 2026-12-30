@@ -8,6 +8,7 @@ pub mod quick_search;
 pub mod settings;
 pub mod status;
 pub mod system;
+pub mod updates;
 
 pub use applications::{discover_applications, launch_application};
 pub use history::{clear_launch_history, get_launch_history};

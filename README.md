@@ -36,7 +36,7 @@
 ## Why DeskPilot
 
 - **Small and quick.** A ~4.8 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
-- **Private by design.** No accounts, no telemetry, no network calls. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Settings, launch history and app choices are three local JSON files you can delete.
+- **Private by design.** No accounts and no telemetry. The only network use is a daily check for a new version, which you can turn off. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Settings, launch history and app choices are three local JSON files you can delete.
 - **Auditable.** MIT licensed. 696 automated tests (347 Rust + 349 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
@@ -161,7 +161,7 @@ To set accurate expectations for this preview:
 - **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`) and can be deleted anytime.
 - **No Microsoft Store manifest parsing** — the optional Store-app source reads names and icons from the Windows shell, not from Appx manifests.
 - **No custom launch arguments** (only those stored in a Start menu shortcut), no launching from Downloads or temp folders.
-- **No auto-update mechanism.**
+- **No silent updates.** DeskPilot tells you when a new version is out and installs it when you press Update now.
 - **No ARM64 build.**
 
 ---
@@ -358,7 +358,7 @@ We encourage testers to exercise and report findings on these core capabilities:
 
 **Source-code inspection** (inspected DeskPilot Rust backend and React frontend code):
 
-- identified no application-level HTTP/WebSocket clients, telemetry implementation, socket implementation, crash reporting, or update check in the inspected application code;
+- identified no telemetry or crash reporting. The only HTTP client is the updater added in v0.8.0: a daily check of the latest GitHub release, which can be turned off in Settings (see [PRIVACY.md](PRIVACY.md));
 - writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to three schema-bounded local JSON files (`settings.json`, `launch-history.json` and `app-preferences.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`) and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
 - serves its UI from assets embedded in the executable, under a Content Security Policy that only allows same-origin resources.
 
@@ -366,7 +366,7 @@ This is a source-inspection finding, not proof of runtime behavior across all ex
 
 **Empirically observed runtime results:**
 
-- During short interactive testing sessions and Phase 16.38 soak monitoring on Windows 11, no open TCP/UDP listening sockets or remote socket connections were observed from DeskPilot.
+- Before v0.8.0 (without the update check), during short interactive testing sessions and Phase 16.38 soak monitoring on Windows 11, no open TCP/UDP listening sockets or remote socket connections were observed from DeskPilot.
 - These runtime observations reflect specific tested workloads and do not constitute a universal guarantee across all Windows configurations or execution conditions.
 
 **Components DeskPilot depends on behave independently:**
@@ -595,6 +595,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.8.0 (draft)](RELEASE_NOTES_v0.8.0.md)
 - [Release notes — v0.7.0](RELEASE_NOTES_v0.7.0.md)
 - [Release notes — v0.6.0](RELEASE_NOTES_v0.6.0.md)
 - [Release notes — v0.5.0](RELEASE_NOTES_v0.5.0.md)
