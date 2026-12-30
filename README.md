@@ -36,7 +36,7 @@
 ## Why DeskPilot
 
 - **Small and quick.** A ~4.8 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
-- **Private by design.** No accounts and no telemetry. The only network use is a daily check for a new version, which you can turn off. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
+- **Private by design.** No accounts and no telemetry. The only network use is a regular check for a new version, which you can turn off. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
 - **Auditable.** MIT licensed. 766 automated tests (382 Rust + 384 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
@@ -371,7 +371,7 @@ We encourage testers to exercise and report findings on these core capabilities:
 
 **Source-code inspection** (inspected DeskPilot Rust backend and React frontend code):
 
-- identified no telemetry or crash reporting. The only HTTP client is the updater added in v0.8.0: a daily check of the latest GitHub release, which can be turned off in Settings (see [PRIVACY.md](PRIVACY.md));
+- identified no telemetry or crash reporting. The only HTTP client is the updater added in v0.8.0: a regular check of the latest GitHub release, which can be turned off in Settings (see [PRIVACY.md](PRIVACY.md));
 - writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to three schema-bounded local JSON files (`settings.json`, `launch-history.json` and `app-preferences.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`), the clipboard items the user chose to keep (`%LOCALAPPDATA%\com.deskpilot.app\clipboard\`) and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
 - serves its UI from assets embedded in the executable, under a Content Security Policy that only allows same-origin resources.
 
@@ -608,6 +608,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.9.1 (draft)](RELEASE_NOTES_v0.9.1.md)
 - [Release notes — v0.9.0](RELEASE_NOTES_v0.9.0.md)
 - [Release notes — v0.8.0](RELEASE_NOTES_v0.8.0.md)
 - [Release notes — v0.7.0](RELEASE_NOTES_v0.7.0.md)

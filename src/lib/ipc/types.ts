@@ -307,7 +307,7 @@ export interface SettingsDto {
   language: LanguagePreference;
   /** Files and folders can be found by name in the quick launcher. */
   fileSearch: boolean;
-  /** DeskPilot asks GitHub once a day whether there is a newer version. */
+  /** DeskPilot asks GitHub regularly whether there is a newer version. */
   checkUpdates: boolean;
   /** Copies are remembered. Off until the user turns it on. */
   clipboardHistory: boolean;

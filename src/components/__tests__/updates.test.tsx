@@ -4,11 +4,13 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import * as tauriCore from '@tauri-apps/api/core';
 import { UpdateCard } from '../UpdateCard';
 import { SettingsView } from '../SettingsView';
-import { checkForUpdate, isNewer, onProgress, resetUpdatesForTests, startUpdateChecks } from '../../lib/updates';
+import { checkQuietly, isNewer, onProgress, resetUpdatesForTests, startUpdateChecks } from '../../lib/updates';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const upToDate = { update: null, canInstall: true };
 const newer = { update: { version: '0.9.0', sizeBytes: 4_800_000 }, canInstall: true };
 const calls = (cmd: string) => vi.mocked(tauriCore.invoke).mock.calls.filter(([c]) => c === cmd);
 const backend = (answers: Record<string, () => unknown>) =>
@@ -39,7 +41,7 @@ describe('in-app updates', () => {
     expect(isNewer('0.9.0-beta', '0.8.0')).toBe(false);
   });
 
-  it('checks shortly after start, then once a day, and remembers the answer', async () => {
+  it('checks shortly after start, then every few hours, and remembers the answer', async () => {
     backend({ check_for_update: () => newer });
     render(<UpdateCard onHome />);
     await start();
@@ -53,10 +55,52 @@ describe('in-app updates', () => {
     resetUpdatesForTests();
     await start();
     expect(screen.getByText('DeskPilot 0.9.0 is ready')).toBeDefined();
-    await wait(DAY / 2);
+    // Just checked, so starting again does not ask again at once.
+    await wait(5_000);
     expect(calls('check_for_update')).toHaveLength(1);
-    await wait(DAY / 2 + 60 * 60 * 1000);
+    await wait(2 * HOUR);
+    expect(calls('check_for_update')).toHaveLength(1);
+    await wait(1.5 * HOUR);
     expect(calls('check_for_update')).toHaveLength(2);
+  });
+
+  it('finds a version published after an earlier check, on the next start or when the window is opened', async () => {
+    const answers = [upToDate, upToDate, newer];
+    backend({ check_for_update: () => answers.shift() ?? newer });
+    render(<UpdateCard onHome />);
+    await start();
+    await wait(5_000);
+    expect(calls('check_for_update')).toHaveLength(1);
+
+    stop?.();
+    resetUpdatesForTests();
+    await wait(HOUR);
+    await start();
+    await wait(5_000);
+    expect(calls('check_for_update')).toHaveLength(2);
+
+    // Clicking back and forth does not ask again and again.
+    const openWindow = () => act(async () => void window.dispatchEvent(new Event('focus')));
+    await openWindow();
+    await openWindow();
+    expect(calls('check_for_update')).toHaveLength(2);
+    await wait(15 * 60 * 1000);
+    expect(screen.queryByText('DeskPilot 0.9.0 is ready')).toBeNull();
+    await openWindow();
+    expect(screen.getByText('DeskPilot 0.9.0 is ready')).toBeDefined();
+  });
+
+  it('Update now works while an automatic check is running', async () => {
+    let checks = 0;
+    backend({ check_for_update: () => (++checks === 1 ? newer : new Promise(() => {})), install_update: () => undefined });
+    render(<UpdateCard onHome />);
+    await start();
+    await wait(5_000);
+    await wait(15 * 60 * 1000);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    expect(checks).toBe(2);
+    await click('Update now');
+    expect(calls('install_update')).toHaveLength(1);
   });
 
   it('shows nothing when up to date or when an automatic check fails', async () => {
@@ -66,7 +110,7 @@ describe('in-app updates', () => {
     await wait(5_000);
     expect(container.textContent).toBe('');
     backend({ check_for_update: () => { throw { code: 'UNAVAILABLE', message: 'offline' }; } });
-    await act(() => checkForUpdate(true));
+    await act(() => checkQuietly());
     expect(container.textContent).toBe('');
   });
 
@@ -134,7 +178,7 @@ describe('in-app updates', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('Settings can check by hand, reports a failure, and switch the daily check off', async () => {
+  it('Settings can check by hand, reports a failure, and switch the automatic checks off', async () => {
     const settings = { theme: 'system', launcherShortcutLabel: '', shortcutRegistered: true, startupStatus: { state: 'disabled' }, language: 'system', checkUpdates: true };
     const message = "DeskPilot couldn't check for updates. Check your internet connection and try again.";
     backend({

@@ -395,7 +395,7 @@ export const FR: Readonly<Record<string, string>> = {
   'DeskPilot is now {0}': 'DeskPilot est passé à la version {0}',
   'Your settings, pinned apps and flights are all still here.': 'Vos paramètres, applications épinglées et vols sont toujours là.',
   'Check for updates': 'Rechercher les mises à jour',
-  'Asks GitHub once a day whether there is a newer version. Nothing about you or your PC is sent.': 'Demande à GitHub une fois par jour s’il existe une version plus récente. Rien sur vous ni sur votre PC n’est envoyé.',
+  'Asks GitHub whether there is a newer version when DeskPilot opens and every few hours. Nothing about you or your PC is sent.': 'Demande à GitHub s’il existe une version plus récente à l’ouverture de DeskPilot et régulièrement ensuite. Rien sur vous ni sur votre PC n’est envoyé.',
   'Start with Windows': 'Démarrer avec Windows',
   'Starts in the tray when you sign in, so the shortcut always works.': 'Démarre dans la zone de notification à l’ouverture de session : le raccourci fonctionne toujours.',
   'Privacy': 'Confidentialité',

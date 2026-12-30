@@ -61,7 +61,7 @@ pub struct SettingsDto {
     pub language: LanguagePreference,
     /// Files and folders can be found by name in the quick launcher.
     pub file_search: bool,
-    /// DeskPilot asks GitHub once a day whether there is a newer version.
+    /// DeskPilot asks GitHub regularly whether there is a newer version.
     pub check_updates: bool,
     /// Copies are remembered. Off until the user turns it on.
     pub clipboard_history: bool,

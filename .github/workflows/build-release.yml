@@ -70,7 +70,7 @@ jobs:
       - name: Assert Lockfile Baselines
         shell: powershell
         run: |
-          $expectedPkgLockBlob = "ad3a4706e2c012aaaee41c2b29d2838d56dc63b0"
+          $expectedPkgLockBlob = "bf6a219997ac3645da254b5be782af514336f066"
           $pkgBlobRaw = & git rev-parse HEAD:package-lock.json
           $pkgBlobExit = $LASTEXITCODE
           if ($pkgBlobExit -ne 0) {
@@ -83,7 +83,7 @@ jobs:
             exit 1
           }
 
-          $expectedCargoLockBlob = "745d55a1a8b5ae2833ad53614fbbb2f374b789a3"
+          $expectedCargoLockBlob = "16202d82b82e8e4ac0219fa54230b54db6cede86"
           $cargoBlobRaw = & git rev-parse HEAD:src-tauri/Cargo.lock
           $cargoBlobExit = $LASTEXITCODE
           if ($cargoBlobExit -ne 0) {
@@ -408,7 +408,7 @@ jobs:
 
           # Hash of the file as Windows checks it out, with CRLF line endings.
           $postPkgLockSha = (Get-FileHash -Path "package-lock.json" -Algorithm SHA256).Hash
-          if ($postPkgLockSha -ne "1693AC12D8827C5AE747F12A115443700F61F6920175B93B5435819171C97776") {
+          if ($postPkgLockSha -ne "780121270E88F4D0BBC9A90A3E1126BAB269A5392EA3392ED213FB7068F9FA54") {
             Write-Error "CRITICAL: package-lock.json SHA-256 changed during npm ci! Got $postPkgLockSha"
             exit 1
           }
@@ -472,7 +472,7 @@ jobs:
       - name: Verify Build Artifact Existence
         shell: powershell
         run: |
-          $msiPath = "${{ github.workspace }}/target/release/bundle/msi/deskpilot_0.9.0_x64_en-US.msi"
+          $msiPath = "${{ github.workspace }}/target/release/bundle/msi/deskpilot_0.9.1_x64_en-US.msi"
           $exePath = "${{ github.workspace }}/target/release/deskpilot.exe"
 
           if (-not (Test-Path $msiPath)) {
@@ -696,7 +696,7 @@ jobs:
 
           Add-Type -TypeDefinition $code
 
-          $msiPath = "${{ github.workspace }}/target/release/bundle/msi/deskpilot_0.9.0_x64_en-US.msi"
+          $msiPath = "${{ github.workspace }}/target/release/bundle/msi/deskpilot_0.9.1_x64_en-US.msi"
           $extractedPath = "${{ runner.temp }}/MicrosoftEdgeWebview2Setup.exe"
           $errMsg = ""
 
@@ -808,7 +808,7 @@ jobs:
         shell: powershell
         run: |
           $bundleDir = "${{ github.workspace }}/target/release/bundle/msi"
-          $msiPath = Join-Path $bundleDir "deskpilot_0.9.0_x64_en-US.msi"
+          $msiPath = Join-Path $bundleDir "deskpilot_0.9.1_x64_en-US.msi"
           $exePath = "${{ github.workspace }}/target/release/deskpilot.exe"
 
           if (-not (Test-Path $msiPath)) {
@@ -825,7 +825,7 @@ jobs:
 
           $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
-          $checksumsContent = "$msiHash  deskpilot_0.9.0_x64_en-US.msi`n$exeHash  deskpilot.exe`n"
+          $checksumsContent = "$msiHash  deskpilot_0.9.1_x64_en-US.msi`n$exeHash  deskpilot.exe`n"
           $checksumsPath = Join-Path $bundleDir "SHA256SUMS.txt"
           [System.IO.File]::WriteAllText($checksumsPath, $checksumsContent, $utf8NoBom)
 
@@ -874,14 +874,14 @@ jobs:
             disclaimer = "This build manifest records build-time environment metadata for diagnostic and reproducibility auditing. It does not constitute a cryptographic attestation or hardware-backed signing statement."
             application = @{
               name = "DeskPilot"
-              version = "0.9.0"
+              version = "0.9.1"
               source_commit = $gitCommit
               source_tree = $gitTree
               target_triple = "x86_64-pc-windows-msvc"
             }
             artifacts = @(
               @{
-                filename = "deskpilot_0.9.0_x64_en-US.msi"
+                filename = "deskpilot_0.9.1_x64_en-US.msi"
                 sha256 = $msiHash
                 size_bytes = (Get-Item $msiPath).Length
               },
@@ -931,7 +931,7 @@ jobs:
         shell: powershell
         run: |
           $paths = @(
-            "${{ github.workspace }}/target/release/bundle/msi/deskpilot_0.9.0_x64_en-US.msi",
+            "${{ github.workspace }}/target/release/bundle/msi/deskpilot_0.9.1_x64_en-US.msi",
             "${{ github.workspace }}/target/release/deskpilot.exe",
             "${{ github.workspace }}/target/release/bundle/msi/SHA256SUMS.txt",
             "${{ github.workspace }}/target/release/bundle/msi/build-manifest.json"
@@ -948,9 +948,9 @@ jobs:
       - name: Upload Release Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: deskpilot-v0.9.0-windows-msi
+          name: deskpilot-v0.9.1-windows-msi
           path: |
-            ${{ github.workspace }}/target/release/bundle/msi/deskpilot_0.9.0_x64_en-US.msi
+            ${{ github.workspace }}/target/release/bundle/msi/deskpilot_0.9.1_x64_en-US.msi
             ${{ github.workspace }}/target/release/deskpilot.exe
             ${{ github.workspace }}/target/release/bundle/msi/SHA256SUMS.txt
             ${{ github.workspace }}/target/release/bundle/msi/build-manifest.json
