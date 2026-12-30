@@ -360,6 +360,13 @@ const windowPlace = (title) => JSON.parse(powershell(`${FORMS}
   $screen = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   @{ window = @($rect | ForEach-Object { $_ }); screen = @($screen.Left, $screen.Top, $screen.Right, $screen.Bottom) } | ConvertTo-Json -Compress`));
 
+/** A picture of the whole screen, as the user sees it. */
+const photographScreen = (name) => powershell(`${FORMS}
+  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+  [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+  $picture.Save('${resolve(outDir, name)}')`);
+
 /** Uses saved text, workspaces, notes, timers, window layouts and the other quick tools for real. */
 async function checkQuickTools(browser, launcher) {
   const { call, expect, windowNamed } = toolsFor(launcher);
@@ -444,10 +451,23 @@ async function checkQuickTools(browser, launcher) {
   expect(link === 'https://deskpilot.youssefmanssouri.site/', 'the link was read', link);
 
   // Workspace: one app, and one folder chosen in Windows' own dialog.
-  const picking = call('pick_workspace_folder');
+  // From the open launcher to the Settings page, as a user gets there, so the dialog has the keyboard.
+  pressShortcut();
+  await sleep(1200);
+  await good('opening Settings from the launcher', 'show_main_window', { view: 'settings', applicationId: null });
+  await sleep(1500);
+  let picked;
+  const picking = call('pick_workspace_folder').then((result) => (picked = result));
   await sleep(2500);
-  powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('${documents.replace(/[+^%~(){}[\]]/g, '{$&}')}{ENTER}')`);
-  const picked = await Promise.race([picking, sleep(8000).then(() => ({ error: 'the dialog is still open' }))]);
+  powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('${documents.replace(/[+^%~(){}[\]]/g, '{$&}')}')`);
+  await sleep(800);
+  photographScreen('real_screen_folder.png');
+  // The first Enter may only open the folder in the dialog; the next one chooses it.
+  for (let i = 0; i < 3 && !picked; i++) {
+    powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')`);
+    await Promise.race([picking, sleep(2000)]);
+  }
+  picked ??= { error: 'the dialog is still open' };
   expect(picked.value?.name === 'Work' && !JSON.stringify(picked).includes(':'), 'picking a folder', picked);
   items = await good('saving a workspace', 'save_workspace', { id: null, word: 'work', name: 'Work', itemIds: [app.id, picked.value.id] });
   const { id } = items.workspaces[0];
@@ -488,11 +508,7 @@ async function checkQuickTools(browser, launcher) {
   await page.getByText('Tea is ready to land!').waitFor({ timeout: 10_000 });
   await sleep(500);
   await shot(page, 'real_timer.png');
-  powershell(`${FORMS}
-    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-    [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-    $picture.Save('${resolve(outDir, 'real_screen_timer.png')}')`);
+  photographScreen('real_screen_timer.png');
   await page.getByRole('button', { name: '5 more minutes' }).click();
   for (let i = 0; i < 20 && timerPage(); i++) await sleep(250);
   expect(!timerPage(), 'the timer window closes', '');
