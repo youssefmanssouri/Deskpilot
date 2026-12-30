@@ -5,7 +5,8 @@ use crate::core::settings::{
     ThemePreference, disable_startup_guarded, enable_startup_guarded, normalize_shortcut,
     shortcut_label,
 };
-use crate::core::{FileSearchStore, LaunchHistoryStore};
+use crate::core::web_search::SearchEngine;
+use crate::core::{ClipboardStore, FileSearchStore, LaunchHistoryStore};
 use crate::error::IpcErrorDto;
 use crate::platform;
 use crate::state::AppState;
@@ -62,6 +63,14 @@ pub struct SettingsDto {
     pub file_search: bool,
     /// DeskPilot asks GitHub once a day whether there is a newer version.
     pub check_updates: bool,
+    /// Copies are remembered. Off until the user turns it on.
+    pub clipboard_history: bool,
+    /// Number of remembered copies, and how many of them are kept.
+    pub clipboard_count: usize,
+    pub clipboard_kept: usize,
+    pub pc_commands: bool,
+    pub web_search: bool,
+    pub search_engine: SearchEngine,
 }
 
 fn map_startup_status(
@@ -221,6 +230,7 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
     let (start_with_windows, startup_status) = map_startup_status(Err(
         StartupMutationError::IoFailure(std::io::ErrorKind::Unsupported),
     ));
+    let (clipboard_count, clipboard_kept) = app.state::<ClipboardStore>().counts();
     Ok(SettingsDto {
         theme: settings.theme,
         history_enabled: settings.history_enabled,
@@ -235,10 +245,16 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         language: settings.language,
         file_search: settings.file_search,
         check_updates: settings.check_updates,
+        clipboard_history: settings.clipboard_history,
+        clipboard_count,
+        clipboard_kept,
+        pc_commands: settings.pc_commands,
+        web_search: settings.web_search,
+        search_engine: settings.search_engine,
     })
 }
 
-fn notify<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto> {
+pub(super) fn notify<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto> {
     let dto = build_dto(app)?;
     let _ = app.emit(SETTINGS_CHANGED_EVENT, dto.clone());
     Ok(dto)
@@ -503,6 +519,12 @@ mod tests {
             store_apps: false,
             file_search: true,
             check_updates: true,
+            clipboard_history: false,
+            clipboard_count: 0,
+            clipboard_kept: 0,
+            pc_commands: true,
+            web_search: true,
+            search_engine: SearchEngine::Google,
         };
         serde_json::to_value(&dto).unwrap()
     }

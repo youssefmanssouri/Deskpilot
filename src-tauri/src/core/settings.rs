@@ -9,6 +9,7 @@
 
 use crate::core::ApplicationLauncherService;
 use crate::core::persistence::write_atomic;
+use crate::core::web_search::SearchEngine;
 use crate::error::DomainError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -66,6 +67,36 @@ pub struct Settings {
     pub file_search: bool,
     /// Ask GitHub once a day whether there is a newer DeskPilot.
     pub check_updates: bool,
+    /// Remember what is copied. Off until the user turns it on.
+    pub clipboard_history: bool,
+    /// Programs whose copies are never remembered.
+    pub clipboard_ignored: Vec<IgnoredProgram>,
+    /// Lock, sleep, restart and similar commands in the quick launcher.
+    pub pc_commands: bool,
+    /// Offer to search the web from the quick launcher.
+    pub web_search: bool,
+    pub search_engine: SearchEngine,
+}
+
+/// A program chosen under "Never remember from".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnoredProgram {
+    /// File name in lower case, e.g. "notepad.exe". Never a path.
+    pub program: String,
+    pub name: String,
+}
+
+pub const MAX_IGNORED_PROGRAMS: usize = 200;
+
+/// Lower-case file name of a program, or `None` when `name` is not a plain `.exe` file name.
+pub fn normalize_program_name(name: &str) -> Option<String> {
+    let name = name.to_lowercase();
+    let plain = name.len() <= 255
+        && name.len() > ".exe".len()
+        && name.ends_with(".exe")
+        && !name.contains(|c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c));
+    plain.then_some(name)
 }
 
 impl Default for Settings {
@@ -79,6 +110,11 @@ impl Default for Settings {
             language: LanguagePreference::System,
             file_search: true,
             check_updates: true,
+            clipboard_history: false,
+            clipboard_ignored: Vec::new(),
+            pc_commands: true,
+            web_search: true,
+            search_engine: SearchEngine::default(),
         }
     }
 }
@@ -123,6 +159,29 @@ pub fn settings_from_json(value: &Value) -> Settings {
     }
     if let Some(b) = obj.get("checkUpdates").and_then(Value::as_bool) {
         s.check_updates = b;
+    }
+    if let Some(b) = obj.get("clipboardHistory").and_then(Value::as_bool) {
+        s.clipboard_history = b;
+    }
+    if let Some(list) = obj.get("clipboardIgnored").and_then(Value::as_array) {
+        s.clipboard_ignored = list
+            .iter()
+            .filter_map(|v| serde_json::from_value::<IgnoredProgram>(v.clone()).ok())
+            .filter(|p| normalize_program_name(&p.program).as_deref() == Some(&p.program))
+            .take(MAX_IGNORED_PROGRAMS)
+            .collect();
+    }
+    if let Some(b) = obj.get("pcCommands").and_then(Value::as_bool) {
+        s.pc_commands = b;
+    }
+    if let Some(b) = obj.get("webSearch").and_then(Value::as_bool) {
+        s.web_search = b;
+    }
+    if let Some(engine) = obj
+        .get("searchEngine")
+        .and_then(|v| serde_json::from_value::<SearchEngine>(v.clone()).ok())
+    {
+        s.search_engine = engine;
     }
     s
 }
@@ -798,6 +857,61 @@ mod tests {
             ..Settings::default()
         };
         assert!(!read(serde_json::to_value(&off).unwrap()));
+    }
+
+    #[test]
+    fn launcher_tools_have_safe_defaults_and_are_read_from_json() {
+        let read = |v: Value| settings_from_json(&json!({ "settings": v }));
+        let defaults = read(json!({}));
+        assert!(!defaults.clipboard_history, "off until the user says yes");
+        assert!(defaults.pc_commands && defaults.web_search);
+        assert_eq!(defaults.search_engine, SearchEngine::Google);
+
+        let changed = Settings {
+            clipboard_history: true,
+            clipboard_ignored: vec![IgnoredProgram {
+                program: "keepass.exe".into(),
+                name: "KeePass".into(),
+            }],
+            pc_commands: false,
+            web_search: false,
+            search_engine: SearchEngine::DuckDuckGo,
+            ..Settings::default()
+        };
+        assert_eq!(read(serde_json::to_value(&changed).unwrap()), changed);
+
+        let odd = read(json!({
+            "clipboardHistory": "yes",
+            "searchEngine": "altavista",
+            "clipboardIgnored": [
+                { "program": "C:\\a.exe", "name": "a" },
+                { "program": "A.EXE", "name": "a" },
+                { "program": "ok.exe", "name": "ok" },
+                7
+            ],
+        }));
+        assert!(!odd.clipboard_history);
+        assert_eq!(odd.search_engine, SearchEngine::Google);
+        assert_eq!(odd.clipboard_ignored.len(), 1);
+    }
+
+    #[test]
+    fn program_names_are_plain_file_names() {
+        assert_eq!(
+            normalize_program_name("KeePassXC.exe").as_deref(),
+            Some("keepassxc.exe")
+        );
+        for bad in [
+            "",
+            ".exe",
+            "notepad",
+            r"C:\a.exe",
+            "a/b.exe",
+            "a\n.exe",
+            "*.exe",
+        ] {
+            assert_eq!(normalize_program_name(bad), None, "{bad}");
+        }
     }
 
     #[test]

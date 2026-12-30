@@ -4,6 +4,7 @@ import {
   IpcError,
   type AppPreferenceDto,
   type ApplicationDto,
+  type ClipDto,
   type FileResultDto,
   type LaunchHistoryEntryDto,
   type NavigableView,
@@ -20,11 +21,15 @@ import { applyAppearance } from '../lib/appearance';
 import type { SettingsDto } from '../lib/ipc';
 import { filterApplications } from '../components/ApplicationCatalog';
 import { countLaunches, foldText, matchApplication, MatchTier } from '../components/appSearch';
-import { AppIcon } from '../components/AppIcon';
+import { AppIcon, PixelCanvas } from '../components/AppIcon';
 import { canLaunch, canRunAsAdmin } from '../components/launchPolicy';
 import { aliasMap } from '../components/useAppPreferences';
 import { calculate } from './calculator';
 import { matchSettingsPages, type SettingsPage } from './settingsPages';
+import { clipDetail, clipName, clipQuery, filterClips, groupClipsByDay } from './clips';
+import { matchPcCommands, type PcCommand } from './pcCommands';
+import { GLOBE_ICON, parseShortcut, SEARCH_SITES, type SearchSite } from './webSearch';
+import { AskPanel } from './AskPanel';
 import { describeLaunchError } from '../components/launchErrorDescription';
 import './Launcher.css';
 import { applyLanguage, getLanguage, t, translateMessage, useLanguage } from '../lib/i18n';
@@ -58,7 +63,26 @@ export type LauncherItem =
   | { kind: 'setting'; page: SettingsPage }
   | { kind: 'file'; file: FileResultDto }
   | { kind: 'action'; action: LauncherAction }
-  | { kind: 'calculation'; expression: string; result: string };
+  | { kind: 'calculation'; expression: string; result: string }
+  | { kind: 'clip'; clip: ClipDto }
+  /** Opens the question that turns clipboard history on. */
+  | { kind: 'clip-setup' }
+  | { kind: 'pc'; command: PcCommand }
+  /** A web search; without a site, on the search engine chosen in Settings. */
+  | { kind: 'web'; words: string; site?: SearchSite; fromList?: boolean }
+  /** Switches the query to another site. */
+  | { kind: 'shortcut'; words: string; site: SearchSite };
+
+/** The optional tools. Those that are off, or not known yet, add nothing to the results. */
+export interface LauncherTools {
+  /** Undefined until the settings are known. */
+  clipboardHistory?: boolean;
+  clips?: ClipDto[];
+  pcCommands?: boolean;
+  webSearch?: boolean;
+  /** Files are still being searched, so it is too early to say that nothing matches. */
+  filesPending?: boolean;
+}
 
 export interface LauncherGroup {
   label: string;
@@ -85,6 +109,8 @@ function matchWindows(query: string, windows: OpenWindowDto[]): OpenWindowDto[] 
  *   letters scattered in order are a guess, so they go below those real matches. Files come
  *   last because they arrive a moment later: nothing above them moves, so the selected row
  *   stays the same.
+ * - "clip" lists what was copied, "pc" the PC commands and "yt cats" searches a site; these come
+ *   first. The web is offered at the end, only when nothing on this PC really matches.
  * Only apps that can be opened and are not hidden are listed.
  */
 export function buildLauncherGroups(
@@ -93,7 +119,8 @@ export function buildLauncherGroups(
   history: LaunchHistoryEntryDto[],
   preferences: AppPreferenceDto[] = [],
   windows: OpenWindowDto[] = [],
-  files: FileResultDto[] = []
+  files: FileResultDto[] = [],
+  tools: LauncherTools = {}
 ): LauncherGroup[] {
   const q = query.trim().toLowerCase();
   const groups: LauncherGroup[] = [];
@@ -122,6 +149,20 @@ export function buildLauncherGroups(
     groups.push({ label: t('Calculator'), items: [{ kind: 'calculation', expression: query.trim(), result }] });
   }
 
+  const clipWords = clipQuery(q);
+  if (clipWords !== null && tools.clipboardHistory) {
+    const { today, earlier } = groupClipsByDay(filterClips(tools.clips ?? [], clipWords));
+    if (today.length) groups.push({ label: t('Copied today'), items: today.map((clip) => ({ kind: 'clip', clip })) });
+    if (earlier.length) groups.push({ label: t('Copied earlier'), items: earlier.map((clip) => ({ kind: 'clip', clip })) });
+  }
+
+  const pc = tools.pcCommands ? matchPcCommands(q) : { commands: [], exact: false };
+  const pcGroup: LauncherGroup = {
+    label: t('PC commands'),
+    items: pc.commands.map((command) => ({ kind: 'pc', command })),
+  };
+  if (pc.exact) groups.push(pcGroup);
+
   const aliases = aliasMap(preferences);
   const matches = filterApplications(launchable, q, countLaunches(history), aliases).slice(
     0,
@@ -133,11 +174,28 @@ export function buildLauncherGroups(
   const onlyGuesses =
     matches.length > 0 && matchApplication(matches[0], folded, aliases.get(matches[0].id))?.tier === MatchTier.Fuzzy;
   if (matches.length && !onlyGuesses) groups.push(appGroup);
+  // After the apps: "clip" may be the start of an app's name.
+  if (clipWords === '' && tools.clipboardHistory === false) {
+    groups.push({ label: t('Clipboard history'), items: [{ kind: 'clip-setup' }] });
+  }
+
+  const shortcut = tools.webSearch ? parseShortcut(query) : null;
+  if (shortcut) {
+    const { site } = shortcut;
+    const words = shortcut.words.trim();
+    if (words) groups.push({ label: site.name, items: [{ kind: 'web', words, site }] });
+    groups.push({
+      label: t('Other shortcuts'),
+      items: SEARCH_SITES.filter((s) => s !== site).map((s) => ({ kind: 'shortcut', words, site: s })),
+    });
+  }
 
   const openWindows = matchWindows(q, windows);
   if (openWindows.length) {
     groups.push({ label: t('Open windows'), items: openWindows.map((window) => ({ kind: 'window', window })) });
   }
+
+  if (pc.commands.length && !pc.exact) groups.push(pcGroup);
 
   const actions = LAUNCHER_ACTIONS.filter((a) =>
     `${t(a.label)} ${a.keywords} ${getLanguage() === 'fr' ? (FR_KEYWORDS[`action-${a.id}`] ?? '') : ''}`
@@ -150,9 +208,20 @@ export function buildLauncherGroups(
   const pages = matchSettingsPages(q);
   if (pages.length) groups.push({ label: t('Windows settings'), items: pages.map((page) => ({ kind: 'setting', page })) });
 
+  const nothingReal = groups.length === 0 && files.length === 0;
   if (onlyGuesses) groups.push(appGroup);
 
   if (files.length) groups.push({ label: t('Files and folders'), items: files.map((file) => ({ kind: 'file', file })) });
+
+  // Just "clip" is not something to search for.
+  if (nothingReal && tools.webSearch && !tools.filesPending && clipWords !== '') {
+    const words = query.trim();
+    const sites = SEARCH_SITES.filter((s) => s.id === 'youtube' || s.id === 'maps');
+    groups.push({
+      label: t('Search the web'),
+      items: [{ kind: 'web', words }, ...sites.map((site): LauncherItem => ({ kind: 'web', words, site, fromList: true }))],
+    });
+  }
   return groups;
 }
 
@@ -170,7 +239,16 @@ function itemKey(item: LauncherItem): string {
     case 'action':
       return `action-${item.action.id}`;
     case 'calculation':
-      return 'calculation';
+    case 'clip-setup':
+      return item.kind;
+    case 'clip':
+      return item.clip.id;
+    case 'pc':
+      return `pc-${item.command.id}`;
+    case 'web':
+      return `web-${item.site?.id ?? 'main'}`;
+    case 'shortcut':
+      return `shortcut-${item.site.id}`;
   }
 }
 
@@ -180,13 +258,50 @@ const TILE_ICONS = {
   setting: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4M7 15v4',
   file: 'M14 3H6v18h12V7zM14 3v4h4',
   folder: 'M3 6h6l2 2h10v11H3z',
+  clipboard: 'M9 4h6v3H9zM9 5H6v15h12V5h-3',
 };
 
-function GlyphTile({ icon }: { icon: keyof typeof TILE_ICONS }) {
+/** Clips are described by what they are. */
+const CLIP_ICONS = {
+  text: 'M5 6h14M5 12h14M5 18h9',
+  link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  code: 'm8 8-4 4 4 4M16 8l4 4-4 4',
+  picture: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',
+};
+
+/** A small version of the picture, the colour itself, or an icon. */
+function ClipTile({ clip }: { clip: ClipDto }) {
+  const [pixels, setPixels] = useState<Uint8ClampedArray<ArrayBuffer> | null>(null);
+  const isPicture = clip.kind === 'picture';
+  useEffect(() => {
+    if (!isPicture) return;
+    let active = true;
+    deskpilotApi
+      .getClipThumbnail(clip.id)
+      .then((result) => active && setPixels(result))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [clip.id, isPicture]);
+  if (clip.kind === 'color') {
+    return <span className="launcher-tile launcher-tile--color" style={{ backgroundColor: clip.preview }} aria-hidden="true" />;
+  }
+  if (pixels) {
+    return (
+      <span className="launcher-tile launcher-tile--picture" aria-hidden="true">
+        <PixelCanvas pixels={pixels} />
+      </span>
+    );
+  }
+  return <GlyphTile path={CLIP_ICONS[clip.kind]} />;
+}
+
+function GlyphTile({ path }: { path: string }) {
   return (
     <span className="launcher-tile launcher-tile--action" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d={TILE_ICONS[icon]} />
+        <path d={path} />
       </svg>
     </span>
   );
@@ -211,24 +326,24 @@ function describeItem(item: LauncherItem): { tile: React.ReactNode; name: string
             className="launcher-tile"
           />
         ) : (
-          <GlyphTile icon="window" />
+          <GlyphTile path={TILE_ICONS.window} />
         ),
         name: item.window.title,
         meta: item.window.appName ?? undefined,
         hint: t('Switch ⏎'),
       };
     case 'setting':
-      return { tile: <GlyphTile icon="setting" />, name: t(item.page.label), hint: t('Open ⏎') };
+      return { tile: <GlyphTile path={TILE_ICONS.setting} />, name: t(item.page.label), hint: t('Open ⏎') };
     case 'file':
       return {
-        tile: <GlyphTile icon={item.file.isFolder ? 'folder' : 'file'} />,
+        tile: <GlyphTile path={item.file.isFolder ? TILE_ICONS.folder : TILE_ICONS.file} />,
         name: item.file.name,
         // The first part is a personal folder such as Documents, which has a local name.
         meta: item.file.folder.replace(/^[^›]+(?= ›|$)/, (root) => t(root)),
         hint: item.file.canOpen ? t('Open ⏎') : t('Show in folder ⏎'),
       };
     case 'action':
-      return { tile: <GlyphTile icon="action" />, name: t(item.action.label), hint: t('Go ⏎') };
+      return { tile: <GlyphTile path={TILE_ICONS.action} />, name: t(item.action.label), hint: t('Go ⏎') };
     case 'calculation':
       return {
         tile: (
@@ -240,17 +355,42 @@ function describeItem(item: LauncherItem): { tile: React.ReactNode; name: string
         meta: item.expression,
         hint: t('Copy ⏎'),
       };
+    case 'clip':
+      return { tile: <ClipTile clip={item.clip} />, name: clipName(item.clip), meta: clipDetail(item.clip), hint: t('Paste ⏎') };
+    case 'clip-setup':
+      return {
+        tile: <GlyphTile path={TILE_ICONS.clipboard} />,
+        name: t('Remember what you copy?'),
+        meta: t('Clipboard history is off'),
+        hint: t('Open ⏎'),
+      };
+    case 'pc':
+      return {
+        tile: <GlyphTile path={item.command.icon} />,
+        name: t(item.command.label),
+        meta: item.command.confirm && t('Asks first'),
+        hint: t('Run ⏎'),
+      };
+    case 'web': {
+      const { site, words } = item;
+      if (site && item.fromList) {
+        return { tile: <GlyphTile path={site.icon} />, name: t('Search on {0}', site.name), meta: site.shortcut, hint: t('Search ⏎') };
+      }
+      return {
+        tile: <GlyphTile path={site?.icon ?? GLOBE_ICON} />,
+        name: site ? t('Search {0} for “{1}”', site.name, words) : t('Search for “{0}”', words),
+        meta: t('Opens your browser'),
+        hint: t('Search ⏎'),
+      };
+    }
+    case 'shortcut':
+      return { tile: <GlyphTile path={item.site.icon} />, name: item.site.shortcut, meta: item.site.name, hint: t('Use ⏎') };
   }
 }
 
 interface Notice {
   title: string;
   detail?: string;
-}
-
-function applySettings(s: SettingsDto) {
-  applyAppearance(s);
-  applyLanguage(s.language);
 }
 
 function hideLauncher() {
@@ -260,7 +400,8 @@ function hideLauncher() {
 /**
  * The quick launcher: a small borderless window opened with the global shortcut.
  * Type to search, arrows to move, Enter to open, Esc to close. Ctrl+Enter shows an app in
- * DeskPilot or a file in its folder; Ctrl+Shift+Enter starts an app as administrator.
+ * DeskPilot or a file in its folder; Ctrl+Shift+Enter starts an app as administrator. On a copied
+ * item, Ctrl+P keeps it and Delete removes it.
  */
 export function LauncherApp() {
   const language = useLanguage();
@@ -277,11 +418,31 @@ export function LauncherApp() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [shortcut, setShortcut] = useState<ShortcutStatusDto | null>(null);
+  const [settings, setSettings] = useState<SettingsDto | null>(null);
+  const [clips, setClips] = useState<ClipDto[]>([]);
+  /** The PC command waiting for an answer. */
+  const [confirming, setConfirming] = useState<PcCommand | null>(null);
+  /** The question about clipboard history was opened from its row. */
+  const [askingClipboard, setAskingClipboard] = useState(false);
+  /** Enter was pressed before it was known that only the web can help. */
+  const enterWaitingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const shownAtRef = useRef<number>(0);
   const hasGainedFocusRef = useRef<boolean>(false);
 
+  const applySettings = useCallback((s: SettingsDto) => {
+    applyAppearance(s);
+    applyLanguage(s.language);
+    setSettings(s);
+    // Forgotten here too as soon as history is turned off or cleared.
+    if (!s.clipboardCount) setClips([]);
+  }, []);
+
   const refresh = useCallback(async () => {
+    deskpilotApi
+      .listClips()
+      .then((c) => setClips(Array.isArray(c) ? c : []))
+      .catch(() => setClips([]));
     deskpilotApi
       .listOpenWindows()
       .then((w) => setWindows(Array.isArray(w) ? w : []))
@@ -319,9 +480,12 @@ export function LauncherApp() {
       .getSettings()
       .then((s) => s && applySettings(s))
       .catch(() => {});
-  }, []);
+  }, [applySettings]);
 
   const reset = useCallback(() => {
+    enterWaitingRef.current = false;
+    setConfirming(null);
+    setAskingClipboard(false);
     setQuery('');
     setActiveIndex(0);
     setNotice(null);
@@ -360,7 +524,7 @@ export function LauncherApp() {
       offSettings();
       offFocus();
     };
-  }, [refresh, reset]);
+  }, [refresh, reset, applySettings]);
 
   useEffect(() => {
     const text = query.trim();
@@ -378,22 +542,33 @@ export function LauncherApp() {
     };
   }, [query, indexVersion]);
 
+  const filesPending = query.trim().length >= 2 && files.query !== query.trim();
   const groups = useMemo(
     () =>
-      buildLauncherGroups(
-        query,
-        apps,
-        history,
-        preferences,
-        windows,
-        files.query === query.trim() ? files.results : []
-      ),
+      buildLauncherGroups(query, apps, history, preferences, windows, filesPending ? [] : files.results, {
+        clipboardHistory: settings?.clipboardHistory,
+        clips,
+        pcCommands: settings?.pcCommands,
+        webSearch: settings?.webSearch,
+        filesPending,
+      }),
     // Group labels and search words depend on the language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, apps, history, preferences, windows, files, language]
+    [query, apps, history, preferences, windows, files, filesPending, clips, settings, language]
   );
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const safeIndex = flat.length ? Math.min(activeIndex, flat.length - 1) : 0;
+  const site = settings?.webSearch ? parseShortcut(query) : null;
+  // Asked directly when "clip" can mean nothing else on this PC.
+  const askClipboard = askingClipboard || (flat.length === 1 && flat[0].kind === 'clip-setup' && !filesPending);
+
+  const changeQuery = (next: string) => {
+    enterWaitingRef.current = false;
+    setAskingClipboard(false);
+    setQuery(next);
+    setActiveIndex(0);
+    setNotice(null);
+  };
 
   /** Runs a request, then closes the launcher; on failure it stays open and says why. */
   const openWith = async (key: string, failure: string, request: () => Promise<unknown>) => {
@@ -444,8 +619,73 @@ export function LauncherApp() {
     }
   };
 
+  const turnOnClipboard = async () => {
+    if (busyId) return;
+    setBusyId('clip-setup');
+    setNotice(null);
+    try {
+      applySettings(await deskpilotApi.setClipboardHistory(true));
+      setClips(await deskpilotApi.listClips());
+      setAskingClipboard(false);
+      setActiveIndex(0);
+      inputRef.current?.focus();
+    } catch (err) {
+      setNotice({ title: t('Clipboard history couldn\'t be turned on'), detail: IpcError.fromResponse(err).message });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const changeClip = async (failure: string, request: () => Promise<ClipDto[]>) => {
+    if (busyId) return;
+    setNotice(null);
+    try {
+      setClips(await request());
+    } catch (err) {
+      setNotice({ title: failure, detail: IpcError.fromResponse(err).message });
+    }
+  };
+
+  const stopConfirming = () => {
+    setConfirming(null);
+    inputRef.current?.focus();
+  };
+
+  const runCommand = async (command: PcCommand, confirmed: boolean) => {
+    await openWith(`pc-${command.id}`, t('This didn\'t work'), () => deskpilotApi.runPcCommand(command.id, confirmed));
+    stopConfirming();
+  };
+
   const activate = (item: LauncherItem | undefined, how: 'open' | 'details' | 'admin') => {
     if (!item || busyId) return;
+    if (item.kind === 'clip') {
+      void openWith(item.clip.id, t('This couldn\'t be pasted'), () => deskpilotApi.pasteClip(item.clip.id));
+      return;
+    }
+    if (item.kind === 'clip-setup') {
+      setAskingClipboard(true);
+      return;
+    }
+    if (item.kind === 'pc') {
+      if (item.command.confirm) {
+        setNotice(null);
+        setConfirming(item.command);
+      } else {
+        void runCommand(item.command, false);
+      }
+      return;
+    }
+    if (item.kind === 'web') {
+      void openWith(itemKey(item), t('Your browser couldn\'t be opened'), () =>
+        deskpilotApi.searchWeb(item.site?.id ?? 'web', item.words)
+      );
+      return;
+    }
+    if (item.kind === 'shortcut') {
+      changeQuery(`${item.site.shortcut} ${item.words}`);
+      inputRef.current?.focus();
+      return;
+    }
     if (item.kind === 'window') {
       void openWith(item.window.id, t('This window couldn\'t be shown'), () => deskpilotApi.switchToWindow(item.window.id));
       return;
@@ -490,7 +730,23 @@ export function LauncherApp() {
   };
 
   const onKeyDown: React.KeyboardEventHandler<HTMLInputElement> = (e) => {
-    if (e.key === 'ArrowDown') {
+    const current = flat[safeIndex];
+    const { selectionStart, selectionEnd, value } = e.currentTarget;
+    if (e.key === 'Enter' && askClipboard) {
+      e.preventDefault();
+      if (!e.repeat) void turnOnClipboard();
+    } else if (e.key === 'Backspace' && site && selectionEnd === 0) {
+      // Removes the site chip, as if it were a letter.
+      e.preventDefault();
+      changeQuery(value ? value : site.site.shortcut);
+    } else if (e.key.toLowerCase() === 'p' && e.ctrlKey && current?.kind === 'clip') {
+      e.preventDefault();
+      const { clip } = current;
+      void changeClip(t('This couldn\'t be kept'), () => deskpilotApi.setClipKept(clip.id, !clip.kept));
+    } else if (e.key === 'Delete' && current?.kind === 'clip' && selectionStart === value.length) {
+      e.preventDefault();
+      void changeClip(t('This couldn\'t be removed'), () => deskpilotApi.removeClip(current.clip.id));
+    } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (flat.length) setActiveIndex((safeIndex + 1) % flat.length);
     } else if (e.key === 'ArrowUp') {
@@ -498,18 +754,25 @@ export function LauncherApp() {
       if (flat.length) setActiveIndex((safeIndex - 1 + flat.length) % flat.length);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      activate(flat[safeIndex], e.ctrlKey ? (e.shiftKey ? 'admin' : 'details') : 'open');
+      if (!current && filesPending) enterWaitingRef.current = true;
+      activate(current, e.ctrlKey ? (e.shiftKey ? 'admin' : 'details') : 'open');
     } else if (e.key === 'Escape') {
       e.preventDefault();
       if (query) {
-        setQuery('');
-        setActiveIndex(0);
-        setNotice(null);
+        changeQuery('');
       } else {
         hideLauncher();
       }
     }
   };
+
+  useEffect(() => {
+    if (filesPending || !enterWaitingRef.current) return;
+    enterWaitingRef.current = false;
+    if (flat[0]?.kind === 'web') activate(flat[0], 'open');
+    // Runs once, when the answer about files arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filesPending]);
 
   // Keep the selected row visible when moving with the arrow keys.
   useEffect(() => {
@@ -519,7 +782,13 @@ export function LauncherApp() {
 
   let rowIndex = -1;
   const selected = flat[safeIndex];
-  const activeId = flat.length ? `launcher-item-${safeIndex}` : undefined;
+  const asking = confirming !== null || askClipboard;
+  const emptyText = clipQuery(query) === '' && settings?.clipboardHistory && clips.length === 0
+    ? t('Nothing copied yet. Copy something and it shows up here.')
+    : groups.length === 0 && !(filesPending && settings?.webSearch)
+      ? t('Nothing matches “{0}”.', query)
+      : null;
+  const activeId = flat.length && !asking ? `launcher-item-${safeIndex}` : undefined;
 
   return (
     <div className="launcher" role="dialog" aria-label={t('DeskPilot quick launcher')}>
@@ -528,26 +797,24 @@ export function LauncherApp() {
           <circle cx="11" cy="11" r="7" />
           <line x1="20" y1="20" x2="16.5" y2="16.5" />
         </svg>
+        {site && <span className="launcher-chip">{site.site.name}</span>}
         <input
           ref={inputRef}
           className="launcher-input"
           type="text"
           role="combobox"
           aria-label={t('Search apps, windows, files and settings')}
-          aria-expanded={flat.length > 0}
+          aria-expanded={flat.length > 0 && !asking}
           aria-controls="launcher-results"
           aria-activedescendant={activeId}
           aria-autocomplete="list"
-          placeholder={t('Search apps, files, windows and settings')}
-          value={query}
+          placeholder={site ? t('What are you looking for?') : t('Search apps, files, windows and settings')}
+          value={site ? site.words : query}
+          readOnly={confirming !== null}
           autoComplete="off"
           spellCheck={false}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActiveIndex(0);
-            setNotice(null);
-          }}
-          onKeyDown={onKeyDown}
+          onChange={(e) => changeQuery(site ? `${site.site.shortcut} ${e.target.value}` : e.target.value)}
+          onKeyDown={confirming ? undefined : onKeyDown}
         />
       </div>
 
@@ -558,10 +825,39 @@ export function LauncherApp() {
         </div>
       )}
 
+      {confirming?.confirm ? (
+        <AskPanel
+          title={t(confirming.confirm.title)}
+          detail={t(confirming.confirm.detail)}
+          primary={{ label: t('Cancel'), onClick: stopConfirming }}
+          secondary={{ label: t(confirming.label), onClick: () => void runCommand(confirming, true) }}
+          onCancel={stopConfirming}
+          busy={busyId !== null}
+        />
+      ) : askClipboard ? (
+        <AskPanel
+          title={t('Remember what you copy?')}
+          detail={t('DeskPilot can keep the last 50 things you copy, so you can find and paste them again.')}
+          points={[
+            t('Everything stays on this PC.'),
+            t('It\'s forgotten when you quit DeskPilot, except what you keep.'),
+            t('Passwords are skipped when your password manager marks them.'),
+          ]}
+          primary={{ label: t('Turn on'), onClick: () => void turnOnClipboard() }}
+          secondary={{
+            label: t('Not now'),
+            onClick: () => {
+              changeQuery('');
+              inputRef.current?.focus();
+            },
+          }}
+          busy={busyId !== null}
+        />
+      ) : (
       <ul id="launcher-results" className="launcher-results" role="listbox" aria-label={t('Results')}>
-        {groups.length === 0 && (
+        {emptyText && (
           <li className="launcher-empty" role="presentation">
-            {t('Nothing matches “{0}”.', query)}
+            {emptyText}
           </li>
         )}
         {groups.map((group) => (
@@ -599,11 +895,16 @@ export function LauncherApp() {
           </li>
         ))}
       </ul>
+      )}
 
       <div className="launcher-footer">
         {shortcut && !shortcut.registered ? (
           <span className="launcher-shortcut-warning" role="status">
             {shortcut.message && translateMessage(shortcut.message)}
+          </span>
+        ) : asking ? (
+          <span className="launcher-footer-keys">
+            {confirming ? <><kbd>{t('Tab')}</kbd> {t('Choose')}</> : <><kbd>{t('Enter')}</kbd> {t('Turn on')}</>}
           </span>
         ) : (
           <span className="launcher-footer-keys">
@@ -620,8 +921,18 @@ export function LauncherApp() {
             <kbd>Ctrl</kbd> <kbd>{t('Shift')}</kbd> <kbd>{t('Enter')}</kbd>{' '}{t('Run as admin')}
           </span>
         )}
+        {!asking && selected?.kind === 'clip' && (
+          <>
+            <span className="launcher-footer-keys">
+              <kbd>Ctrl</kbd> <kbd>P</kbd> {selected.clip.kept ? t('Stop keeping') : t('Keep')}
+            </span>
+            <span className="launcher-footer-keys">
+              <kbd>{t('Del')}</kbd> {t('Remove')}
+            </span>
+          </>
+        )}
         <span className="launcher-footer-keys">
-          <kbd>{t('Esc')}</kbd>{' '}{t('Close')}
+          <kbd>{t('Esc')}</kbd>{' '}{confirming ? t('Cancel') : t('Close')}
         </span>
       </div>
     </div>

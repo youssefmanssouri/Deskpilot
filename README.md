@@ -36,7 +36,7 @@
 ## Why DeskPilot
 
 - **Small and quick.** A ~4.8 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
-- **Private by design.** No accounts and no telemetry. The only network use is a daily check for a new version, which you can turn off. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Settings, launch history and app choices are three local JSON files you can delete.
+- **Private by design.** No accounts and no telemetry. The only network use is a daily check for a new version, which you can turn off. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
 - **Auditable.** MIT licensed. 713 automated tests (355 Rust + 358 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
@@ -118,6 +118,9 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - Files and folders: finds names in Desktop, Documents, Downloads, Pictures, Music and Videos (local drives only, up to 50,000 items and 8 levels deep, hidden items skipped). `Enter` opens the item with its default app, `Ctrl+Enter` shows it in its folder. Programs, scripts and shortcuts are never opened from here, only shown in their folder. The list is kept in memory, refreshed when the launcher opens, and can be turned off in Settings.
 - Open windows: type part of a title or app name and press `Enter` to switch to it.
 - Windows settings: type for example `bluetooth`, `display` or `windows update` to open that page.
+- Clipboard history (optional, off until you turn it on): type `clip` to find the last 50 texts and pictures you copied and press `Enter` to paste one into the app you came from. `Ctrl+P` keeps an item after a restart, `Delete` removes it.
+- PC commands: type `pc`, or for example `lock`, to lock, sleep, restart, shut down, sign out, mute or empty the recycle bin. Commands that close apps or delete something ask first.
+- Web search: when nothing on the PC matches, `Enter` searches the web in your browser. `yt cats` searches YouTube directly; `g`, `map`, `w` and `gh` do the same for Google, Google Maps, Wikipedia and GitHub.
 - Arrow keys to navigate, `Enter` to open, `Ctrl+Enter` to inspect an app in DeskPilot, `Ctrl+Shift+Enter` to run an app as administrator (Windows asks for permission; not available for Store apps), `Esc` to clear the query or close.
 
 ### Processes: strictly read-only monitor
@@ -136,7 +139,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 ### Settings & Local Preferences
 - Theme: Light, Dark, or matching Windows.
 - Sky: five colour looks for the background, buttons and charts, or Auto, which follows the time of day.
-- Quick Launcher global shortcut configuration, and a switch for file search.
+- Quick Launcher global shortcut configuration, and switches for file search, clipboard history (with apps to leave out), PC commands and web search.
 - Optional "Start with Windows" per-user startup entry (`HKCU\...\Run`).
 - Recent apps history toggle (clearing history deletes `launch-history.json`).
 - Glass effect: translucent cards over the sky, drawn by DeskPilot, so it always matches the theme and works on Windows 10 and 11.
@@ -160,7 +163,7 @@ GitHub Actions Windows runner (see .github/workflows/screenshots.yml).
 To set accurate expectations for this preview:
 
 - **No process termination**, suspension, or priority changes. DeskPilot is strictly a monitor, not a task killer.
-- **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`) and can be deleted anytime.
+- **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`), clipboard items you keep in `%LOCALAPPDATA%\com.deskpilot.app\clipboard`, and all can be deleted anytime.
 - **No Microsoft Store manifest parsing** — the optional Store-app source reads names and icons from the Windows shell, not from Appx manifests.
 - **No custom launch arguments** (only those stored in a Start menu shortcut), no launching from Downloads or temp folders.
 - **No silent updates.** DeskPilot tells you when a new version is out and installs it when you press Update now.
@@ -361,7 +364,7 @@ We encourage testers to exercise and report findings on these core capabilities:
 **Source-code inspection** (inspected DeskPilot Rust backend and React frontend code):
 
 - identified no telemetry or crash reporting. The only HTTP client is the updater added in v0.8.0: a daily check of the latest GitHub release, which can be turned off in Settings (see [PRIVACY.md](PRIVACY.md));
-- writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to three schema-bounded local JSON files (`settings.json`, `launch-history.json` and `app-preferences.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`) and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
+- writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to three schema-bounded local JSON files (`settings.json`, `launch-history.json` and `app-preferences.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`), the clipboard items the user chose to keep (`%LOCALAPPDATA%\com.deskpilot.app\clipboard\`) and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
 - serves its UI from assets embedded in the executable, under a Content Security Policy that only allows same-origin resources.
 
 This is a source-inspection finding, not proof of runtime behavior across all execution conditions or platform dependencies.
@@ -597,6 +600,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.9.0 (draft)](RELEASE_NOTES_v0.9.0.md)
 - [Release notes — v0.8.0](RELEASE_NOTES_v0.8.0.md)
 - [Release notes — v0.7.0](RELEASE_NOTES_v0.7.0.md)
 - [Release notes — v0.6.0](RELEASE_NOTES_v0.6.0.md)

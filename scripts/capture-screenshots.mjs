@@ -8,7 +8,7 @@
 //   node scripts/capture-screenshots.mjs <path-to-deskpilot.exe> <output-dir>
 
 import { spawn, execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -106,13 +106,10 @@ for (const name of ['Budget 2026.txt', 'Budget meeting notes.txt', 'Résumé.txt
 }
 copyFileSync(join(process.env.SystemRoot, 'System32', 'whoami.exe'), join(downloads, 'budget-tool-setup.exe'));
 
-/**
- * Uses the launcher's file, window, settings and administrator features for real, through the
- * same commands its page calls, and throws if one of them does not work on Windows.
- */
-async function checkLauncherFeatures(launcher) {
+/** Ways to call the app's commands, state what must be true, and find a window by its title. */
+function toolsFor(page) {
   const call = (cmd, args) =>
-    launcher.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a).then(
+    page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a).then(
       (value) => ({ value }), (error) => ({ error })
     ), [cmd, args]);
   const expect = (ok, what, detail) => {
@@ -130,6 +127,144 @@ async function checkLauncherFeatures(launcher) {
     }
     throw new Error(`CHECK FAILED: no window matches ${pattern}; open: ${JSON.stringify(titles)}`);
   };
+  return { call, expect, windowNamed };
+}
+
+/** Runs a script in Windows PowerShell, which stands in for "another app" that copies and types. */
+function powershell(script) {
+  return execFileSync('powershell', ['-NoProfile', '-STA', '-Command', script], { encoding: 'utf8' });
+}
+const FORMS = 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing;';
+const copyText = (text) => powershell(`Set-Clipboard -Value '${text.replaceAll("'", "''")}'`);
+/** Copies text together with a marker that asks history tools to leave it alone. */
+const copyPrivately = (text, format, bytes) => powershell(`${FORMS}
+  $data = New-Object System.Windows.Forms.DataObject
+  $data.SetData('UnicodeText', '${text}')
+  $data.SetData('${format}', (New-Object System.IO.MemoryStream (,[byte[]](${bytes}))))
+  [System.Windows.Forms.Clipboard]::SetDataObject($data, $true)`);
+const copyPicture = () => powershell(`${FORMS}
+  $bitmap = New-Object System.Drawing.Bitmap 1440, 900
+  $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
+  $area = New-Object System.Drawing.Rectangle 0, 0, 1440, 900
+  $sky = New-Object System.Drawing.Drawing2D.LinearGradientBrush $area, ([System.Drawing.Color]::OrangeRed), ([System.Drawing.Color]::MediumBlue), 90
+  $canvas.FillRectangle($sky, $area)
+  [System.Windows.Forms.Clipboard]::SetImage($bitmap)`);
+/** Presses the real global shortcut, Ctrl+Alt+Space. */
+const pressShortcut = () => powershell(`
+  $keys = Add-Type -Name Keys -Namespace Win -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);'
+  foreach ($key in 0x11, 0x12, 0x20) { $keys::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
+  foreach ($key in 0x20, 0x12, 0x11) { $keys::keybd_event($key, 0, 2, [UIntPtr]::Zero) }`);
+
+/** Uses clipboard history, PC commands and web search for real. */
+async function checkLauncherTools(launcher) {
+  const { call, expect, windowNamed } = toolsFor(launcher);
+  const clips = async () => (await call('list_clips')).value;
+  const waitForClip = async (test) => {
+    for (let i = 0; i < 20; i++) {
+      const found = (await clips()).find(test);
+      if (found) return found;
+      await sleep(250);
+    }
+    return undefined;
+  };
+  const kept = join(process.env.LOCALAPPDATA, 'com.deskpilot.app', 'clipboard', 'kept.json');
+
+  // Clipboard history: off, on, private copies, pictures.
+  copyText('copied while history is off');
+  await sleep(1000);
+  expect((await clips()).length === 0, 'nothing is remembered while history is off', await clips());
+  const on = await call('set_clipboard_history', { enabled: true });
+  expect(on.value?.clipboardHistory, 'turning clipboard history on', on);
+  expect((await clips()).length === 0, 'an earlier copy is not picked up', await clips());
+
+  const sentence = 'Pasted by DeskPilot: déjà vu 100%';
+  copyText(sentence);
+  const text = await waitForClip((c) => c.preview === sentence);
+  expect(text?.kind === 'text', 'a copied text is remembered', await clips());
+  console.log('copied from:', text.source);
+  copyPicture();
+  const picture = await waitForClip((c) => c.kind === 'picture');
+  expect(picture?.width === 1440 && picture.height === 900, 'a copied picture is remembered', await clips());
+  const colours = await launcher.evaluate(async (clipId) => {
+    const pixels = new Uint8Array(await window.__TAURI_INTERNALS__.invoke('get_clip_thumbnail', { clipId }));
+    return [pixels.length, [...pixels.slice(0, 3)], [...pixels.slice(-4, -1)]];
+  }, picture.id);
+  expect(colours[0] === 64 * 64 * 4 && colours[1][0] > 200 && colours[2][2] > 150, 'its thumbnail has the right colours', colours);
+
+  copyPrivately('secret one', 'ExcludeClipboardContentFromMonitorProcessing', '1');
+  copyPrivately('secret two', 'CanIncludeInClipboardHistory', '0,0,0,0');
+  await sleep(1500);
+  expect(!JSON.stringify(await clips()).includes('secret'), 'copies marked private are skipped', await clips());
+
+  const { value: apps } = await call('list_clipboard_apps');
+  expect(apps.some((a) => a.program === 'powershell.exe'), 'PowerShell can be left out', apps.length);
+  await call('set_clipboard_app_ignored', { program: 'powershell.exe', ignored: true });
+  copyText('from an ignored app');
+  await sleep(1500);
+  expect(!(await clips()).some((c) => c.preview.includes('ignored')), 'copies from a chosen app are skipped', await clips());
+  await call('set_clipboard_app_ignored', { program: 'powershell.exe', ignored: false });
+
+  expect(!existsSync(kept), 'nothing is written to disk before something is kept', kept);
+  await call('set_clip_kept', { clipId: text.id, kept: true });
+  expect(readFileSync(kept, 'utf8').includes('Pasted by DeskPilot'), 'a kept item is saved', kept);
+
+  // Paste into a real Notepad, through the real shortcut.
+  const target = join(documents, 'Paste here.txt');
+  writeFileSync(target, '');
+  const { value: files } = await call('refresh_file_index').then(() => sleep(500)).then(() => call('search_files', { query: 'paste here' }));
+  if (files[0]) await call('open_file', { fileId: files[0].id });
+  else spawn('notepad.exe', [target], { detached: true, stdio: 'ignore' }).unref();
+  const notepad = await windowNamed(/Paste here/);
+  await call('switch_to_window', { windowId: notepad.id });
+  await sleep(1000);
+  pressShortcut();
+  await sleep(1500);
+  const pasted = await call('paste_clip', { clipId: text.id });
+  expect(pasted.value === true, 'pasting into the previous window', pasted);
+  await sleep(1000);
+  powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('^s')`);
+  await sleep(1500);
+  const saved = readFileSync(target, 'utf8');
+  expect(saved.includes(sentence), 'the text arrived in Notepad', saved);
+  expect((await clips()).length === 2, 'pasting does not add a copy', await clips());
+
+  // PC commands. Shut down, restart, sign out and sleep would end this run.
+  for (const commandId of ['shut-down', 'restart', 'sign-out', 'empty-bin']) {
+    const refused = await call('run_pc_command', { commandId, confirmed: false });
+    expect(refused.error?.code === 'PERMISSION_DENIED', `${commandId} needs a confirmation`, refused);
+  }
+  const unknown = await call('run_pc_command', { commandId: 'calc.exe', confirmed: true });
+  expect(unknown.error?.code === 'INVALID_INPUT', 'an unknown command is refused', unknown);
+  for (let i = 0; i < 2; i++) {
+    const mute = await call('run_pc_command', { commandId: 'mute', confirmed: false });
+    expect(!mute.error, 'the mute key', mute);
+  }
+  const unwanted = join(documents, 'Unwanted.txt');
+  writeFileSync(unwanted, 'x');
+  powershell(`Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('${unwanted}', 'OnlyErrorDialogs', 'SendToRecycleBin')`);
+  const emptied = await call('run_pc_command', { commandId: 'empty-bin', confirmed: true });
+  expect(!emptied.error, 'emptying the recycle bin', emptied);
+  const again = await call('run_pc_command', { commandId: 'empty-bin', confirmed: true });
+  expect(again.error?.code === 'NOT_FOUND', 'an empty recycle bin is reported', again);
+
+  // Web search.
+  const site = await call('search_web', { site: 'https://example.com', words: 'a' });
+  expect(site.error?.code === 'INVALID_INPUT', 'an unknown site is refused', site);
+  const search = await call('search_web', { site: 'youtube', words: 'cats & dogs' });
+  expect(!search.error, 'opening a web search', search);
+  await windowNamed(/youtube|cats/i);
+  console.log('check passed: the browser shows the search');
+
+  const off = await call('set_clipboard_history', { enabled: false });
+  expect(off.value?.clipboardCount === 0 && !existsSync(kept), 'turning history off forgets everything', off);
+}
+
+/**
+ * Uses the launcher's file, window, settings and administrator features for real, through the
+ * same commands its page calls, and throws if one of them does not work on Windows.
+ */
+async function checkLauncherFeatures(launcher) {
+  const { call, expect, windowNamed } = toolsFor(launcher);
 
   await call('refresh_file_index');
   const { value: files } = await call('search_files', { query: 'budget' });
@@ -343,6 +478,61 @@ try {
       await main.getByRole('radio', { name: 'English' }).click({ timeout: 5000 }).catch(() => {});
     }
 
+    // Clipboard history, PC commands and web search: first how they look, then whether they work.
+    try {
+      const { call } = toolsFor(launcher);
+      const look = async (query, name) => {
+        await input.fill(query);
+        await sleep(900);
+        await shot(launcher, `real_launcher_${name}.png`);
+      };
+      await launcher.reload();
+      await input.waitFor({ timeout: 15_000 });
+      await sleep(1500);
+      await look('clip', 'clipboard_question');
+      await call('set_clipboard_history', { enabled: true });
+      for (const text of ['12 Main Street, Springfield', 'npm run tauri dev', '#FF8F6B']) {
+        copyText(text);
+        await sleep(700);
+      }
+      copyPicture();
+      await sleep(1000);
+      for (const text of ['https://github.com/youssefmanssouri/Deskpilot', 'Meeting moved to Thursday at 3 pm, room 204']) {
+        copyText(text);
+        await sleep(700);
+      }
+      await launcher.reload();
+      await input.waitFor({ timeout: 15_000 });
+      await sleep(1500);
+      await look('clip', 'clipboard');
+      await look('pc', 'pc_commands');
+      await look('how to make pancakes', 'web');
+      await look('yt cats', 'youtube');
+      await look('shut down', 'pc_question_list');
+      await input.press('Enter');
+      await launcher.getByRole('alertdialog').waitFor({ timeout: 5000 });
+      await sleep(400);
+      await shot(launcher, 'real_launcher_pc_question.png');
+      await launcher.keyboard.press('Enter'); // Cancel has the focus.
+      await launcher.getByRole('alertdialog').waitFor({ state: 'detached', timeout: 5000 });
+      console.log('check passed: Enter on the question cancels');
+
+      await main.getByRole('button', { name: 'Home', exact: true }).click();
+      await main.getByRole('button', { name: 'Settings', exact: true }).click();
+      await main.locator('#settings-tools').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await sleep(800);
+      await shot(main, 'real_settings_tools.png');
+
+      await call('set_clipboard_history', { enabled: false });
+      await checkLauncherTools(launcher);
+    } catch (err) {
+      checksFailed = true;
+      console.error(err.message);
+    }
+    await launcher.reload();
+    await input.waitFor({ timeout: 15_000 });
+    await sleep(1500);
+
     // Launcher demo frames for the README GIF: type real searches one key at a time and
     // capture each state at 1x. Only queries that match an app on this runner are used.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 440, deviceScaleFactor: 1, mobile: false });
@@ -380,6 +570,15 @@ try {
     console.log(`launcher demo: ${used} queries, ${frame} frames`);
   } catch (err) {
     console.log('launcher screenshot skipped:', err.message);
+  }
+
+  // Last, because nothing can be seen on a locked screen.
+  const locked = await toolsFor(main).call('run_pc_command', { commandId: 'lock', confirmed: false });
+  if (locked.error) {
+    checksFailed = true;
+    console.error(`CHECK FAILED: locking the PC: ${JSON.stringify(locked)}`);
+  } else {
+    console.log('check passed: locking the PC');
   }
 } finally {
   await browser?.close().catch(() => {});

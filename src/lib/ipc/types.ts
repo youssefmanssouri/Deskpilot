@@ -309,6 +309,45 @@ export interface SettingsDto {
   fileSearch: boolean;
   /** DeskPilot asks GitHub once a day whether there is a newer version. */
   checkUpdates: boolean;
+  /** Copies are remembered. Off until the user turns it on. */
+  clipboardHistory: boolean;
+  /** Number of remembered copies, and how many of them are kept. */
+  clipboardCount: number;
+  clipboardKept: number;
+  /** Lock, sleep, restart and similar commands in the quick launcher. */
+  pcCommands: boolean;
+  webSearch: boolean;
+  searchEngine: SearchEngine;
+}
+
+/** Site used for a plain web search. */
+export type SearchEngine = 'google' | 'bing' | 'duckduckgo';
+
+export type ClipKind = 'text' | 'link' | 'color' | 'code' | 'picture';
+
+/** Something that was copied. The full text and picture stay in the backend. */
+export interface ClipDto {
+  id: string;
+  kind: ClipKind;
+  /** Start of the text on one line. Empty for a picture. */
+  preview: string;
+  /** Name of the app it was copied from, when known. */
+  source: string | null;
+  /** Milliseconds since the Unix epoch. */
+  copiedAtMs: number;
+  /** Kept items survive a restart. */
+  kept: boolean;
+  /** Pixel size of a picture. */
+  width: number | null;
+  height: number | null;
+}
+
+/** A program that can be left out of the clipboard history. */
+export interface ClipboardAppDto {
+  /** File name such as "notepad.exe". */
+  program: string;
+  name: string;
+  ignored: boolean;
 }
 
 /** Answer to "is there a newer version?". `update` is null when DeskPilot is up to date. */

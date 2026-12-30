@@ -6,8 +6,19 @@ use crate::error::IpcErrorDto;
 use crate::models::ApplicationDto;
 use crate::state::AppState;
 use crate::tray::{self, MAIN_WINDOW_LABEL};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+/// The window the user was in when the launcher opened, so a copied item can be pasted there.
+#[derive(Default)]
+pub struct PreviousWindow(AtomicUsize);
+
+impl PreviousWindow {
+    pub fn get(&self) -> usize {
+        self.0.load(Ordering::Relaxed)
+    }
+}
 
 /// Shows the launcher centred and focused, or hides it if it is already visible.
 /// Called by the global shortcut handler.
@@ -18,6 +29,10 @@ pub fn toggle_launcher<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if window.is_visible()? {
         window.hide()?;
     } else {
+        #[cfg(target_os = "windows")]
+        app.state::<PreviousWindow>()
+            .0
+            .store(crate::platform::foreground_window(), Ordering::Relaxed);
         window.center()?;
         let _ = window.unminimize();
         window.show()?;
