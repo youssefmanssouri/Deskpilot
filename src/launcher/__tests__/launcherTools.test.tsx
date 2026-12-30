@@ -50,6 +50,9 @@ const settings: SettingsDto = {
   pcCommands: true,
   webSearch: true,
   searchEngine: 'google',
+  workspaces: true,
+  conversions: true,
+  quickTools: true,
 };
 const allOn: LauncherTools = { clipboardHistory: true, clips: [], pcCommands: true, webSearch: true };
 

@@ -256,7 +256,7 @@ export interface ShortcutStatusDto {
 }
 
 /** Views the main window can be asked to show. Mirrors CatalogView. */
-export type NavigableView = 'home' | 'applications' | 'processes' | 'system';
+export type NavigableView = 'home' | 'applications' | 'processes' | 'system' | 'settings';
 
 /** Payload of the "deskpilot://navigate" event sent to the main window. */
 export interface NavigateRequestDto {
@@ -318,6 +318,69 @@ export interface SettingsDto {
   pcCommands: boolean;
   webSearch: boolean;
   searchEngine: SearchEngine;
+  /** Words that open several apps at once. */
+  workspaces: boolean;
+  conversions: boolean;
+  /** Window layouts, emoji, timers, notes, QR codes, volume, time and passwords. */
+  quickTools: boolean;
+}
+
+/** A text to paste, found by its word or name. */
+export interface SnippetDto {
+  id: string;
+  word: string;
+  name: string;
+  text: string;
+}
+
+/** Part of a workspace. The path of a folder stays in the backend. */
+export interface WorkspaceItemDto {
+  kind: 'app' | 'folder';
+  id: string;
+  name: string;
+}
+
+export interface WorkspaceDto {
+  id: string;
+  word: string;
+  name: string;
+  items: WorkspaceItemDto[];
+}
+
+export interface NoteDto {
+  id: string;
+  text: string;
+  createdAtMs: number;
+}
+
+/** What the user saved for the quick launcher. */
+export interface LauncherItemsDto {
+  snippets: SnippetDto[];
+  workspaces: WorkspaceDto[];
+  /** Newest first. */
+  notes: NoteDto[];
+}
+
+export interface TimerDto {
+  id: string;
+  /** What the timer is for; may be empty. */
+  label: string;
+  seconds: number;
+  endsAtMs: number;
+  /** The time is up and the user has not answered yet. */
+  rung: boolean;
+}
+
+export type LevelId = 'volume' | 'brightness';
+/** In percent; null when this PC can't tell. */
+export type LevelsDto = Record<LevelId, number | null>;
+
+export interface PcFactsDto {
+  /** Null without a battery. */
+  battery: { percent: number; pluggedIn: boolean; minutesLeft: number | null } | null;
+  drives: { drive: string; availableBytes: number; totalBytes: number }[];
+  /** Address on the local network; null when not connected. */
+  networkAddress: string | null;
 }
 
 /** Site used for a plain web search. */

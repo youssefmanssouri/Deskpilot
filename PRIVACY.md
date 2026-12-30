@@ -15,7 +15,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 
 ### In-Memory Application State
 - In the audited application codebase (including application discovery, search indexing, launcher execution, process management, system monitoring, and system tray lifecycle), all application runtime state (indexed application catalog entries, active process cache, and system metrics) is held exclusively in volatile host memory (`AppState` guarded by standard concurrency primitives).
-- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices, the settings file and, only if you keep something, the kept clipboard items described below.
+- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices, the settings file and, only if you use them, the kept clipboard items and the saved texts, workspaces and notes described below.
 - Session indices and in-memory caches are discarded when the application process terminates.
 
 ### Local Launch History ("Recent apps")
@@ -31,11 +31,23 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - Unpinning, showing again or clearing an alias removes the choice; an app with no choices left is removed from the file. Deleting the file clears everything.
 
 ### Clipboard History (optional, off by default)
-- DeskPilot does not read the clipboard until you turn on **Clipboard history**, in the quick launcher or in **Settings → Launcher tools**.
+- Except for `qr` (see Quick Tools below), DeskPilot does not read the clipboard until you turn on **Clipboard history**, in the quick launcher or in **Settings → Launcher tools**.
 - While it is on, DeskPilot remembers the last 50 texts and pictures you copy, with the time and the name of the app they were copied from. They are held in memory only and are gone when you quit DeskPilot. Nothing is sent anywhere.
 - Items you choose to **keep** (up to 50) are saved so they survive a restart, in `%LOCALAPPDATA%\com.deskpilot.app\clipboard\`. These files are not encrypted: anyone who can open your Windows account's files can read them, so don't keep passwords.
 - Copies that a program marks as private, as many password managers do, are never read. DeskPilot cannot recognise a password that is not marked. Under **Never remember from** you can choose apps whose copies are always ignored; their file names are stored in `settings.json`.
 - **Clear all** forgets everything, kept items included. Turning the setting off does the same and stops reading the clipboard.
+
+### Saved Texts, Workspaces and Notes
+- Texts, workspaces and notes you save for the quick launcher are stored in `launcher-items.json` in `%LOCALAPPDATA%\com.deskpilot.app\`: the words, names and texts you typed, the catalog identifiers and names of apps, and the paths of folders you picked. Nothing is written until you save something, and nothing is sent anywhere.
+- The file is not encrypted: anyone who can open your Windows account's files can read it, so don't save passwords. Removing an item removes it from the file.
+
+### Quick Tools
+- **Timers** are held in memory only and end when you quit DeskPilot.
+- **Moving a window** changes the window you were in when you opened the launcher, only when you choose a place for it.
+- **`qr`** reads the clipboard once, when you type it, even while clipboard history is off. Only a web link is used, and copies marked as private are not read. The QR code is drawn on your PC.
+- **`password`** makes a new password on your PC. It is not stored, and it is copied with the markers that ask clipboard histories, Windows' own included, not to remember it.
+- **`ip`** shows the address Windows uses on your network. To find it DeskPilot asks Windows which connection it would use; no data is sent.
+- Conversions, time zones, dates and emoji come with the app and need no connection.
 
 ### Shortcut Arguments
 - To open Start menu shortcuts the way Windows does, DeskPilot reads the arguments and working folder stored in them. They are kept in memory only, and are never saved, shown or sent to the user interface.

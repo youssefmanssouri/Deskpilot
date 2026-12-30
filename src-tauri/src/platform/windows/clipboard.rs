@@ -5,6 +5,8 @@
 
 use crate::core::clipboard_history::{ClipContent, MAX_PICTURE_BYTES, MAX_TEXT_BYTES, Picture};
 use crate::error::DomainError;
+use std::os::windows::ffi::OsStrExt;
+use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{GlobalFree, HGLOBAL, HWND};
@@ -33,6 +35,7 @@ use super::app_windows::program_path;
 /// Standard clipboard formats (documented constants).
 const CF_DIB: u32 = 8;
 const CF_UNICODETEXT: u32 = 13;
+const CF_HDROP: u32 = 15;
 
 /// Another program may be using the clipboard for a moment.
 const OPEN_ATTEMPTS: u32 = 15;
@@ -326,33 +329,76 @@ fn process_of(window: HWND) -> Option<u32> {
 /// Puts `content` on the clipboard. `window` is one of DeskPilot's windows, which becomes the
 /// owner of the copy.
 pub fn write_clipboard(window: usize, content: &ClipContent) -> Result<(), DomainError> {
+    let format = match content {
+        ClipContent::Text(text) => (CF_UNICODETEXT, encode_text(text)),
+        ClipContent::Picture(picture) => (CF_DIB, picture.dib().to_vec()),
+    };
+    write_formats(window, vec![format])
+}
+
+/// Copies a text that clipboard histories, Windows' own included, must not remember.
+pub fn write_private_text(window: usize, text: &str) -> Result<(), DomainError> {
+    let excluded = named_format(w!("ExcludeClipboardContentFromMonitorProcessing"));
+    write_formats(
+        window,
+        // The marker comes first, so the text is never there without it.
+        vec![(excluded, vec![0; 4]), (CF_UNICODETEXT, encode_text(text))],
+    )
+}
+
+/// Copies a file or folder, to be pasted in File Explorer or an email.
+pub fn write_file(window: usize, path: &Path) -> Result<(), DomainError> {
+    write_formats(window, vec![(CF_HDROP, encode_file(path))])
+}
+
+/// A `DROPFILES` header (its size, no drop point, wide characters) and a list of one path.
+fn encode_file(path: &Path) -> Vec<u8> {
+    let header: [u32; 5] = [20, 0, 0, 0, 1];
+    let mut bytes: Vec<u8> = header.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let units = path.as_os_str().encode_wide().chain([0, 0]);
+    bytes.extend(units.flat_map(u16::to_le_bytes));
+    bytes
+}
+
+/// The text on the clipboard right now, unless its program marked it as private.
+pub fn read_clipboard_text(window: usize) -> Option<String> {
+    let open = OpenedClipboard::open(window as HWND)?;
+    if is_private(&open) || !has_format(CF_UNICODETEXT) {
+        return None;
+    }
+    read_format(&open, CF_UNICODETEXT, 2 * MAX_TEXT_BYTES + 2).map(|bytes| decode_text(&bytes))
+}
+
+fn write_formats(window: usize, formats: Vec<(u32, Vec<u8>)>) -> Result<(), DomainError> {
     let failed = || {
         DomainError::OperationFailed(
             "The clipboard is in use by another app. Try again.".to_string(),
         )
     };
-    let (format, bytes) = match content {
-        ClipContent::Text(text) => (CF_UNICODETEXT, encode_text(text)),
-        ClipContent::Picture(picture) => (CF_DIB, picture.dib().to_vec()),
-    };
     let _open = OpenedClipboard::open(window as HWND).ok_or_else(failed)?;
-    // SAFETY: the new memory block is filled while locked and is owned by the clipboard once
-    // SetClipboardData succeeds; otherwise it is freed here.
-    unsafe {
-        let handle = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
-        if handle.is_null() {
-            return Err(failed());
-        }
-        let data = GlobalLock(handle);
-        if data.is_null() {
-            GlobalFree(handle);
-            return Err(failed());
-        }
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), data.cast::<u8>(), bytes.len());
-        GlobalUnlock(handle);
-        if EmptyClipboard() == 0 || SetClipboardData(format, handle).is_null() {
-            GlobalFree(handle);
-            return Err(failed());
+    // SAFETY: the clipboard is open.
+    if unsafe { EmptyClipboard() } == 0 {
+        return Err(failed());
+    }
+    for (format, bytes) in formats {
+        // SAFETY: the new memory block is filled while locked and is owned by the clipboard once
+        // SetClipboardData succeeds; otherwise it is freed here.
+        unsafe {
+            let handle = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+            if handle.is_null() {
+                return Err(failed());
+            }
+            let data = GlobalLock(handle);
+            if data.is_null() {
+                GlobalFree(handle);
+                return Err(failed());
+            }
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), data.cast::<u8>(), bytes.len());
+            GlobalUnlock(handle);
+            if SetClipboardData(format, handle).is_null() {
+                GlobalFree(handle);
+                return Err(failed());
+            }
         }
     }
     Ok(())
@@ -441,6 +487,15 @@ mod tests {
         let mut longer = encode_text("ab");
         longer.extend([b'x', 0, b'y']);
         assert_eq!(decode_text(&longer), "ab");
+    }
+
+    #[test]
+    fn a_copied_file_is_a_list_with_one_path() {
+        let bytes = encode_file(Path::new(r"C:\é.txt"));
+        assert_eq!(bytes[..4], 20u32.to_le_bytes());
+        assert_eq!(bytes[16..20], 1u32.to_le_bytes());
+        assert_eq!(decode_text(&bytes[20..]), r"C:\é.txt");
+        assert!(bytes.ends_with(&[0; 4]));
     }
 
     #[test]

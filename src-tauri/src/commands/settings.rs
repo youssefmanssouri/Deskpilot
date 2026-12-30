@@ -71,6 +71,10 @@ pub struct SettingsDto {
     pub pc_commands: bool,
     pub web_search: bool,
     pub search_engine: SearchEngine,
+    pub workspaces: bool,
+    pub conversions: bool,
+    /// Window layouts, emoji, timers, notes, QR codes, volume, time and passwords.
+    pub quick_tools: bool,
 }
 
 fn map_startup_status(
@@ -251,6 +255,9 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         pc_commands: settings.pc_commands,
         web_search: settings.web_search,
         search_engine: settings.search_engine,
+        workspaces: settings.workspaces,
+        conversions: settings.conversions,
+        quick_tools: settings.quick_tools,
     })
 }
 
@@ -525,6 +532,9 @@ mod tests {
             pc_commands: true,
             web_search: true,
             search_engine: SearchEngine::Google,
+            workspaces: true,
+            conversions: true,
+            quick_tools: true,
         };
         serde_json::to_value(&dto).unwrap()
     }

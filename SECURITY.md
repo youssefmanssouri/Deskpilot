@@ -29,6 +29,8 @@ The Windows function `ShellExecuteExW` is used in four cases only, always with a
 
 **PC commands** (lock, sleep, restart, shut down, sign out, mute, empty the recycle bin) are a fixed list of direct Windows calls (`core/pc_commands.rs`, `platform/windows/power.rs`). The backend refuses commands that close apps or delete something unless they were confirmed, and never forces apps to close. They can be switched off in Settings.
 
+**Saved texts, workspaces and quick tools** follow the same rule. A folder can only be added to a workspace through Windows' own folder dialog, and the UI gets its ID and name, never its path. Window layouts, volume and brightness are fixed lists of direct Windows calls; a window's handle is checked against the open windows before it is moved. Only emoji can be sent as text to paste; saved texts are pasted by ID. Paths copied from the actions menu go from the backend straight to the clipboard.
+
 **Clipboard history** is off by default. The UI receives IDs, short previews and thumbnails; full contents stay in the backend. Copies marked private by their program are never read. When an item is pasted, DeskPilot presses Ctrl+V only after the window the user came from is in front again. See [PRIVACY.md](PRIVACY.md) for what is stored.
 
 ### 3. Strongly Typed Domain IPC Boundaries

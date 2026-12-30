@@ -76,6 +76,12 @@ pub struct Settings {
     /// Offer to search the web from the quick launcher.
     pub web_search: bool,
     pub search_engine: SearchEngine,
+    /// Words that open several apps at once in the quick launcher.
+    pub workspaces: bool,
+    /// Convert units in the quick launcher.
+    pub conversions: bool,
+    /// Window layouts, emoji, timers, notes, QR codes, volume, time and passwords.
+    pub quick_tools: bool,
 }
 
 /// A program chosen under "Never remember from".
@@ -115,6 +121,9 @@ impl Default for Settings {
             pc_commands: true,
             web_search: true,
             search_engine: SearchEngine::default(),
+            workspaces: true,
+            conversions: true,
+            quick_tools: true,
         }
     }
 }
@@ -182,6 +191,15 @@ pub fn settings_from_json(value: &Value) -> Settings {
         .and_then(|v| serde_json::from_value::<SearchEngine>(v.clone()).ok())
     {
         s.search_engine = engine;
+    }
+    if let Some(b) = obj.get("workspaces").and_then(Value::as_bool) {
+        s.workspaces = b;
+    }
+    if let Some(b) = obj.get("conversions").and_then(Value::as_bool) {
+        s.conversions = b;
+    }
+    if let Some(b) = obj.get("quickTools").and_then(Value::as_bool) {
+        s.quick_tools = b;
     }
     s
 }

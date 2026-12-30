@@ -6,14 +6,16 @@
 //! from the UI, and no command interpreter is involved.
 
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED};
+use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HWND};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Threading::GetProcessId;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     AssocIsDangerous, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music,
-    FOLDERID_Pictures, FOLDERID_Videos, ILFree, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI,
+    FOLDERID_Pictures, FOLDERID_Videos, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS,
+    FileOpenDialog, IFileOpenDialog, ILFree, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI,
     SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, SHGetKnownFolderPath,
-    SHOpenFolderAndSelectItems, SHParseDisplayName, ShellExecuteExW,
+    SHOpenFolderAndSelectItems, SHParseDisplayName, SIGDN_FILESYSPATH, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{GUID, HRESULT, HSTRING, PCWSTR, w};
@@ -112,6 +114,35 @@ pub fn show_in_folder(path: &Path) -> Result<(), DomainError> {
     })
     .map_err(|_| {
         DomainError::OperationFailed("Windows couldn't show this item in its folder.".to_string())
+    })
+}
+
+/// Lets the user pick a folder in Windows' own dialog. `None` when they cancel.
+pub fn pick_folder(window: usize) -> Result<Option<PathBuf>, DomainError> {
+    on_com_thread("deskpilot-pick-folder", move || {
+        // SAFETY: documented COM calls on a thread with COM initialized. `window` is DeskPilot's
+        // own window; the dialog runs its own message loop until it closes.
+        let picked = unsafe {
+            CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
+                .and_then(|dialog| {
+                    dialog.SetOptions(
+                        dialog.GetOptions()?
+                            | FOS_PICKFOLDERS
+                            | FOS_FORCEFILESYSTEM
+                            | FOS_PATHMUSTEXIST,
+                    )?;
+                    dialog.Show(Some(HWND(window as *mut _)))?;
+                    dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)
+                })
+        };
+        match picked {
+            Ok(path) => Ok(take_pwstr(path).map(PathBuf::from)),
+            Err(e) if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => Ok(None),
+            Err(e) => Err(format!("{:#010x}", e.code().0)),
+        }
+    })
+    .map_err(|_| {
+        DomainError::OperationFailed("Windows couldn't show the folder dialog.".to_string())
     })
 }
 

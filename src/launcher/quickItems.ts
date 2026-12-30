@@ -1,0 +1,328 @@
+/**
+ * The rows of workspaces, saved text, conversions and the quick tools, and the words that show
+ * them. Pure: what the PC knows (levels, timers, the window to move) is passed in.
+ */
+import { foldText } from '../components/appSearch';
+import type {
+  LevelId,
+  LevelsDto,
+  NoteDto,
+  OpenWindowDto,
+  PcFactsDto,
+  SnippetDto,
+  TimerDto,
+  WorkspaceDto,
+} from '../lib/ipc';
+import { formatLocale, getLanguage, localizeQuantity, t } from '../lib/i18n';
+import { convert } from './convert';
+import { emojiQuery, searchEmoji, type Emoji, type EmojiList } from './emoji';
+import type { LauncherGroup } from './LauncherApp';
+import { dateAnswer, passwordOf, passwordQuery, worldClock } from './timeTools';
+import { formatDuration, parseTimer } from './timers';
+import { matchLayouts, type WindowLayout } from './windowLayouts';
+
+/** An answer that Enter copies. */
+export interface Answer {
+  id: string;
+  icon: string;
+  name: string;
+  meta: string;
+  copy: string;
+  /** Copied so that clipboard histories don't remember it. */
+  isPrivate?: boolean;
+}
+
+export type QuickItem =
+  | { kind: 'workspace'; workspace: WorkspaceDto }
+  | { kind: 'snippet'; snippet: SnippetDto }
+  | { kind: 'answer'; answer: Answer }
+  | { kind: 'layout'; layout: WindowLayout; window: OpenWindowDto }
+  | { kind: 'emoji'; emoji: Emoji }
+  /** `seconds` is null for the row that explains how to start one. */
+  | { kind: 'timer-start'; seconds: number | null; label: string }
+  | { kind: 'timer'; timer: TimerDto }
+  | { kind: 'note-add'; text: string }
+  | { kind: 'note'; note: NoteDto }
+  /** `value` is undefined until it was read; `target` is the value typed, if any. */
+  | { kind: 'level'; level: LevelId; value: number | null | undefined; target?: number }
+  /** Shows a QR code: of `text`, or of the copied link when it is empty. */
+  | { kind: 'qr'; text: string };
+
+export interface QuickTools {
+  workspaces?: WorkspaceDto[];
+  snippets?: SnippetDto[];
+  conversions?: boolean;
+  quickTools?: boolean;
+  notes?: NoteDto[];
+  timers?: TimerDto[];
+  /** The window the user came from. */
+  previousWindow?: OpenWindowDto | null;
+  /** Undefined until they were read. */
+  levels?: LevelsDto;
+  facts?: PcFactsDto;
+  emoji?: EmojiList;
+  now?: number;
+}
+
+const MAX_NOTES = 20;
+const MAX_PARTIAL = 3;
+
+export const QUICK_ICONS = {
+  convert: 'M5 9h13l-3-3M19 15H6l3 3',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+  calendar: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4',
+  key: 'M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l8-8M16 7l3 3',
+  battery: 'M3 8h15v8H3zM21 11v2M6 11v2M9 11v2',
+  drive: 'M4 5h16v14H4zM4 14h16M16 16.5h1',
+  network: 'M4 10a12 12 0 0 1 16 0M7 13.5a7 7 0 0 1 10 0M12 18h.01',
+};
+
+/** The query is the word or name of an item, or the start of one. */
+function byWord<T extends { word: string; name: string }>(list: T[], q: string): { exact: T[]; partial: T[] } {
+  const exact = list.filter((i) => i.word === q || foldText(i.name) === q);
+  const partial = list
+    .filter((i) => !exact.includes(i))
+    .filter((i) => i.word.startsWith(q) || ` ${foldText(i.name)}`.includes(` ${q}`))
+    .slice(0, MAX_PARTIAL);
+  return { exact, partial };
+}
+
+/** The volume or brightness asked for, as in "volume 40". */
+function levelQuery(q: string): { level: LevelId; target?: number } | null {
+  const match = /^(volume|vol|son|brightness|luminosite)(?:\s+(\d{1,3})\s*%?)?$/.exec(q);
+  if (!match) return null;
+  const level = /^(volume|vol|son)$/.test(match[1]) ? 'volume' : 'brightness';
+  return { level, target: match[2] ? Math.min(100, Number(match[2])) : undefined };
+}
+
+const FACT_WORDS: Record<'battery' | 'space' | 'ip', string[]> = {
+  battery: ['battery', 'batterie'],
+  space: ['space', 'disk space', 'free space', 'espace', 'espace disque'],
+  ip: ['ip', 'ip address', 'adresse ip', 'my ip', 'mon ip'],
+};
+
+/** Whether the answer needs something that takes a moment to read. */
+export function needsLevels(query: string): boolean {
+  return levelQuery(foldText(query.trim())) !== null;
+}
+
+export function needsFacts(query: string): boolean {
+  return factQuery(foldText(query.trim())) !== null;
+}
+
+function factQuery(q: string): keyof typeof FACT_WORDS | null {
+  const keys = Object.keys(FACT_WORDS) as (keyof typeof FACT_WORDS)[];
+  return keys.find((key) => FACT_WORDS[key].includes(q)) ?? null;
+}
+
+function formatSpace(bytes: number): string {
+  const gb = bytes / 1024 ** 3;
+  return localizeQuantity(gb >= 1024 ? `${(gb / 1024).toFixed(1)} TB` : `${gb >= 10 ? Math.round(gb) : gb.toFixed(1)} GB`);
+}
+
+/** What was asked first, then the other answers about this PC. */
+function factAnswers(facts: PcFactsDto, asked: keyof typeof FACT_WORDS): Answer[] {
+  const { battery } = facts;
+  const percent = battery ? localizeQuantity(`${battery.percent}%`) : '';
+  const batteryText = !battery
+    ? t('This PC has no battery')
+    : battery.pluggedIn
+      ? battery.percent === 100
+        ? t('{0}, fully charged', percent)
+        : t('{0}, plugged in', percent)
+      : battery.minutesLeft
+        ? t('{0}, about {1} left', percent, formatDuration(Math.round(battery.minutesLeft / 5) * 300))
+        : t('{0}, on battery', percent);
+  const answers = {
+    battery: [{ id: 'battery', icon: QUICK_ICONS.battery, name: batteryText, meta: t('Battery'), copy: batteryText }],
+    space: facts.drives.map((d) => {
+      const name = t('{0} free on {1}', formatSpace(d.availableBytes), d.drive);
+      return { id: `space-${d.drive}`, icon: QUICK_ICONS.drive, name, meta: t('Out of {0}', formatSpace(d.totalBytes)), copy: name };
+    }),
+    ip: [
+      {
+        id: 'ip',
+        icon: QUICK_ICONS.network,
+        name: facts.networkAddress ?? t('Not connected to a network'),
+        meta: t('IP address on your network'),
+        copy: facts.networkAddress ?? '',
+      },
+    ],
+  };
+  const others = (Object.keys(answers) as (keyof typeof answers)[]).filter((key) => key !== asked);
+  return [...answers[asked], ...others.flatMap((key) => answers[key])];
+}
+
+/** "Today, 11:20", "Yesterday", a weekday, or a date. */
+export function noteTime(createdAtMs: number, now: number): string {
+  const date = new Date(createdAtMs);
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const daysAgo = Math.ceil((midnight.getTime() - createdAtMs) / 86400000);
+  const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+  if (daysAgo <= 0) {
+    return t('Today, {0}', new Intl.DateTimeFormat(formatLocale(), { timeStyle: 'short' }).format(date));
+  }
+  if (daysAgo === 1) return t('Yesterday');
+  if (daysAgo < 7) return capitalize(new Intl.DateTimeFormat(getLanguage(), { weekday: 'long' }).format(date));
+  return new Intl.DateTimeFormat(getLanguage(), { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+}
+
+/** Words after "note" ("" for just the word), or null for other queries. */
+function noteQuery(query: string): string | null {
+  const match = /^notes?(?:\s+([\s\S]*))?$/i.exec(query.trim());
+  return match ? (match[1] ?? '').trim() : null;
+}
+
+/** Text after "qr", or null for other queries. */
+function qrQuery(query: string): string | null {
+  const match = /^qr(?: code)?(?:\s+(.*))?$/i.exec(query.trim());
+  return match ? (match[1] ?? '').trim() : null;
+}
+
+export interface QuickGroups {
+  /** These alone, as for ":happy". */
+  only?: LauncherGroup;
+  /** The query can hardly mean anything else. */
+  first: LauncherGroup[];
+  /** The query may also be the start of an app's name. */
+  afterApps: LauncherGroup[];
+}
+
+export function quickGroups(query: string, tools: QuickTools): QuickGroups {
+  const q = foldText(query.trim()).replace(/\s+/g, ' ');
+  const now = tools.now ?? Date.now();
+  const first: LauncherGroup[] = [];
+  const afterApps: LauncherGroup[] = [];
+
+  const emoji = tools.quickTools ? emojiQuery(query) : null;
+  if (emoji !== null) {
+    const found = tools.emoji ? searchEmoji(tools.emoji, emoji) : [];
+    return {
+      only: { label: t('Emoji'), columns: 7, items: found.map((e) => ({ kind: 'emoji', emoji: e })) },
+      first,
+      afterApps,
+    };
+  }
+
+  const converted = tools.conversions ? convert(query) : null;
+  if (converted) {
+    const [main, ...also] = converted.map((c) => ({
+      kind: 'answer' as const,
+      answer: { id: `convert-${c.id}`, icon: QUICK_ICONS.convert, name: c.text, meta: c.from, copy: c.copy },
+    }));
+    first.push({ label: t('Conversion'), items: [main] });
+    if (also.length) first.push({ label: t('Also'), items: also });
+  }
+
+  // The user's own words, chosen to be typed in full.
+  const workspaces = byWord(tools.workspaces ?? [], q);
+  const snippets = byWord(tools.snippets ?? [], q);
+  const workspaceGroup: LauncherGroup = {
+    label: t('Workspaces'),
+    items: [...workspaces.exact, ...workspaces.partial].map((workspace) => ({ kind: 'workspace', workspace })),
+  };
+  const snippetGroup: LauncherGroup = {
+    label: t('Saved text'),
+    items: [...snippets.exact, ...snippets.partial].map((snippet) => ({ kind: 'snippet', snippet })),
+  };
+  if (workspaceGroup.items.length) (workspaces.exact.length ? first : afterApps).push(workspaceGroup);
+  if (snippetGroup.items.length) (snippets.exact.length ? first : afterApps).push(snippetGroup);
+  if (!tools.quickTools) return { first, afterApps };
+
+  const answer = (label: string, a: Answer): LauncherGroup => ({ label, items: [{ kind: 'answer', answer: a }] });
+  const clock = worldClock(query, new Date(now));
+  if (clock) first.push(answer(t('World clock'), { id: 'clock', icon: QUICK_ICONS.clock, ...clock, copy: clock.name }));
+  const date = dateAnswer(query, new Date(now));
+  if (date) first.push(answer(t('Date'), { id: 'date', icon: QUICK_ICONS.calendar, ...date, copy: date.name }));
+
+  const password = passwordQuery(query);
+  if (password) {
+    const text = passwordOf(password.length);
+    (password.typed ? first : afterApps).push(
+      answer(t('New password'), {
+        id: 'password',
+        icon: QUICK_ICONS.key,
+        name: text,
+        meta: t('{0} characters, made on this PC', password.length),
+        copy: text,
+        isPrivate: true,
+      })
+    );
+  }
+
+  const timer = parseTimer(query);
+  if (timer) {
+    const running = (tools.timers ?? []).filter((r) => !r.rung);
+    const target = timer.seconds === null ? afterApps : first;
+    target.push({ label: t('Timer'), items: [{ kind: 'timer-start', seconds: timer.seconds, label: timer.label }] });
+    if (running.length) target.push({ label: t('Running'), items: running.map((r) => ({ kind: 'timer', timer: r })) });
+  }
+
+  const note = noteQuery(query);
+  if (note !== null) {
+    const target = note ? first : afterApps;
+    if (note) target.push({ label: t('Notes'), items: [{ kind: 'note-add', text: note }] });
+    const notes = (tools.notes ?? []).slice(0, MAX_NOTES);
+    if (notes.length) target.push({ label: t('Your notes'), items: notes.map((n) => ({ kind: 'note', note: n })) });
+    else if (!note) target.push({ label: t('Notes'), items: [{ kind: 'note-add', text: '' }] });
+  }
+
+  const level = levelQuery(q);
+  if (level) {
+    const ids: LevelId[] = level.level === 'volume' ? ['volume', 'brightness'] : ['brightness', 'volume'];
+    (level.target === undefined ? afterApps : first).push({
+      label: t('Controls'),
+      items: ids.map((id) => ({
+        kind: 'level',
+        level: id,
+        value: tools.levels?.[id],
+        target: id === level.level ? level.target : undefined,
+      })),
+    });
+  }
+
+  const fact = factQuery(q);
+  if (fact && tools.facts) {
+    afterApps.push({ label: t('This PC'), items: factAnswers(tools.facts, fact).map((a) => ({ kind: 'answer', answer: a })) });
+  }
+
+  const layouts = tools.previousWindow ? matchLayouts(query) : null;
+  if (layouts && tools.previousWindow) {
+    const window = tools.previousWindow;
+    afterApps.push({
+      label: t('Move “{0}”', window.title),
+      columns: 4,
+      items: layouts.map((layout) => ({ kind: 'layout', layout, window })),
+    });
+  }
+
+  const qr = qrQuery(query);
+  if (qr !== null) (qr ? first : afterApps).push({ label: t('Link to phone'), items: [{ kind: 'qr', text: qr }] });
+  return { first, afterApps };
+}
+
+export function quickItemKey(item: QuickItem): string {
+  switch (item.kind) {
+    case 'workspace':
+      return item.workspace.id;
+    case 'snippet':
+      return item.snippet.id;
+    case 'answer':
+      return item.answer.id;
+    case 'layout':
+      return `layout-${item.layout.id}`;
+    case 'emoji':
+      return `emoji-${item.emoji.char}`;
+    case 'timer':
+      return item.timer.id;
+    case 'note':
+      return item.note.id;
+    case 'level':
+      return item.level;
+    case 'timer-start':
+    case 'note-add':
+    case 'qr':
+      return item.kind;
+  }
+}

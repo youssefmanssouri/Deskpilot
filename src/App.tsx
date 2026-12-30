@@ -105,7 +105,7 @@ function AppContent() {
   // The quick launcher asks the main window to show a view or a specific app.
   useEffect(() => {
     return onTauriEvent<NavigateRequestDto>(NAVIGATE_EVENT, (req) => {
-      const views: CatalogView[] = ['home', 'applications', 'processes', 'system'];
+      const views: CatalogView[] = ['home', 'applications', 'processes', 'system', 'settings'];
       if (!views.includes(req.view)) return;
       setActiveView(req.view);
       if (req.applicationId) {

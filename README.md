@@ -129,6 +129,17 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - Clipboard history (optional, off until you turn it on): type `clip` to find the last 50 texts and pictures you copied and press `Enter` to paste one into the app you came from. `Ctrl+P` keeps an item after a restart, `Delete` removes it.
 - PC commands: type `pc`, or for example `lock`, to lock, sleep, restart, shut down, sign out, mute or empty the recycle bin. Commands that close apps or delete something ask first.
 - Web search: when nothing on the PC matches, `Enter` searches the web in your browser. `yt cats` searches YouTube directly; `g`, `map`, `w` and `gh` do the same for Google, Google Maps, Wikipedia and GitHub.
+- Actions: `Tab` lists everything you can do with a result: run as administrator, show in its folder, copy the file or its path, pin, hide and more.
+- Workspaces: save a word such as `work` in Settings, and typing it opens all the apps and folders you chose. Apps that are already open are not opened twice.
+- Saved text: type its word, such as `mail`, to paste your email address, a reply or any other text.
+- Conversions: `10 km in miles`, `70 kg in lb`, `30 °C in °F`, `2 GB in MB`, `90 min in hours`. Offline, so no currencies.
+- Window layouts: `left`, `right`, `top`, `bottom`, `centre`, `full`, `left third`, `right third` or `next screen` move the window you came from; `move` shows them all.
+- Emoji: `:happy` finds emoji by name, `Enter` pastes one.
+- Timers: `timer 10 min tea` rings in a small window with Pip, while DeskPilot is running.
+- Notes: `note buy a birthday card` saves a note, `note` lists them.
+- Link to phone: `qr` shows the last link you copied as a QR code, drawn on your PC.
+- Volume and brightness: `volume 40`, `brightness 75`. Brightness works on most laptops and on external screens that let Windows control it.
+- Answers: `battery`, `space`, `ip`, `time in tokyo`, `days until 14 july`, `today + 45 days`, and `password 20` for a new password.
 - Arrow keys to navigate, `Enter` to open, `Ctrl+Enter` to inspect an app in DeskPilot, `Ctrl+Shift+Enter` to run an app as administrator (Windows asks for permission; not available for Store apps), `Esc` to clear the query or close.
 
 ### Processes: strictly read-only monitor

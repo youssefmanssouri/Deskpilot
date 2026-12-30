@@ -10,7 +10,7 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const [exe, outDir = 'screenshots'] = process.argv.slice(2);
@@ -84,9 +84,8 @@ async function waitForIcons(page, quietMs = 2500, maxMs = 45_000) {
   return last;
 }
 
-async function shot(page, name) {
-  const icons = await waitForIcons(page);
-  console.log(`${name}: ${icons} real icons on screen`);
+async function shot(page, name, { atOnce = false } = {}) {
+  if (!atOnce) console.log(`${name}: ${await waitForIcons(page)} real icons on screen`);
   const path = join(outDir, name);
   // Capture through CDP so the 2x device scale from `prepare` is kept (Playwright's own
   // screenshot of a connected WebView2 page renders at 1x).
@@ -155,6 +154,36 @@ const pressShortcut = () => powershell(`
   foreach ($key in 0x11, 0x12, 0x20) { $keys::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
   foreach ($key in 0x20, 0x12, 0x11) { $keys::keybd_event($key, 0, 2, [UIntPtr]::Zero) }`);
 
+/**
+ * Switches to a window with the launcher open, as a user does, and opens the launcher again over
+ * it. Windows may refuse to bring a window to the front for a program that is not in front itself.
+ */
+async function openLauncherOver(launcher, target) {
+  const { call, expect } = toolsFor(launcher);
+  const front = async () => (await call('list_open_windows')).value[0]?.title;
+  pressShortcut();
+  await sleep(1200);
+  await call('switch_to_window', { windowId: target.id });
+  await sleep(1000);
+  expect((await call('list_open_windows')).value[0]?.id === target.id, 'switching from the open launcher', await front());
+  pressShortcut();
+  await sleep(1200);
+  const previous = (await call('get_previous_window')).value;
+  expect(previous?.id === target.id, 'the launcher knows which window the user was in', previous);
+}
+
+/** What Notepad shows and which window is in front, to tell a failed paste from a failed save. */
+const notepadState = () => powershell(`[Console]::OutputEncoding = [Text.Encoding]::UTF8
+  $api = Add-Type -Name Text -Namespace Pad -PassThru -MemberDefinition '
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr size, System.Text.StringBuilder text);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+  $pad = (Get-Process notepad | Where-Object { $_.MainWindowTitle -like '*Paste here*' } | Select-Object -First 1)
+  $text = New-Object System.Text.StringBuilder 2000
+  [void]$api::SendMessage($api::FindWindowEx($pad.MainWindowHandle, [IntPtr]::Zero, 'Edit', $null), 13, [IntPtr]2000, $text)
+  $front = Get-Process | Where-Object { $_.MainWindowHandle -eq $api::GetForegroundWindow() } | Select-Object -First 1
+  "shows <$text>; title <$($pad.MainWindowTitle)>; in front <$($front.ProcessName) $($front.MainWindowTitle)>; clipboard <$(Get-Clipboard -Raw)>"`).trim();
+
 /** Uses clipboard history, PC commands and web search for real. */
 async function checkLauncherTools(launcher) {
   const { call, expect, windowNamed } = toolsFor(launcher);
@@ -215,13 +244,11 @@ async function checkLauncherTools(launcher) {
   if (files[0]) await call('open_file', { fileId: files[0].id });
   else spawn('notepad.exe', [target], { detached: true, stdio: 'ignore' }).unref();
   const notepad = await windowNamed(/Paste here/);
-  await call('switch_to_window', { windowId: notepad.id });
-  await sleep(1000);
-  pressShortcut();
-  await sleep(1500);
+  await openLauncherOver(launcher, notepad);
   const pasted = await call('paste_clip', { clipId: text.id });
   expect(pasted.value === true, 'pasting into the previous window', pasted);
   await sleep(1000);
+  console.log('after pasting:', notepadState());
   powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('^s')`);
   await sleep(1500);
   const saved = readFileSync(target, 'utf8');
@@ -321,6 +348,219 @@ async function checkLauncherFeatures(launcher) {
   } else {
     console.log('administrator start not checked: 7-Zip is not on this machine');
   }
+}
+
+/** Left, top, right and bottom of a window's visible part, and the usable part of the screen. */
+const windowPlace = (title) => JSON.parse(powershell(`${FORMS}
+  $api = Add-Type -Name Api -Namespace Place -PassThru -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr window, int attribute, int[] rect, int size);'
+  $window = (Get-Process | Where-Object { $_.MainWindowTitle -like '*${title}*' } | Select-Object -First 1).MainWindowHandle
+  $rect = New-Object 'int[]' 4
+  [void]$api::DwmGetWindowAttribute($window, 9, $rect, 16)
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  @{ window = @($rect | ForEach-Object { $_ }); screen = @($screen.Left, $screen.Top, $screen.Right, $screen.Bottom) } | ConvertTo-Json -Compress`));
+
+/** A picture of the whole screen, as the user sees it. */
+const photographScreen = (name) => powershell(`${FORMS}
+  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+  [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+  $picture.Save('${resolve(outDir, name)}')`);
+
+/** Uses saved text, workspaces, notes, timers, window layouts and the other quick tools for real. */
+async function checkQuickTools(browser, launcher) {
+  const { call, expect, windowNamed } = toolsFor(launcher);
+  const good = async (what, cmd, args) => {
+    const result = await call(cmd, args);
+    expect(!result.error, what, result);
+    return result.value;
+  };
+  const refused = async (what, code, cmd, args) => {
+    const result = await call(cmd, args);
+    expect(result.error?.code === code, what, result);
+  };
+  const clipboard = () => powershell('[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard -Raw').trim();
+  /** Opens the launcher over Notepad with the real shortcut, as a user would. */
+  const fromNotepad = async () => {
+    const notepad = await windowNamed(/Paste here/);
+    await openLauncherOver(launcher, notepad);
+    return notepad;
+  };
+
+  // Saved text and emoji, pasted into Notepad.
+  const target = join(documents, 'Paste here.txt');
+  let items = await good('saving a text', 'save_snippet', { id: null, word: 'Mail', name: 'My email address', text: 'hello@example.com' });
+  expect(items.snippets[0].word === 'mail', 'its word is saved in lower case', items);
+  await refused('a word is used once', 'INVALID_INPUT', 'save_snippet', { id: null, word: 'mail', name: 'Again', text: 'x' });
+  await fromNotepad();
+  await good('pasting a saved text', 'paste_snippet', { id: items.snippets[0].id });
+  await sleep(700);
+  await fromNotepad();
+  await good('pasting an emoji', 'paste_emoji', { emoji: '🥳' });
+  await sleep(700);
+  await refused('only emoji are pasted as emoji', 'INVALID_INPUT', 'paste_emoji', { emoji: 'calc.exe' });
+  powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('^s')`);
+  await sleep(1200);
+  const saved = readFileSync(target, 'utf8');
+  expect(saved.includes('hello@example.com🥳'), 'both arrived in Notepad', saved);
+
+  // Window layouts.
+  const notepad = await fromNotepad();
+  const move = (layout) => good(`moving a window: ${layout}`, 'move_window', { windowId: notepad.id, layout });
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2);
+  for (const [layout, wanted] of [
+    ['left', ([l, t, r, b]) => [l, t, l + Math.floor((r - l) / 2), b]],
+    ['bottom', ([l, t, r, b]) => [l, t + Math.floor((b - t) / 2), r, b]],
+    ['right-third', ([l, t, r, b]) => [r - Math.floor((r - l) / 3), t, r, b]],
+  ]) {
+    await move(layout);
+    await sleep(500);
+    const place = windowPlace('Paste here');
+    expect(near(place.window, wanted(place.screen)), `the window is there: ${layout}`, place);
+  }
+  await move('center');
+  await move('full');
+  await move('left');
+  await refused('there is no other screen', 'UNAVAILABLE', 'move_window', { windowId: notepad.id, layout: 'next-screen' });
+  await refused('an unknown layout is refused', 'INVALID_INPUT', 'move_window', { windowId: notepad.id, layout: 'away' });
+
+  // Copies.
+  const { value: files } = await call('search_files', { query: 'budget 2026' });
+  await good('copying the path of a file', 'copy_file_path', { fileId: files[0].id });
+  expect(clipboard() === join(documents, 'Budget 2026.txt'), 'the path is on the clipboard', clipboard());
+  await good('copying a file', 'copy_file', { fileId: files[0].id });
+  const dropped = powershell('(Get-Clipboard -Format FileDropList).FullName').trim();
+  expect(dropped === join(documents, 'Budget 2026.txt'), 'the file itself is on the clipboard', dropped);
+  const { value: apps } = await call('list_applications');
+  const app = apps.find((a) => /^(7-Zip File Manager|Notepad\+\+|Google Chrome)$/.test(a.displayName) && a.availability === 'Available');
+  expect(app, 'an app to test with', apps.length);
+  await good('copying the path of an app', 'copy_app_path', { applicationId: app.id });
+  expect(existsSync(clipboard()), 'it is a program', clipboard());
+  await good('showing an app in its folder', 'show_app_in_folder', { applicationId: app.id });
+
+  // A new password stays out of clipboard histories, ours included.
+  await call('set_clipboard_history', { enabled: true });
+  await good('copying a password', 'copy_private_text', { text: 'vK7#mTq2' });
+  await sleep(1200);
+  expect(clipboard() === 'vK7#mTq2', 'the password can be pasted', clipboard());
+  expect((await call('list_clips')).value.length === 0, 'the password is not remembered', (await call('list_clips')).value);
+  await call('set_clipboard_history', { enabled: false });
+  expect((await good('looking for a link', 'get_copied_link')) === null, 'other text is not read as a link', '');
+  copyText('https://deskpilot.youssefmanssouri.site/');
+  const link = await good('reading the copied link', 'get_copied_link');
+  expect(link === 'https://deskpilot.youssefmanssouri.site/', 'the link was read', link);
+
+  // Workspace: one app, and one folder chosen in Windows' own dialog.
+  // From the open launcher to the Settings page, as a user gets there, so the dialog has the keyboard.
+  pressShortcut();
+  await sleep(1200);
+  await good('opening Settings from the launcher', 'show_main_window', { view: 'settings', applicationId: null });
+  await sleep(1500);
+  let picked;
+  const picking = call('pick_workspace_folder').then((result) => (picked = result));
+  await sleep(2500);
+  powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('${documents.replace(/[+^%~(){}[\]]/g, '{$&}')}')`);
+  await sleep(800);
+  photographScreen('real_screen_folder.png');
+  // The first Enter may only open the folder in the dialog; the next one chooses it.
+  for (let i = 0; i < 3 && !picked; i++) {
+    powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')`);
+    await Promise.race([picking, sleep(2000)]);
+  }
+  picked ??= { error: 'the dialog is still open' };
+  expect(picked.value?.name === 'Work' && !JSON.stringify(picked).includes('Documents'), 'picking a folder', picked);
+  items = await good('saving a workspace', 'save_workspace', { id: null, word: 'work', name: 'Work', itemIds: [app.id, picked.value.id] });
+  const { id } = items.workspaces[0];
+  await good('opening its app', 'open_workspace_item', { id, index: 0 });
+  let again = false;
+  for (let i = 0; i < 20 && !again; i++) {
+    await sleep(1000);
+    again = await good('opening its app again', 'open_workspace_item', { id, index: 0 });
+  }
+  expect(again === true, 'an open app is not opened twice', app.displayName);
+  await good('opening its folder', 'open_workspace_item', { id, index: 1 });
+  await windowNamed(/^Work\b/);
+  await refused('a path is not accepted', 'NOT_FOUND', 'save_workspace', { id: null, word: 'bad', name: 'Bad', itemIds: ['C:\\Windows'] });
+
+  // Notes, and everything on disk.
+  await good('saving a note', 'add_note', { text: 'Printer code is on the shelf' });
+  const stored = readFileSync(join(process.env.LOCALAPPDATA, 'com.deskpilot.app', 'launcher-items.json'), 'utf8');
+  expect(['mail', 'work', 'Printer code'].every((w) => stored.includes(w)), 'everything is saved on this PC', stored);
+
+  // Volume, brightness and answers. Virtual machines have no speakers or screen to adjust.
+  const levels = await good('reading volume and brightness', 'get_levels');
+  console.log('levels:', JSON.stringify(levels));
+  for (const level of ['volume', 'brightness']) {
+    const result = await call('set_level', { level, percent: 40 });
+    if (levels[level] === null) expect(result.error?.code === 'UNAVAILABLE', `${level} is not there`, result);
+    else expect((await call('get_levels')).value[level] === 40, `${level} is set`, result);
+  }
+  const facts = await good('answers about this PC', 'get_pc_facts');
+  expect(facts.drives.some((d) => d.drive === 'C:' && d.availableBytes > 0), 'free space', facts);
+  expect(/^\d+\.\d+\.\d+\.\d+$/.test(facts.networkAddress), 'network address', facts);
+
+  // A timer rings in its own window, which closes when it is answered.
+  await good('starting a timer', 'start_timer', { seconds: 2, label: 'tea' });
+  const timerPage = () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('window=timer'));
+  for (let i = 0; i < 40 && !timerPage(); i++) await sleep(250);
+  const page = timerPage();
+  expect(page, 'the timer window opens', '');
+  await page.getByText('Tea is ready to land!').waitFor({ timeout: 10_000 });
+  await sleep(500);
+  await shot(page, 'real_timer.png');
+  photographScreen('real_screen_timer.png');
+  await page.getByRole('button', { name: '5 more minutes' }).click();
+  for (let i = 0; i < 20 && timerPage(); i++) await sleep(250);
+  expect(!timerPage(), 'the timer window closes', '');
+  const running = await good('listing timers', 'list_timers');
+  expect(running.length === 1 && !running[0].rung && running[0].seconds === 300, 'the timer runs again', running);
+  await good('stopping it', 'remove_timer', { id: running[0].id });
+}
+
+/** Pictures of the quick tools with what the checks above saved. */
+async function showQuickTools(launcher, input) {
+  const { call } = toolsFor(launcher);
+  const { value: apps } = await call('list_applications');
+  const byName = (name) => apps.find((a) => a.displayName === name && a.availability === 'Available')?.id;
+  const { value: items } = await call('get_launcher_items');
+  const [workspace] = items.workspaces;
+  const wanted = ['Visual Studio Code', 'Google Chrome', '7-Zip File Manager'].map(byName).filter(Boolean);
+  const folder = workspace.items.find((i) => i.kind === 'folder');
+  await call('save_workspace', { id: workspace.id, word: 'work', name: 'Work', itemIds: [...wanted, folder.id] });
+  await call('save_snippet', { id: null, word: 'thanks', name: 'Mail reply: thank you', text: 'Hi, thank you for your message. I will get back to you tomorrow.' });
+  await call('add_note', { text: 'Ask about the summer dates' });
+  await call('start_timer', { seconds: 1450, label: 'Stand up and stretch' });
+  await launcher.reload();
+  await input.waitFor({ timeout: 15_000 });
+  await sleep(1500);
+  const look = async (query, name, ...keys) => {
+    await input.fill(query);
+    await sleep(900);
+    for (const key of keys) await input.press(key);
+    if (keys.length) await sleep(300);
+    await shot(launcher, `real_quick_${name}.png`);
+  };
+  await look('chrome', 'actions', 'Tab');
+  await input.press('Escape');
+  await look('budget', 'actions_file', 'Tab');
+  await input.press('Escape');
+  await look('mail', 'saved_text');
+  await look('10 km in miles', 'convert');
+  await look('left', 'windows');
+  await look(':happy', 'emoji', 'ArrowRight', 'ArrowRight', 'ArrowDown');
+  await look('timer 10 min tea', 'timer');
+  await look('note buy a birthday card', 'notes');
+  await look('qr', 'phone');
+  await look('volume 40', 'volume');
+  await look('space', 'pc');
+  await look('time in tokyo', 'clock');
+  await look('days until 14 july', 'days');
+  await look('password 20', 'password');
+  await look('work', 'workspace');
+  await input.press('Enter');
+  await launcher.getByText('Work is taking off').waitFor({ timeout: 5000 });
+  await shot(launcher, 'real_quick_takeoff.png', { atOnce: true });
+  await launcher.getByText('Work is taking off').waitFor({ state: 'detached', timeout: 30_000 });
+  console.log('check passed: the workspace opened from the launcher');
 }
 
 let checksFailed = false;
@@ -542,6 +782,19 @@ try {
     try {
       await toolsFor(launcher).call('set_clipboard_history', { enabled: false });
       await checkLauncherTools(launcher);
+      await checkQuickTools(browser, launcher);
+    } catch (err) {
+      checksFailed = true;
+      console.error(err.message);
+    }
+    try {
+      await showQuickTools(launcher, input);
+      await main.getByRole('button', { name: 'Home', exact: true }).click();
+      await main.getByRole('button', { name: 'Settings', exact: true }).click();
+      await main.getByRole('button', { name: 'Edit work' }).click();
+      await main.locator('#settings-workspace-list').evaluate((el) => el.closest('section').scrollIntoView({ block: 'start' }));
+      await sleep(800);
+      await shot(main, 'real_settings_workspace.png');
     } catch (err) {
       checksFailed = true;
       console.error(err.message);

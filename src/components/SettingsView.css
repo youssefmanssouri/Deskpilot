@@ -311,3 +311,148 @@
 .settings-app-picker input {
   accent-color: var(--dp-accent-primary);
 }
+
+.settings-app-picker li button {
+  display: flex;
+  align-items: center;
+  gap: var(--dp-space-2);
+  width: 100%;
+  padding: 6px var(--dp-space-2);
+  border: 0;
+  border-radius: var(--dp-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--dp-font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-app-picker li button:hover {
+  background-color: var(--dp-surface-hover);
+}
+
+/* Editing a saved text or a workspace */
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-3);
+}
+
+.settings-form label,
+.settings-form-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--dp-font-size-sm);
+  font-weight: var(--dp-font-weight-semibold);
+}
+
+.settings-form-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--dp-space-3);
+}
+
+.settings-form input[type="text"],
+.settings-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid var(--dp-border-medium);
+  border-radius: var(--dp-radius-md);
+  background-color: var(--dp-surface-card);
+  color: var(--dp-text-primary);
+  font-family: var(--dp-font-sans);
+  font-size: var(--dp-font-size-sm);
+  font-weight: var(--dp-font-weight-regular);
+  resize: vertical;
+}
+
+.settings-form input:focus-visible,
+.settings-form textarea:focus-visible {
+  outline: 2px solid var(--dp-focus-ring);
+  outline-offset: 1px;
+}
+
+.settings-form-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dp-space-2);
+}
+
+.settings-form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--dp-space-2);
+}
+
+/* Remove stays apart from Save. */
+.settings-form-buttons > :first-child:nth-last-child(3) {
+  margin-right: auto;
+}
+
+.settings-workspace-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-workspace-items li {
+  display: flex;
+  align-items: center;
+  gap: var(--dp-space-3);
+  padding: 7px 10px;
+  border-radius: var(--dp-radius-md);
+  background-color: var(--dp-surface-subtle);
+}
+
+.settings-workspace-items li > span:not(.settings-item-icon) {
+  flex: 1;
+}
+
+.settings-workspace-items button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--dp-radius-sm);
+  background: none;
+  color: var(--dp-text-secondary);
+  cursor: pointer;
+}
+
+.settings-workspace-items button:hover {
+  background-color: var(--dp-surface-hover);
+}
+
+.settings-item-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: var(--dp-font-weight-bold);
+}
+
+/* Initials, for an app without an icon of its own. */
+span.settings-item-icon:not(.has-icon) {
+  background-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+}
+
+svg.settings-item-icon {
+  padding: 2px;
+  color: var(--dp-text-secondary);
+}
+
+.settings-one-line {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -9,7 +9,7 @@ use crate::core::web_search::{SearchEngine, search_url};
 use crate::error::{DomainError, IpcErrorDto};
 use tauri::{AppHandle, Manager, Runtime, State};
 
-fn switched_off() -> DomainError {
+pub(super) fn switched_off() -> DomainError {
     DomainError::PermissionDenied("This is switched off in Settings.".to_string())
 }
 
