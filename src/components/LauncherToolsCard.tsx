@@ -21,7 +21,7 @@ interface LauncherToolsCardProps {
 /** Switches of the launcher's optional tools. */
 export function LauncherToolsCard({ settings, busy, run, notice, error }: LauncherToolsCardProps) {
   const [choosing, setChoosing] = useState(false);
-  const { clipboardHistory, clipboardCount, clipboardKept, pcCommands, webSearch, searchEngine, workspaces, conversions, quickTools } = settings;
+  const { clipboardHistory, clipboardCount, clipboardKept, pcCommands, webSearch, searchEngine, workspaces, conversions, quickTools, bookmarks } = settings;
 
   const toggle = (id: string, label: string, help: string, on: boolean, change: () => void) => (
     <div className="settings-row">
@@ -128,6 +128,13 @@ export function LauncherToolsCard({ settings, busy, run, notice, error }: Launch
         </div>
       )}
       {toggle(
+        'bookmarks',
+        t('Browser bookmarks'),
+        t('Finds bookmarks of Chrome, Edge, Firefox, Brave and Vivaldi. They are read on this PC and never sent.'),
+        bookmarks,
+        () => void run(() => deskpilotApi.setBookmarks(!bookmarks))
+      )}
+      {toggle(
         'workspaces',
         t('Workspaces'),
         t('Type a word to open several apps at once.'),
@@ -144,7 +151,7 @@ export function LauncherToolsCard({ settings, busy, run, notice, error }: Launch
       {toggle(
         'quick-tools',
         t('Quick tools'),
-        t('Move windows, emoji, timers, notes, QR codes, volume, time and passwords. Everything stays on this PC.'),
+        t('Move windows, emoji, timers, reminders, focus, notes, music, QR codes, disk space, time and passwords. Everything stays on this PC.'),
         quickTools,
         () => void run(() => deskpilotApi.setQuickTools(!quickTools))
       )}

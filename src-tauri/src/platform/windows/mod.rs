@@ -35,7 +35,7 @@ pub use os_version::windows_is_french;
 pub use packaged_apps::{
     activate_packaged_app, enumerate_packaged_apps, extract_packaged_icon_rgba,
 };
-pub use power::run_pc_command;
+pub use power::{move_to_recycle_bin, recycle_bin_size, run_pc_command};
 pub use process_provider::{
     RawProcessCandidate, WindowsProcessProvider, filetime_ticks_to_iso8601,
 };

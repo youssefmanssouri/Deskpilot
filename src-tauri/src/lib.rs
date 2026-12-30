@@ -52,6 +52,7 @@ pub fn run() {
         .manage(FileSearchStore::new())
         .manage(ClipboardStore::new())
         .manage(LauncherItemsStore::in_memory())
+        .manage(crate::core::bookmarks::BookmarkStore::default())
         .manage(TimerStore::default())
         .manage(commands::timers::TimerClock::default())
         .manage(commands::clipboard::ClipboardWatch::default())
@@ -225,6 +226,13 @@ pub fn run() {
             commands::quick_tools::set_workspaces,
             commands::quick_tools::set_conversions,
             commands::quick_tools::set_quick_tools,
+            commands::bookmarks::refresh_bookmarks,
+            commands::bookmarks::search_bookmarks,
+            commands::bookmarks::open_bookmark,
+            commands::bookmarks::set_bookmarks,
+            commands::disk_space::get_disk_space,
+            commands::disk_space::recycle_files,
+            commands::disk_space::delete_temporary_files,
             commands::timers::list_timers,
             commands::timers::start_timer,
             commands::timers::remove_timer,

@@ -35,6 +35,11 @@ const base: SettingsDto = {
   workspaces: true,
   conversions: true,
   quickTools: true,
+  bookmarks: true,
+  appInstalls: true,
+  filePreviews: true,
+  pipOutfit: 'aviator',
+  tourDone: true,
 };
 
 const calls = (cmd: string) => vi.mocked(tauriCore.invoke).mock.calls.filter(([c]) => c === cmd);

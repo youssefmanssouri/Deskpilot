@@ -30,6 +30,9 @@ import type {
   SystemMetricsDto,
   TimerDto,
   WorkspaceItemDto,
+  BookmarkDto,
+  DiskSpaceDto,
+  SpaceDto,
   MusicAction,
   MusicDto,
   ReminderRepeat,
@@ -406,6 +409,37 @@ export const deskpilotApi = {
   /** With `focus`, a round clock is shown while it runs, and only one runs at a time. */
   startTimer(seconds: number, label: string, focus = false): Promise<TimerDto[]> {
     return invokeSafe<TimerDto[]>('start_timer', { seconds, label, focus });
+  },
+
+  /** Reads the bookmarks again if they changed. */
+  refreshBookmarks(): Promise<void> {
+    return invokeSafe<void>('refresh_bookmarks');
+  },
+
+  searchBookmarks(query: string): Promise<BookmarkDto[]> {
+    return invokeSafe<BookmarkDto[]>('search_bookmarks', { query });
+  },
+
+  openBookmark(id: string): Promise<void> {
+    return invokeSafe<void>('open_bookmark', { id });
+  },
+
+  setBookmarks(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_bookmarks', { enabled });
+  },
+
+  getDiskSpace(): Promise<DiskSpaceDto> {
+    return invokeSafe<DiskSpaceDto>('get_disk_space');
+  },
+
+  /** Moves files to the Recycle Bin. */
+  recycleFiles(fileIds: string[], confirmed: boolean): Promise<void> {
+    return invokeSafe<void>('recycle_files', { fileIds, confirmed });
+  },
+
+  /** Deletes old temporary files for good and returns what was freed. */
+  deleteTemporaryFiles(confirmed: boolean): Promise<SpaceDto> {
+    return invokeSafe<SpaceDto>('delete_temporary_files', { confirmed });
   },
 
   pauseTimer(id: string, paused: boolean): Promise<TimerDto[]> {

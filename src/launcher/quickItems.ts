@@ -4,6 +4,7 @@
  */
 import { foldText } from '../components/appSearch';
 import type {
+  DiskSpaceDto,
   LevelId,
   LevelsDto,
   MusicAction,
@@ -12,6 +13,7 @@ import type {
   PcFactsDto,
   ReminderDto,
   SiteDto,
+  SizedFileDto,
   SnippetDto,
   TimerDto,
   WorkspaceDto,
@@ -62,7 +64,13 @@ export type QuickItem =
   | { kind: 'on-top'; window: OpenWindowDto }
   /** Shows what is playing. */
   | { kind: 'music' }
-  | { kind: 'music-control'; action: MusicAction };
+  | { kind: 'music-control'; action: MusicAction }
+  /** Something that can be freed; `share` is its part of the biggest one. */
+  | { kind: 'space'; part: SpacePart; bytes: number; count: number; share: number }
+  /** Moves all old downloads to the Recycle Bin. */
+  | { kind: 'recycle-all'; files: SizedFileDto[] };
+
+export type SpacePart = 'recycle-bin' | 'downloads' | 'temporary';
 
 export interface QuickTools {
   workspaces?: WorkspaceDto[];
@@ -79,6 +87,7 @@ export interface QuickTools {
   /** Undefined until they were read. */
   levels?: LevelsDto;
   facts?: PcFactsDto;
+  space?: DiskSpaceDto;
   emoji?: EmojiList;
   now?: number;
 }
@@ -144,7 +153,46 @@ function factQuery(q: string): keyof typeof FACT_WORDS | null {
   return keys.find((key) => FACT_WORDS[key].includes(q)) ?? null;
 }
 
-function formatSpace(bytes: number): string {
+const CLEAN_WORDS = ['clean', 'clean up', 'cleanup', 'clean disk', 'free up space', 'nettoyer', 'nettoyage', 'faire de la place', 'liberer de l’espace', "liberer de l'espace"];
+const DOWNLOADS_WORDS = ['clean downloads', 'old downloads', 'nettoyer telechargements', 'anciens telechargements'];
+
+export function needsSpace(query: string): boolean {
+  const q = foldText(query.trim()).replace(/\s+/g, ' ');
+  return CLEAN_WORDS.includes(q) || DOWNLOADS_WORDS.includes(q);
+}
+
+const sumBytes = (files: SizedFileDto[]) => files.reduce((sum, f) => sum + f.bytes, 0);
+
+function spaceGroups(space: DiskSpaceDto, onlyDownloads: boolean): LauncherGroup[] {
+  const { recycleBin, temporary, oldDownloads, biggest } = space;
+  const fileRow = (file: SizedFileDto) => ({ kind: 'file' as const, file, bytes: file.bytes });
+  if (onlyDownloads) {
+    return [
+      {
+        label: t('Not changed for 3 months'),
+        items: oldDownloads.length ? [{ kind: 'recycle-all', files: oldDownloads }, ...oldDownloads.map(fileRow)] : [],
+      },
+    ];
+  }
+  const parts = [
+    { part: 'recycle-bin' as const, ...recycleBin },
+    { part: 'downloads' as const, bytes: sumBytes(oldDownloads), count: oldDownloads.length },
+    { part: 'temporary' as const, ...temporary },
+  ];
+  const most = Math.max(1, ...parts.map((p) => p.bytes));
+  const total = parts.reduce((sum, p) => sum + p.bytes, 0);
+  return [
+    {
+      label: t('{0} can be freed', formatSpace(total)),
+      items: parts.map((p) => ({ kind: 'space', share: p.bytes / most, ...p })),
+    },
+    { label: t('Biggest files'), items: biggest.map(fileRow) },
+  ];
+}
+
+export function formatSpace(bytes: number): string {
+  const mb = bytes / 1024 ** 2;
+  if (mb < 1000) return localizeQuantity(mb >= 1 || !bytes ? `${Math.round(mb)} MB` : `${Math.ceil(bytes / 1024)} KB`);
   const gb = bytes / 1024 ** 3;
   return localizeQuantity(gb >= 1024 ? `${(gb / 1024).toFixed(1)} TB` : `${gb >= 10 ? Math.round(gb) : gb.toFixed(1)} GB`);
 }
@@ -376,6 +424,10 @@ export function quickGroups(query: string, tools: QuickTools): QuickGroups {
     });
   }
 
+  if (needsSpace(q) && tools.space) {
+    first.push(...spaceGroups(tools.space, DOWNLOADS_WORDS.includes(q)).filter((g) => g.items.length));
+  }
+
   const fact = factQuery(q);
   if (fact && tools.facts) {
     afterApps.push({ label: t('This PC'), items: factAnswers(tools.facts, fact).map((a) => ({ kind: 'answer', answer: a })) });
@@ -418,6 +470,9 @@ export function quickItemKey(item: QuickItem): string {
       return item.site.id;
     case 'reminder':
       return item.reminder.id;
+    case 'space':
+      return `space-${item.part}`;
+    case 'recycle-all':
     case 'site-new':
     case 'focus-start':
     case 'reminder-add':

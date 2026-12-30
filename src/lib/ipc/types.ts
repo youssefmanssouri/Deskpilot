@@ -327,6 +327,39 @@ export interface SettingsDto {
   conversions: boolean;
   /** Window layouts, emoji, timers, notes, QR codes, volume, time and passwords. */
   quickTools: boolean;
+  bookmarks: boolean;
+  /** Installing and updating apps with winget. */
+  appInstalls: boolean;
+  filePreviews: boolean;
+  pipOutfit: PipOutfit;
+  tourDone: boolean;
+}
+
+export type PipOutfit = 'aviator' | 'party' | 'captain' | 'winter' | 'royal' | 'astronaut';
+
+/** A browser bookmark. Its address stays in the backend. */
+export interface BookmarkDto {
+  id: string;
+  name: string;
+  /** Browser and folder, such as "Google Chrome › Cooking". */
+  place: string;
+}
+
+export interface SizedFileDto extends FileResultDto {
+  bytes: number;
+}
+
+export interface SpaceDto {
+  bytes: number;
+  count: number;
+}
+
+export interface DiskSpaceDto {
+  recycleBin: SpaceDto;
+  temporary: SpaceDto;
+  /** Not changed for three months, biggest first. */
+  oldDownloads: SizedFileDto[];
+  biggest: SizedFileDto[];
 }
 
 /** A text to paste, found by its word or name. */

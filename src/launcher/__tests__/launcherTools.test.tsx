@@ -53,6 +53,11 @@ const settings: SettingsDto = {
   workspaces: true,
   conversions: true,
   quickTools: true,
+  bookmarks: true,
+  appInstalls: true,
+  filePreviews: true,
+  pipOutfit: 'aviator',
+  tourDone: true,
 };
 const allOn: LauncherTools = { clipboardHistory: true, clips: [], pcCommands: true, webSearch: true };
 

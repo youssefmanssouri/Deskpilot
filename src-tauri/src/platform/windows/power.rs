@@ -23,7 +23,9 @@ use windows_sys::Win32::System::Shutdown::{
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_VOLUME_MUTE;
 use windows_sys::Win32::UI::Shell::{
-    SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHEmptyRecycleBinW, SHQUERYRBINFO, SHQueryRecycleBinW,
+    FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING,
+    SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHEmptyRecycleBinW, SHFILEOPSTRUCTW,
+    SHFileOperationW, SHQUERYRBINFO, SHQueryRecycleBinW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, SC_MONITORPOWER, WM_SYSCOMMAND};
 
@@ -124,15 +126,55 @@ fn sleep(window: usize) -> Result<(), DomainError> {
     Ok(())
 }
 
-fn empty_recycle_bin() -> Result<(), DomainError> {
+/// Bytes and number of items in the Recycle Bin of all drives.
+pub fn recycle_bin_size() -> Option<(u64, u64)> {
     let mut info = SHQUERYRBINFO {
         cbSize: size_of::<SHQUERYRBINFO>() as u32,
         ..Default::default()
     };
     // SAFETY: `info` has its size set; no path means every drive.
-    let known = unsafe { SHQueryRecycleBinW(std::ptr::null(), &mut info) } >= 0;
-    let items = info.i64NumItems;
-    if known && items == 0 {
+    if unsafe { SHQueryRecycleBinW(std::ptr::null(), &mut info) } < 0 {
+        return None;
+    }
+    let (bytes, items) = (info.i64Size, info.i64NumItems);
+    Some((bytes.try_into().ok()?, items.try_into().ok()?))
+}
+
+/// Moves files to the Recycle Bin. Windows still asks before it would delete one for good, as
+/// it does for files that are too big for the bin.
+pub fn move_to_recycle_bin(paths: &[std::path::PathBuf]) -> Result<(), DomainError> {
+    use std::os::windows::ffi::OsStrExt;
+    let mut list: Vec<u16> = Vec::new();
+    for path in paths {
+        // Short names are not expanded here, so each entry is one existing file.
+        list.extend(path.as_os_str().encode_wide());
+        list.push(0);
+    }
+    list.push(0);
+    on_com_thread("deskpilot-recycle", move || {
+        let mut request = SHFILEOPSTRUCTW {
+            wFunc: FO_DELETE,
+            pFrom: list.as_ptr(),
+            fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT) as u16,
+            ..Default::default()
+        };
+        // SAFETY: `list` ends with two zeros and outlives the call.
+        let result = unsafe { SHFileOperationW(&mut request) };
+        if result == 0 && request.fAnyOperationsAborted == 0 {
+            Ok(())
+        } else {
+            Err(format!("{result:#010x}"))
+        }
+    })
+    .map_err(|_| {
+        DomainError::OperationFailed(
+            "Not everything could be moved to the Recycle Bin.".to_string(),
+        )
+    })
+}
+
+fn empty_recycle_bin() -> Result<(), DomainError> {
+    if recycle_bin_size().is_some_and(|(_, items)| items == 0) {
         return Err(DomainError::NotFound(
             "The recycle bin is already empty.".to_string(),
         ));

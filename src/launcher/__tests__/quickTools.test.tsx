@@ -462,3 +462,60 @@ describe('websites, reminders, focus, on top and music', () => {
     expect(screen.getByText('DeskPilot reminder')).toBeTruthy();
   });
 });
+
+describe('bookmarks and disk space', () => {
+  const GB = 1024 ** 3;
+  const old = { ...invoice, id: 'file_2', name: 'setup.zip', folder: 'Downloads', bytes: 2 * GB };
+  const space = {
+    recycleBin: { bytes: 4 * GB, count: 12 },
+    temporary: { bytes: GB / 2, count: 300 },
+    oldDownloads: [old],
+    biggest: [{ ...invoice, id: 'file_3', name: 'Birthday.mp4', folder: 'Videos', bytes: 6 * GB }],
+  };
+
+  it('finds bookmarks together with files and opens one', async () => {
+    await open({
+      search_files: () => [invoice],
+      search_bookmarks: () => [{ id: 'mark_1_0', name: 'Invoice help', place: 'Firefox › Work' }],
+    });
+    await type('invoice');
+    expect(await screen.findByText('Firefox › Work')).toBeTruthy();
+    expect(selected()).toContain('Invoice help');
+    await press('Enter');
+    expect(calls('open_bookmark')).toEqual([{ id: 'mark_1_0' }]);
+  });
+
+  it('shows what can be freed and deletes nothing without asking', async () => {
+    await open({ get_disk_space: () => space });
+    await type('clean');
+    expect(await screen.findByText('6.5 GB can be freed')).toBeTruthy();
+    expect(screen.getByText('Videos, 6.0 GB')).toBeTruthy();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(screen.getByRole('alertdialog').textContent).toContain('Delete 300 temporary files?');
+    expect(calls('delete_temporary_files')).toEqual([]);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Cancel' })));
+    expect(calls('delete_temporary_files')).toEqual([]);
+    await press('Enter');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Delete' })));
+    expect(calls('delete_temporary_files')).toEqual([{ confirmed: true }]);
+    expect(screen.getByText('The temporary files are gone.')).toBeTruthy();
+    expect(calls('get_disk_space')).toHaveLength(2);
+  });
+
+  it('looks inside old downloads and moves one to the Recycle Bin', async () => {
+    await open({ get_disk_space: () => space });
+    await type('clean');
+    await screen.findByText('Old downloads');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(input().value).toBe('clean downloads');
+    expect(selected()).toContain('Move all 1 to the Recycle Bin');
+    await press('ArrowDown');
+    await press('Delete');
+    expect(calls('recycle_files')).toEqual([]);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Move to the Recycle Bin' })));
+    expect(calls('recycle_files')).toEqual([{ fileIds: ['file_2'], confirmed: true }]);
+  });
+});

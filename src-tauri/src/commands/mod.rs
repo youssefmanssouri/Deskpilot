@@ -1,5 +1,7 @@
 pub mod applications;
+pub mod bookmarks;
 pub mod clipboard;
+pub mod disk_space;
 pub mod history;
 pub mod icons;
 pub mod launcher;

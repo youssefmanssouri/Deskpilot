@@ -2,7 +2,7 @@
 import type { WorkspaceItemDto } from '../lib/ipc';
 import { formatLocale, localizeQuantity, t } from '../lib/i18n';
 import { GlyphTile } from './GlyphTile';
-import { noteTime, QUICK_ICONS, type QuickItem } from './quickItems';
+import { formatSpace, noteTime, QUICK_ICONS, type QuickItem } from './quickItems';
 import { reminderTime } from './reminders';
 import { formatDuration } from './timers';
 import { GLOBE_ICON } from './webSearch';
@@ -16,6 +16,9 @@ const ICONS = {
   note: 'M6 4h12v16H6zM9 8h6M9 12h6M9 16h3',
   volume: 'M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
   brightness: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19',
+  bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13',
+  download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
+  temporary: 'M14 3H6v18h12V7zM14 3v4h4',
   bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4',
   target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 12h.01',
   pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7',
@@ -170,6 +173,36 @@ export function describeQuickItem(
     case 'music-control': {
       const names = { 'play-pause': t('Play or pause the music'), next: t('Next song'), previous: t('Previous song') };
       return { tile: <GlyphTile path={MUSIC_ICONS[item.action]} />, name: names[item.action], meta: t('Music'), hint: t('Run ⏎') };
+    }
+    case 'space': {
+      const { part, bytes, count, share } = item;
+      const names = { 'recycle-bin': t('Recycle Bin'), downloads: t('Old downloads'), temporary: t('Temporary files') };
+      const icons = { 'recycle-bin': ICONS.bin, downloads: ICONS.download, temporary: ICONS.temporary };
+      return {
+        tile: <GlyphTile path={icons[part]} />,
+        name: names[part],
+        hint: '',
+        content: (
+          <span className="launcher-level launcher-space">
+            <span className="launcher-item-name">{names[part]}</span>
+            <span className="launcher-level-track" aria-hidden="true">
+              <span style={{ width: `${bytes ? Math.max(2, share * 100) : 0}%` }} />
+            </span>
+            <span className="launcher-level-value" title={t('{0} files', count)}>
+              {formatSpace(bytes)}
+            </span>
+          </span>
+        ),
+      };
+    }
+    case 'recycle-all': {
+      const bytes = item.files.reduce((sum, f) => sum + f.bytes, 0);
+      return {
+        tile: <GlyphTile path={ICONS.bin} />,
+        name: t('Move all {0} to the Recycle Bin', item.files.length),
+        meta: `${formatSpace(bytes)}, ${t('Asks first')}`,
+        hint: t('Run ⏎'),
+      };
     }
     case 'timer': {
       const { timer } = item;
