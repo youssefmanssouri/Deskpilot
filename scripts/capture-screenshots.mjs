@@ -531,7 +531,7 @@ try {
 
       await main.getByRole('button', { name: 'Home', exact: true }).click();
       await main.getByRole('button', { name: 'Settings', exact: true }).click();
-      await main.locator('#settings-tools').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await main.locator('#settings-tools').evaluate((el) => el.closest('section').scrollIntoView({ block: 'start' }));
       await sleep(800);
       await shot(main, 'real_settings_tools.png');
 
