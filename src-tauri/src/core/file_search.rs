@@ -218,6 +218,11 @@ impl FileSearchStore {
         }
     }
 
+    /// Rebuilds the index now, for lists where a file that just changed matters.
+    pub fn refresh_now(&self, roots: impl FnOnce() -> Vec<SearchRoot>) {
+        self.refresh_if_older_than(Duration::ZERO, roots);
+    }
+
     /// Best matches for `query`. Every word must appear in the name. Names that start with the
     /// query come first, then names with a word that does, then the most recently changed.
     pub fn search(

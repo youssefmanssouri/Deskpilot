@@ -652,7 +652,8 @@ async function checkV11(browser, main, launcher, input) {
       $g = [System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::SteelBlue)
       $g.FillEllipse([System.Drawing.Brushes]::Gold, 1100, 120, 260, 260); $g.FillRectangle([System.Drawing.Brushes]::SeaGreen, 0, 700, 1600, 300)
       foreach ($n in 1..3) { $b.Save("${documents}\\Invoice photo $n.png") }`);
-    await good('reading the folders again', 'refresh_file_index');
+    // The index is only read again after two minutes, but looking for space always does it.
+    await good('reading the folders again', 'get_disk_space');
     const files = await good('searching', 'search_files', { query: 'invoice' });
     const id = (name) => files.find((f) => f.name === name).id;
     const pdf = await good('previewing a PDF', 'get_file_preview', { fileId: id('Invoice March.pdf') });
@@ -774,7 +775,7 @@ async function checkV11(browser, main, launcher, input) {
 
   // The tools over a copy of the screen, with Notepad showing something to read.
   writeFileSync(join(documents, 'Room.txt'), 'The meeting is in room 204 on Thursday\r\n'.repeat(8));
-  await call('refresh_file_index');
+  await call('get_disk_space');
   const [room] = (await call('search_files', { query: 'room' })).value;
   await call('open_file', { fileId: room.id });
   const pad = await windowNamed(/Room/);

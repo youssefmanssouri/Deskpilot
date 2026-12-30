@@ -38,7 +38,7 @@ pub fn get_disk_space(
     files: State<'_, FileSearchStore>,
 ) -> Result<DiskSpaceDto, IpcErrorDto> {
     check_enabled(&settings)?;
-    files.refresh(crate::platform::personal_folders);
+    files.refresh_now(crate::platform::personal_folders);
     let now = SystemTime::now();
     let safe = crate::platform::is_safe_to_open;
     let before = now.checked_sub(OLD_AFTER).unwrap_or(SystemTime::UNIX_EPOCH);
