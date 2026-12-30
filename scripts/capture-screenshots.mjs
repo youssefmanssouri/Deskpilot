@@ -155,6 +155,18 @@ const pressShortcut = () => powershell(`
   foreach ($key in 0x11, 0x12, 0x20) { $keys::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
   foreach ($key in 0x20, 0x12, 0x11) { $keys::keybd_event($key, 0, 2, [UIntPtr]::Zero) }`);
 
+/** What Notepad shows and which window is in front, to tell a failed paste from a failed save. */
+const notepadState = () => powershell(`[Console]::OutputEncoding = [Text.Encoding]::UTF8
+  $api = Add-Type -Name Text -Namespace Pad -PassThru -MemberDefinition '
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr size, System.Text.StringBuilder text);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+  $pad = (Get-Process notepad | Where-Object { $_.MainWindowTitle -like '*Paste here*' } | Select-Object -First 1)
+  $text = New-Object System.Text.StringBuilder 2000
+  [void]$api::SendMessage($api::FindWindowEx($pad.MainWindowHandle, [IntPtr]::Zero, 'Edit', $null), 13, [IntPtr]2000, $text)
+  $front = Get-Process | Where-Object { $_.MainWindowHandle -eq $api::GetForegroundWindow() } | Select-Object -First 1
+  "shows <$text>; title <$($pad.MainWindowTitle)>; in front <$($front.ProcessName) $($front.MainWindowTitle)>; clipboard <$(Get-Clipboard -Raw)>"`).trim();
+
 /** Uses clipboard history, PC commands and web search for real. */
 async function checkLauncherTools(launcher) {
   const { call, expect, windowNamed } = toolsFor(launcher);
@@ -222,6 +234,7 @@ async function checkLauncherTools(launcher) {
   const pasted = await call('paste_clip', { clipId: text.id });
   expect(pasted.value === true, 'pasting into the previous window', pasted);
   await sleep(1000);
+  console.log('Notepad', notepadState());
   powershell(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait('^s')`);
   await sleep(1500);
   const saved = readFileSync(target, 'utf8');
