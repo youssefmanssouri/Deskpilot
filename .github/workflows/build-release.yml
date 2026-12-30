@@ -406,8 +406,9 @@ jobs:
             exit $npmCiExit
           }
 
+          # Hash of the file as Windows checks it out, with CRLF line endings.
           $postPkgLockSha = (Get-FileHash -Path "package-lock.json" -Algorithm SHA256).Hash
-          if ($postPkgLockSha -ne "2D9A723F759E63A364C0F608C0C905380C7825543170103871A8E80D12B2DEB4") {
+          if ($postPkgLockSha -ne "1693AC12D8827C5AE747F12A115443700F61F6920175B93B5435819171C97776") {
             Write-Error "CRITICAL: package-lock.json SHA-256 changed during npm ci! Got $postPkgLockSha"
             exit 1
           }
