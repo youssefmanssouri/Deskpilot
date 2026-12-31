@@ -4,16 +4,22 @@ pub mod autostart;
 pub mod clipboard;
 mod com;
 pub mod elevation;
+pub mod file_preview;
 pub mod icon_extractor;
+pub mod local_time;
+pub mod music;
 pub mod os_version;
 pub mod packaged_apps;
+pub mod pictures;
 pub mod power;
 pub mod process_provider;
 pub mod quick_tools;
+pub mod screen;
 pub mod shell_open;
 pub mod system_provider;
 pub mod updater;
 pub mod window_layout;
+pub mod winget;
 
 pub use app_windows::{OpenWindow, list_open_windows, switch_to_window};
 pub use application_discovery::{RawDiscoveredEntry, WindowsApplicationScanner};
@@ -23,15 +29,19 @@ pub use autostart::{
 };
 pub use clipboard::{
     ClipboardWatcher, CopiedItem, foreground_window, paste_into, read_clipboard_text,
-    write_clipboard, write_file, write_private_text,
+    write_clipboard, write_file, write_picture, write_private_text,
 };
 pub use elevation::is_process_elevated;
+pub use file_preview::{is_online_only, pdf_first_page, pdf_pages, thumbnail};
 pub use icon_extractor::extract_icon_rgba;
+pub use local_time::add_local_days;
+pub use music::{Music, MusicAction, control_music, current_music, music_picture};
 pub use os_version::windows_is_french;
 pub use packaged_apps::{
     activate_packaged_app, enumerate_packaged_apps, extract_packaged_icon_rgba,
 };
-pub use power::run_pc_command;
+pub use pictures::{decode_picture, encode_picture, pick_picture_place, read_picture};
+pub use power::{move_to_recycle_bin, recycle_bin_size, run_pc_command};
 pub use process_provider::{
     RawProcessCandidate, WindowsProcessProvider, filetime_ticks_to_iso8601,
 };
@@ -39,12 +49,14 @@ pub use quick_tools::{
     Battery, battery, brightness, network_address, play_notification_sound, set_brightness,
     set_volume, volume,
 };
+pub use screen::{capture_screen, read_text};
 pub use shell_open::{
-    is_safe_to_open, open_path, open_settings_page, open_web_page, personal_folders, pick_folder,
-    run_as_administrator, show_in_folder,
+    is_safe_to_open, open_path, open_settings_page, open_web_page, personal_folders, pick_files,
+    pick_folder, run_as_administrator, show_in_folder,
 };
 pub use system_provider::WindowsSystemProvider;
 pub use updater::{
     clear_downloads, download_installer, fetch_small, is_installed_copy, start_installer,
 };
-pub use window_layout::move_window;
+pub use window_layout::{is_on_top, move_window, set_on_top};
+pub use winget::{winget_install, winget_list};

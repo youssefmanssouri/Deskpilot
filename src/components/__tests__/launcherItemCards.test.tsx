@@ -7,7 +7,7 @@ import type { LauncherItemsDto } from '../../lib/ipc';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
-const none: LauncherItemsDto = { snippets: [], workspaces: [], notes: [] };
+const none: LauncherItemsDto = { snippets: [], workspaces: [], notes: [], sites: [], reminders: [] };
 const slack = { id: 'app_1', displayName: 'Slack', sources: [], availability: 'Available', isInstalled: true };
 const calls = (cmd: string) => vi.mocked(tauriCore.invoke).mock.calls.filter(([c]) => c === cmd).map(([, args]) => args);
 const click = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })));

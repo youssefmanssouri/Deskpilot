@@ -3,9 +3,9 @@ use crate::commands::launcher::{
 };
 use crate::core::launcher::LauncherShortcutState;
 use crate::core::settings::{
-    LanguagePreference, SettingsStore, StartupMutationError, StartupRegistry, StartupState,
-    ThemePreference, disable_startup_guarded, enable_startup_guarded, normalize_shortcut,
-    shortcut_label,
+    LanguagePreference, PipOutfit, SettingsStore, StartupMutationError, StartupRegistry,
+    StartupState, ThemePreference, disable_startup_guarded, enable_startup_guarded,
+    normalize_shortcut, shortcut_label,
 };
 use crate::core::web_search::SearchEngine;
 use crate::core::{ClipboardStore, FileSearchStore, LaunchHistoryStore};
@@ -77,6 +77,12 @@ pub struct SettingsDto {
     pub conversions: bool,
     /// Window layouts, emoji, timers, notes, QR codes, volume, time and passwords.
     pub quick_tools: bool,
+    pub bookmarks: bool,
+    /// Installing and updating apps with winget.
+    pub app_installs: bool,
+    pub file_previews: bool,
+    pub pip_outfit: PipOutfit,
+    pub tour_done: bool,
 }
 
 fn map_startup_status(
@@ -260,6 +266,11 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         workspaces: settings.workspaces,
         conversions: settings.conversions,
         quick_tools: settings.quick_tools,
+        bookmarks: settings.bookmarks,
+        app_installs: settings.app_installs,
+        file_previews: settings.file_previews,
+        pip_outfit: settings.pip_outfit,
+        tour_done: settings.tour_done,
     })
 }
 
@@ -540,6 +551,11 @@ mod tests {
             workspaces: true,
             conversions: true,
             quick_tools: true,
+            bookmarks: true,
+            app_installs: true,
+            file_previews: true,
+            pip_outfit: PipOutfit::Aviator,
+            tour_done: false,
         };
         serde_json::to_value(&dto).unwrap()
     }

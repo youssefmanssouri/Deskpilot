@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { PipPlane } from '../components/CoPilot';
+import { PipPlane } from '../components/PipPlane';
 
 interface AskButton {
   label: string;

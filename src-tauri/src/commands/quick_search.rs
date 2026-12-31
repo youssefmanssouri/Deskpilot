@@ -23,6 +23,8 @@ pub struct OpenWindowDto {
     pub app_name: Option<String>,
     /// Catalog ID of the program, when it is a known app, so its icon can be shown.
     pub application_id: Option<String>,
+    /// It stays above the other windows.
+    pub on_top: bool,
 }
 
 fn window_id(handle: usize, process_id: u32) -> String {
@@ -120,6 +122,7 @@ pub(super) fn describe_window(
         application_id: program
             .and_then(|program| find_app(apps, program))
             .map(|a| a.id.clone()),
+        on_top: crate::platform::is_on_top(window.handle),
         title: window.title,
     }
 }

@@ -214,6 +214,8 @@ export interface LaunchHistoryEntryDto {
   launchCount: number;
   /** Sittings started in each UTC hour of the day (24 counts); missing in older data. */
   hourCounts?: number[];
+  /** Launches in the last week as [hours since 1970, count]; missing in older data. */
+  week?: [number, number][];
 }
 
 /** What the user chose for one app. Only apps with a choice are listed; pins are in order. */
@@ -244,6 +246,8 @@ export interface OpenWindowDto {
   appName: string | null;
   /** Catalog ID of the program when it is a known app, for its icon. */
   applicationId: string | null;
+  /** It stays above the other windows. */
+  onTop: boolean;
 }
 
 /** Whether the quick launcher's global shortcut is active. */
@@ -258,7 +262,7 @@ export interface ShortcutStatusDto {
 }
 
 /** Views the main window can be asked to show. Mirrors CatalogView. */
-export type NavigableView = 'home' | 'applications' | 'processes' | 'system' | 'settings';
+export type NavigableView = 'home' | 'applications' | 'files' | 'processes' | 'system' | 'settings';
 
 /** Payload of the "deskpilot://navigate" event sent to the main window. */
 export interface NavigateRequestDto {
@@ -325,6 +329,97 @@ export interface SettingsDto {
   conversions: boolean;
   /** Window layouts, emoji, timers, notes, QR codes, volume, time and passwords. */
   quickTools: boolean;
+  bookmarks: boolean;
+  /** Installing and updating apps with winget. */
+  appInstalls: boolean;
+  filePreviews: boolean;
+  pipOutfit: PipOutfit;
+  tourDone: boolean;
+}
+
+export type PipOutfit = 'aviator' | 'party' | 'captain' | 'winter' | 'royal' | 'astronaut';
+
+/** A browser bookmark. Its address stays in the backend. */
+export interface BookmarkDto {
+  id: string;
+  name: string;
+  /** Browser and folder, such as "Google Chrome › Cooking". */
+  place: string;
+}
+
+export interface SizedFileDto extends FileResultDto {
+  bytes: number;
+}
+
+/** What can be done with a copy of the screen. */
+export type ScreenTool = 'screenshot' | 'color' | 'text';
+
+export interface FilePreviewDto {
+  /** The extension, such as "pdf". */
+  extension: string;
+  bytes: number;
+  pages: number | null;
+  /** The start of a text file. */
+  text: string | null;
+  /** Kept online only: it is not downloaded for a preview. */
+  isOnline: boolean;
+}
+
+/** An app winget can install. */
+export interface WingetAppDto {
+  id: string;
+  name: string;
+  publisher: string;
+  /** For updates, the new one. */
+  version: string;
+}
+
+export interface InstallJobDto {
+  name: string;
+  isUpdate: boolean;
+  /** Which app of `total` this is, from 1. */
+  index: number;
+  total: number;
+  /** How much is downloaded; null while there is nothing to count. */
+  percent: number | null;
+  isDone: boolean;
+  failed: string[];
+  message: string | null;
+}
+
+/** The files chosen to be changed together. */
+export interface BatchFilesDto {
+  names: string[];
+  bytes: number;
+  /** Only then the type and size can change. */
+  allPictures: boolean;
+  canUndo: boolean;
+}
+
+export interface BatchChangeDto {
+  /** "Holiday" makes "Holiday 1", "Holiday 2"…; empty keeps the names. */
+  name: string;
+  newType: 'same' | 'jpg' | 'png';
+  maxWidth: number | null;
+}
+
+export interface BatchResultDto {
+  changed: number;
+  skipped: string[];
+  bytes: number;
+}
+
+export interface SpaceDto {
+  bytes: number;
+  count: number;
+}
+
+export interface DiskSpaceDto {
+  recycleBin: SpaceDto;
+  temporary: SpaceDto;
+  /** Not changed for three months, biggest first. */
+  oldDownloads: SizedFileDto[];
+  biggest: SizedFileDto[];
 }
 
 /** A text to paste, found by its word or name. */
@@ -355,23 +450,60 @@ export interface NoteDto {
   createdAtMs: number;
 }
 
+/** A website found by its word. `{words}` in its address is where the words typed after it go. */
+export interface SiteDto {
+  id: string;
+  word: string;
+  name: string;
+  url: string;
+}
+
+export type ReminderRepeat = 'never' | 'daily' | 'weekly';
+
+export interface ReminderDto {
+  id: string;
+  text: string;
+  dueAtMs: number;
+  repeat: ReminderRepeat;
+}
+
 /** What the user saved for the quick launcher. */
 export interface LauncherItemsDto {
   snippets: SnippetDto[];
   workspaces: WorkspaceDto[];
   /** Newest first. */
   notes: NoteDto[];
+  sites: SiteDto[];
+  /** The next one first. */
+  reminders: ReminderDto[];
 }
 
 export interface TimerDto {
   id: string;
+  /** A reminder whose time has come is shown like a timer that rang. */
+  kind: 'timer' | 'focus' | 'reminder';
   /** What the timer is for; may be empty. */
   label: string;
   seconds: number;
   endsAtMs: number;
   /** The time is up and the user has not answered yet. */
   rung: boolean;
+  /** Milliseconds left while it is paused. */
+  pausedMs: number | null;
 }
+
+/** The song or video that is playing or paused. */
+export interface MusicDto {
+  title: string;
+  artist: string;
+  playing: boolean;
+  /** Name of the player, when it is known. */
+  player: string | null;
+  positionMs: number | null;
+  lengthMs: number | null;
+}
+
+export type MusicAction = 'play-pause' | 'next' | 'previous';
 
 export type LevelId = 'volume' | 'brightness';
 /** In percent; null when this PC can't tell. */

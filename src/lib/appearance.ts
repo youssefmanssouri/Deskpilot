@@ -1,3 +1,4 @@
+import { applyPipOutfit } from './pipOutfit';
 import type { SettingsDto, ThemePreference } from './ipc';
 
 /** Per-window cache so the next start paints the right look before settings load. */
@@ -10,9 +11,10 @@ const GLASS_CACHE_KEY = 'deskpilot.glass';
  * - data-glass="true" makes cards translucent over a coloured sky (see App.css).
  */
 export function applyAppearance(
-  settings: Pick<SettingsDto, 'theme' | 'glassEffect'>,
+  settings: Pick<SettingsDto, 'theme' | 'glassEffect'> & Partial<Pick<SettingsDto, 'pipOutfit'>>,
   root: HTMLElement = document.documentElement
 ): void {
+  applyPipOutfit(settings.pipOutfit);
   applyTheme(settings.theme, root);
   applyGlass(settings.glassEffect, root);
   cache(GLASS_CACHE_KEY, settings.glassEffect ? 'on' : 'off');

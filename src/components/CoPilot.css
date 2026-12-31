@@ -186,6 +186,28 @@
   transition: width 0.6s ease;
 }
 
+.copilot-links {
+  display: flex;
+  gap: var(--dp-space-4);
+  margin-top: 2px;
+}
+
+.copilot-links button {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: var(--dp-font-weight-semibold) var(--dp-font-size-sm) var(--dp-font-sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.copilot-links button:focus-visible {
+  outline: 2px solid var(--dp-sky-text);
+  outline-offset: 2px;
+}
+
 /* Pip */
 .copilot-pip {
   position: absolute;

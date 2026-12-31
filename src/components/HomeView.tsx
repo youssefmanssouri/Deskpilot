@@ -50,12 +50,14 @@ export function pushRecentEntry(
   entry: LaunchHistoryEntryDto
 ): LaunchHistoryEntryDto[] {
   const earlier = entries.find((e) => e.applicationId === entry.applicationId);
+  const week: [number, number][] = [[Math.floor(entry.launchedAtMs / 3_600_000), 1], ...(earlier?.week ?? [])];
   return [
     // The hour counts come from the backend on the next load.
     {
       ...entry,
       launchCount: entry.launchCount + (earlier?.launchCount ?? 0),
       ...(earlier?.hourCounts && { hourCounts: earlier.hourCounts }),
+      week,
     },
     ...entries.filter((e) => e.applicationId !== entry.applicationId),
   ].slice(0, MAX_RECENT_ENTRIES);

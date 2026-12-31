@@ -52,6 +52,11 @@ pub fn run() {
         .manage(FileSearchStore::new())
         .manage(ClipboardStore::new())
         .manage(LauncherItemsStore::in_memory())
+        .manage(crate::core::bookmarks::BookmarkStore::default())
+        .manage(commands::screen_tools::ScreenCopy::default())
+        .manage(commands::batch_files::BatchStore::default())
+        .manage(commands::app_installs::InstallStore::default())
+        .manage(core::winget::WingetStore::default())
         .manage(TimerStore::default())
         .manage(commands::timers::TimerClock::default())
         .manage(commands::clipboard::ClipboardWatch::default())
@@ -68,8 +73,14 @@ pub fn run() {
                         let _ = window.hide();
                         api.prevent_close();
                     }
+                } else if window.label() == commands::timers::FOCUS_WINDOW_LABEL {
+                    commands::timers::stop_focus(window.app_handle());
                 } else if window.label() == commands::timers::TIMER_WINDOW_LABEL {
                     commands::timers::dismiss_rung(window.app_handle());
+                } else if window.label() == commands::screen_tools::SCREEN_WINDOW_LABEL
+                    || window.label() == commands::app_installs::INSTALL_WINDOW_LABEL
+                {
+                    // Closes; the picture of the screen is dropped below.
                 } else {
                     tray::handle_close_requested(&state, window, api);
                 }
@@ -82,6 +93,13 @@ pub fn run() {
                     state.set_quitting(true);
                     window.app_handle().exit(0);
                 }
+            }
+            tauri::WindowEvent::Destroyed
+                if window.label() == commands::screen_tools::SCREEN_WINDOW_LABEL =>
+            {
+                window
+                    .state::<commands::screen_tools::ScreenCopy>()
+                    .set(Vec::new());
             }
             _ => {}
         })
@@ -141,6 +159,7 @@ pub fn run() {
             // 4. Tray, then start hidden if Windows launched DeskPilot at login. Only hide
             //    when the tray exists, so the app is never left without a visible window.
             tray::init_tray_lifecycle(app, settings.language)?;
+            commands::timers::watch_reminders(app.handle().clone());
             let started_at_login = std::env::args().any(|a| a == AUTOSTART_ARG);
             if started_at_login && app.state::<AppState>().is_tray_available() {
                 let _ = tray::hide_main_window(app.handle());
@@ -195,6 +214,9 @@ pub fn run() {
             commands::launcher_items::save_snippet,
             commands::launcher_items::save_workspace,
             commands::launcher_items::add_note,
+            commands::launcher_items::save_site,
+            commands::launcher_items::open_site,
+            commands::launcher_items::add_reminder,
             commands::launcher_items::remove_launcher_item,
             commands::launcher_items::pick_workspace_folder,
             commands::launcher_items::paste_snippet,
@@ -202,6 +224,10 @@ pub fn run() {
             commands::launcher_items::open_workspace_item,
             commands::quick_tools::get_previous_window,
             commands::quick_tools::move_window,
+            commands::quick_tools::set_window_on_top,
+            commands::quick_tools::get_music,
+            commands::quick_tools::get_music_picture,
+            commands::quick_tools::control_music,
             commands::quick_tools::paste_emoji,
             commands::quick_tools::copy_private_text,
             commands::quick_tools::get_copied_link,
@@ -215,10 +241,42 @@ pub fn run() {
             commands::quick_tools::set_workspaces,
             commands::quick_tools::set_conversions,
             commands::quick_tools::set_quick_tools,
+            commands::bookmarks::refresh_bookmarks,
+            commands::bookmarks::search_bookmarks,
+            commands::bookmarks::open_bookmark,
+            commands::bookmarks::set_bookmarks,
+            commands::screen_tools::start_screen_tool,
+            commands::screen_tools::get_screen_copy,
+            commands::screen_tools::show_screen_tool,
+            commands::screen_tools::close_screen_tool,
+            commands::screen_tools::copy_text_from_picture,
+            commands::screen_tools::shrink_screen_tool,
+            commands::file_preview::get_file_preview,
+            commands::file_preview::get_file_picture,
+            commands::file_preview::set_file_previews,
+            commands::batch_files::get_batch_files,
+            commands::batch_files::pick_batch_files,
+            commands::batch_files::preview_batch,
+            commands::batch_files::run_batch,
+            commands::batch_files::undo_batch,
+            commands::app_installs::search_installable,
+            commands::app_installs::list_app_updates,
+            commands::app_installs::get_install_job,
+            commands::app_installs::install_apps,
+            commands::app_installs::close_install_window,
+            commands::app_installs::set_app_installs,
+            commands::pictures::copy_picture,
+            commands::pictures::save_picture,
+            commands::quick_tools::set_pip_outfit,
+            commands::quick_tools::set_tour_done,
+            commands::disk_space::get_disk_space,
+            commands::disk_space::recycle_files,
+            commands::disk_space::delete_temporary_files,
             commands::timers::list_timers,
             commands::timers::start_timer,
             commands::timers::remove_timer,
             commands::timers::extend_timer,
+            commands::timers::pause_timer,
             commands::updates::check_for_update,
             commands::updates::install_update,
             commands::updates::cancel_update,

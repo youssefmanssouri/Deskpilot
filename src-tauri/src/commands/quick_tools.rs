@@ -7,7 +7,7 @@ use crate::commands::quick_search::{OpenWindowDto, describe_window, parse_window
 use crate::commands::settings::{SettingsDto, notify};
 use crate::core::FileSearchStore;
 use crate::core::clipboard_history::ClipContent;
-use crate::core::settings::SettingsStore;
+use crate::core::settings::{PipOutfit, SettingsStore};
 use crate::core::window_layout::resolve_layout;
 use crate::error::{DomainError, IpcErrorDto};
 use crate::platform::WindowsSystemProvider;
@@ -49,6 +49,93 @@ pub fn move_window(
     let layout = resolve_layout(&layout)?;
     let (handle, process_id) = parse_window_id(&window_id)?;
     Ok(crate::platform::move_window(handle, process_id, layout)?)
+}
+
+/// Keeps a window above the others, or stops doing so.
+#[tauri::command(async)]
+pub fn set_window_on_top(
+    settings: State<'_, SettingsStore>,
+    window_id: String,
+    on_top: bool,
+) -> Result<(), IpcErrorDto> {
+    check_enabled(&settings)?;
+    let (handle, process_id) = parse_window_id(&window_id)?;
+    Ok(crate::platform::set_on_top(handle, process_id, on_top)?)
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicDto {
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+    /// Name of the player, when it is known.
+    pub player: Option<String>,
+    pub position_ms: Option<u64>,
+    pub length_ms: Option<u64>,
+}
+
+/// A player's name from its Windows ID: the app in the catalog, else the program's name.
+fn player_name(apps: &[crate::models::DiscoveredApplication], id: &str) -> Option<String> {
+    let id = id.to_lowercase();
+    let program = id.strip_suffix(".exe");
+    let known = apps.iter().find(|app| {
+        let is_package = app
+            .package_aumid
+            .as_ref()
+            .is_some_and(|a| a.to_lowercase() == id);
+        let target = app.target_path.as_ref().map(|t| t.to_lowercase());
+        is_package || (program.is_some() && target.is_some_and(|t| t.ends_with(&format!("\\{id}"))))
+    });
+    // Browsers that are not installed for everyone have IDs such as "Firefox-308046B0AF4A39CB".
+    known
+        .map(|app| app.display_name.clone())
+        .or_else(|| program.map(str::to_string))
+}
+
+/// What is playing, read because the user typed "music". `null` when no player is open.
+#[tauri::command(async)]
+pub fn get_music(
+    state: State<'_, AppState>,
+    settings: State<'_, SettingsStore>,
+) -> Result<Option<MusicDto>, IpcErrorDto> {
+    check_enabled(&settings)?;
+    let (_, apps) = state.catalog_snapshot()?;
+    Ok(crate::platform::current_music().map(|m| MusicDto {
+        player: player_name(&apps, &m.player),
+        position_ms: m.position_ms,
+        length_ms: m.length_ms,
+        title: m.title,
+        artist: m.artist,
+        playing: m.playing,
+    }))
+}
+
+/// Cover of the current song as a picture file; empty when there is none.
+#[tauri::command(async)]
+pub fn get_music_picture(
+    settings: State<'_, SettingsStore>,
+) -> Result<tauri::ipc::Response, IpcErrorDto> {
+    check_enabled(&settings)?;
+    let picture = crate::platform::music_picture().unwrap_or_default();
+    Ok(tauri::ipc::Response::new(picture))
+}
+
+/// "play-pause", "next" or "previous".
+#[tauri::command(async)]
+pub fn control_music(
+    settings: State<'_, SettingsStore>,
+    action: String,
+) -> Result<(), IpcErrorDto> {
+    use crate::platform::MusicAction;
+    check_enabled(&settings)?;
+    let action = match action.as_str() {
+        "play-pause" => MusicAction::PlayPause,
+        "next" => MusicAction::Next,
+        "previous" => MusicAction::Previous,
+        _ => return Err(DomainError::InvalidInput("Unknown control.".to_string()).into()),
+    };
+    Ok(crate::platform::control_music(action)?)
 }
 
 /// An emoji is a few characters, none of which can be typed as a command.
@@ -242,6 +329,27 @@ pub fn set_workspaces<R: Runtime>(
 ) -> Result<SettingsDto, IpcErrorDto> {
     app.state::<SettingsStore>()
         .update(|s| s.workspaces = enabled)?;
+    notify(&app)
+}
+
+#[tauri::command]
+pub fn set_pip_outfit<R: Runtime>(
+    app: AppHandle<R>,
+    outfit: PipOutfit,
+) -> Result<SettingsDto, IpcErrorDto> {
+    app.state::<SettingsStore>()
+        .update(|s| s.pip_outfit = outfit)?;
+    notify(&app)
+}
+
+/// Remembers that the welcome tour is over, or shows it again.
+#[tauri::command]
+pub fn set_tour_done<R: Runtime>(
+    app: AppHandle<R>,
+    done: bool,
+) -> Result<SettingsDto, IpcErrorDto> {
+    app.state::<SettingsStore>()
+        .update(|s| s.tour_done = done)?;
     notify(&app)
 }
 

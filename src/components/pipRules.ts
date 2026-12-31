@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { t } from '../lib/i18n';
+import type { PipOutfit } from '../lib/ipc';
 import type { SkyPeriod } from '../lib/sky';
 
 /** Decorative only, so it is kept in this window's storage and not in the settings file. */
@@ -61,6 +62,16 @@ export function getPipMood(input: {
 
 /** Flights (apps opened from DeskPilot) needed for each rank, lowest first. */
 export const RANK_FLIGHTS = [0, 10, 50, 200, 1000];
+
+/** Flights that unlock each outfit, in the order they are shown. */
+export const OUTFITS: { id: PipOutfit; name: string; flights: number }[] = [
+  { id: 'aviator', name: 'Aviator', flights: 0 },
+  { id: 'party', name: 'Party', flights: 5 },
+  { id: 'captain', name: 'Captain', flights: 25 },
+  { id: 'winter', name: 'Winter', flights: 50 },
+  { id: 'royal', name: 'Royal', flights: 150 },
+  { id: 'astronaut', name: 'Astronaut', flights: 300 },
+];
 
 export interface PilotRank {
   /** 0 for the first rank; also the number of stripes on the badge. */

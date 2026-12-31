@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { PipPlane } from '../components/CoPilot';
+import { PipPlane } from '../components/PipPlane';
 import { applyAppearance } from '../lib/appearance';
 import { deskpilotApi, IpcError, type SettingsDto, type TimerDto } from '../lib/ipc';
-import { applyLanguage, t, translateMessage, useLanguage } from '../lib/i18n';
+import { applyLanguage, formatLocale, t, translateMessage, useLanguage } from '../lib/i18n';
 import { onTauriEvent, SETTINGS_CHANGED_EVENT, TIMERS_CHANGED_EVENT } from '../lib/tauriEnv';
 import { formatDuration } from './timers';
 import './TimerWindow.css';
@@ -46,15 +46,30 @@ export function TimerWindow() {
   };
   const label = timer.label.charAt(0).toUpperCase() + timer.label.slice(1);
 
+  const source = { timer: t('DeskPilot timer'), focus: t('Focus'), reminder: t('DeskPilot reminder') }[timer.kind];
+  const title = {
+    timer: label ? t('{0} is ready to land!', label) : t('Time to land!'),
+    focus: t('You’ve landed. Well flown!'),
+    reminder: label,
+  }[timer.kind];
+  const detail = {
+    timer: t('Your {0} are up.', formatDuration(timer.seconds)),
+    focus: t('That was {0} of focus. Time for a break.', formatDuration(timer.seconds)),
+    reminder: new Intl.DateTimeFormat(formatLocale(), { timeStyle: 'short' }).format(timer.endsAtMs),
+  }[timer.kind];
+
   return (
     <main className="timer-window" role="alertdialog" aria-labelledby="timer-title" aria-describedby="timer-detail">
       <div className="timer-window-pip">
         <PipPlane mood="calm" />
       </div>
       <div className="timer-window-text">
-        <span>{rung.length > 1 ? t('DeskPilot timer, 1 of {0}', rung.length) : t('DeskPilot timer')}</span>
-        <h1 id="timer-title">{label ? t('{0} is ready to land!', label) : t('Time to land!')}</h1>
-        <p id="timer-detail">{error ? translateMessage(error) : t('Your {0} are up.', formatDuration(timer.seconds))}</p>
+        <span>
+          {source}
+          {rung.length > 1 && ` (1/${rung.length})`}
+        </span>
+        <h1 id="timer-title">{title}</h1>
+        <p id="timer-detail">{error ? translateMessage(error) : detail}</p>
         <div className="timer-window-buttons">
           <button type="button" className="primary" onClick={() => void answer(deskpilotApi.removeTimer(timer.id))}>
             {t('Done')}

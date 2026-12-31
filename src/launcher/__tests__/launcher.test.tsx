@@ -363,7 +363,7 @@ describe('Main window navigation from the launcher', () => {
 describe('files, windows and Windows settings', () => {
   const pdf: FileResultDto = { id: `file_${'a'.repeat(32)}`, name: 'Invoice.pdf', folder: 'Documents › 2026', isFolder: false, canOpen: true };
   const setup: FileResultDto = { ...pdf, id: `file_${'b'.repeat(32)}`, name: 'invoice-setup.exe', canOpen: false };
-  const open: OpenWindowDto = { id: 'win_1a_2b', title: 'Invoice draft - Word', appName: 'Word', applicationId: null };
+  const open: OpenWindowDto = { id: 'win_1a_2b', title: 'Invoice draft - Word', appName: 'Word', applicationId: null, onTop: false };
 
   beforeEach(() => vi.mocked(tauriCore.invoke).mockReset());
   afterEach(cleanup);

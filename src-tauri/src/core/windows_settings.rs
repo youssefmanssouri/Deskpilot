@@ -10,6 +10,7 @@ const PAGES: &[(&str, &str)] = &[
     ("night-light", "ms-settings:nightlight"),
     ("sound", "ms-settings:sound"),
     ("notifications", "ms-settings:notifications"),
+    ("do-not-disturb", "ms-settings:quiethours"),
     ("power", "ms-settings:powersleep"),
     ("storage", "ms-settings:storagesense"),
     ("about", "ms-settings:about"),

@@ -12,10 +12,11 @@ use windows::Win32::System::Threading::GetProcessId;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     AssocIsDangerous, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music,
-    FOLDERID_Pictures, FOLDERID_Videos, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS,
-    FileOpenDialog, IFileOpenDialog, ILFree, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI,
-    SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, SHGetKnownFolderPath,
-    SHOpenFolderAndSelectItems, SHParseDisplayName, SIGDN_FILESYSPATH, ShellExecuteExW,
+    FOLDERID_Pictures, FOLDERID_Videos, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST,
+    FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
+    ILFree, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS,
+    SHELLEXECUTEINFOW, SHGetKnownFolderPath, SHOpenFolderAndSelectItems, SHParseDisplayName,
+    SIGDN_FILESYSPATH, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{GUID, HRESULT, HSTRING, PCWSTR, w};
@@ -144,6 +145,41 @@ pub fn pick_folder(window: usize) -> Result<Option<PathBuf>, DomainError> {
     .map_err(|_| {
         DomainError::OperationFailed("Windows couldn't show the folder dialog.".to_string())
     })
+}
+
+/// Lets the user pick files in Windows' own dialog. `None` when they cancel.
+pub fn pick_files(window: usize) -> Result<Option<Vec<PathBuf>>, DomainError> {
+    on_com_thread("deskpilot-pick-files", move || {
+        // SAFETY: documented COM calls on a thread with COM initialized, as in `pick_folder`.
+        let picked = unsafe {
+            CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
+                .and_then(|dialog| {
+                    dialog.SetOptions(
+                        dialog.GetOptions()?
+                            | FOS_ALLOWMULTISELECT
+                            | FOS_FORCEFILESYSTEM
+                            | FOS_FILEMUSTEXIST,
+                    )?;
+                    dialog.Show(Some(HWND(window as *mut _)))?;
+                    let items = dialog.GetResults()?;
+                    (0..items.GetCount()?)
+                        .map(|i| items.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH))
+                        .collect::<windows::core::Result<Vec<_>>>()
+                })
+        };
+        match picked {
+            Ok(paths) => Ok(Some(
+                paths
+                    .into_iter()
+                    .filter_map(take_pwstr)
+                    .map(PathBuf::from)
+                    .collect(),
+            )),
+            Err(e) if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => Ok(None),
+            Err(e) => Err(format!("{:#010x}", e.code().0)),
+        }
+    })
+    .map_err(|_| DomainError::OperationFailed("Windows couldn't show the file dialog.".to_string()))
 }
 
 /// Starts a validated program as administrator. Windows itself asks the user for permission.

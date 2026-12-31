@@ -4,6 +4,7 @@ import {
   IpcError,
   type ApplicationDto,
   type LauncherItemsDto,
+  type SiteDto,
   type SnippetDto,
   type WorkspaceDto,
   type WorkspaceItemDto,
@@ -189,6 +190,102 @@ export function SavedTextCard() {
               onClick={() => edit({ id: null, word: '', name: '', text: '' })}
             >
               + {t('Add text')}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Ready-made addresses, because the one that searches a site is hard to find. */
+const SITE_EXAMPLES: Omit<SiteDto, 'id'>[] = [
+  { word: 'amazon', name: 'Amazon', url: 'https://www.amazon.com/s?k={words}' },
+  { word: 'reddit', name: 'Reddit', url: 'https://www.reddit.com/search/?q={words}' },
+  { word: 'ebay', name: 'eBay', url: 'https://www.ebay.com/sch/i.html?_nkw={words}' },
+  { word: 'gmail', name: 'Gmail', url: 'https://mail.google.com/mail/u/0/#search/{words}' },
+];
+
+/** Words that open a website, or search it. */
+export function WebsitesCard() {
+  const { items, error, setError, busy, change } = useLauncherItems();
+  const [draft, setDraft] = useState<(Omit<SiteDto, 'id'> & { id: string | null }) | null>(null);
+
+  const edit = (next: typeof draft) => {
+    setError(null);
+    setDraft(next);
+  };
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft) return;
+    const name = draft.name.trim() || draft.word;
+    if (await change(() => deskpilotApi.saveSite(draft.id, draft.word, name, draft.url))) setDraft(null);
+  };
+  const examples = SITE_EXAMPLES.filter((s) => !items?.sites?.some((saved) => saved.word === s.word));
+
+  return (
+    <section className="settings-card" aria-labelledby="settings-websites">
+      <h2 id="settings-websites" className="settings-card-title">
+        {t('Website shortcuts')}
+      </h2>
+      <p className="settings-muted">{t('Your own word opens any website. Some can also search it, as in “amazon headphones”.')}</p>
+      {draft ? (
+        <form className="settings-form" onSubmit={(e) => void save(e)}>
+          {draft.id === null && examples.length > 0 && (
+            <div className="settings-form-add">
+              {examples.map((s) => (
+                <button key={s.word} type="button" className="settings-button" onClick={() => setDraft({ id: null, ...s })}>
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <WordAndName
+            id="website"
+            word={draft.word}
+            name={draft.name}
+            onWord={(word) => setDraft({ ...draft, word })}
+            onName={(name) => setDraft({ ...draft, name })}
+          />
+          <label htmlFor="website-url">
+            <span>{t('Address')}</span>
+            <input
+              id="website-url"
+              type="text"
+              inputMode="url"
+              maxLength={1000}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://"
+              value={draft.url}
+              onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+            />
+          </label>
+          <p className="settings-muted">{t('To search the site, write {words} in the address where your words go.')}</p>
+          <ErrorText error={error} />
+          <FormButtons
+            busy={busy}
+            onCancel={() => edit(null)}
+            onRemove={
+              draft.id === null
+                ? undefined
+                : () => void change(() => deskpilotApi.removeLauncherItem(draft.id ?? '')).then((ok) => ok && setDraft(null))
+            }
+          />
+        </form>
+      ) : (
+        <>
+          {items?.sites?.map((s) => (
+            <SavedRow key={s.id} word={s.word} detail={s.url} onEdit={() => edit(s)} />
+          ))}
+          <ErrorText error={error} />
+          <div className="settings-form-buttons">
+            <button
+              type="button"
+              className="settings-button primary"
+              onClick={() => edit({ id: null, word: '', name: '', url: '' })}
+            >
+              + {t('Add a website')}
             </button>
           </div>
         </>

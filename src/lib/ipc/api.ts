@@ -30,6 +30,20 @@ import type {
   SystemMetricsDto,
   TimerDto,
   WorkspaceItemDto,
+  BookmarkDto,
+  PipOutfit,
+  FilePreviewDto,
+  BatchFilesDto,
+  WingetAppDto,
+  InstallJobDto,
+  BatchChangeDto,
+  BatchResultDto,
+  ScreenTool,
+  DiskSpaceDto,
+  SpaceDto,
+  MusicAction,
+  MusicDto,
+  ReminderRepeat,
 } from './types';
 
 /** Calls a command that answers with raw RGBA bytes of a 64 x 64 picture; empty means none. */
@@ -38,6 +52,19 @@ async function invokePixels(command: string, args: Record<string, string>): Prom
   if (!raw) return null;
   const bytes = raw instanceof ArrayBuffer ? new Uint8ClampedArray(raw) : Uint8ClampedArray.from(raw);
   return bytes.length === APP_ICON_SIZE * APP_ICON_SIZE * 4 ? bytes : null;
+}
+
+/** Sends a file as raw bytes, which is much faster than as a list of numbers. */
+async function invokeWithFile<T>(command: string, file: Blob, headers: Record<string, string> = {}): Promise<T> {
+  return invokeSafe<T>(command, new Uint8Array(await file.arrayBuffer()), { headers });
+}
+
+/** A picture file sent as raw bytes, or null when there is none. */
+async function invokeFile(command: string, args: Record<string, unknown>): Promise<Blob | null> {
+  const raw = await invokeSafe<ArrayBuffer | number[] | null>(command, args);
+  if (!raw) return null;
+  const bytes = raw instanceof ArrayBuffer ? raw : Uint8Array.from(raw).buffer;
+  return bytes.byteLength ? new Blob([bytes]) : null;
 }
 
 /**
@@ -392,8 +419,183 @@ export const deskpilotApi = {
     return invokeSafe<TimerDto[]>('list_timers');
   },
 
-  startTimer(seconds: number, label: string): Promise<TimerDto[]> {
-    return invokeSafe<TimerDto[]>('start_timer', { seconds, label });
+  /** With `focus`, a round clock is shown while it runs, and only one runs at a time. */
+  startTimer(seconds: number, label: string, focus = false): Promise<TimerDto[]> {
+    return invokeSafe<TimerDto[]>('start_timer', { seconds, label, focus });
+  },
+
+  /** Reads the bookmarks again if they changed. */
+  refreshBookmarks(): Promise<void> {
+    return invokeSafe<void>('refresh_bookmarks');
+  },
+
+  searchBookmarks(query: string): Promise<BookmarkDto[]> {
+    return invokeSafe<BookmarkDto[]>('search_bookmarks', { query });
+  },
+
+  openBookmark(id: string): Promise<void> {
+    return invokeSafe<void>('open_bookmark', { id });
+  },
+
+  setBookmarks(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_bookmarks', { enabled });
+  },
+
+  /** Copies the screen and opens a tool over it. */
+  startScreenTool(tool: ScreenTool): Promise<void> {
+    return invokeSafe<void>('start_screen_tool', { tool });
+  },
+
+  /** The copied screen as a picture file. */
+  getScreenCopy(): Promise<Blob | null> {
+    return invokeFile('get_screen_copy', {});
+  },
+
+  /** The copied screen is drawn: the window may appear. */
+  showScreenTool(): Promise<void> {
+    return invokeSafe<void>('show_screen_tool');
+  },
+
+  closeScreenTool(): Promise<void> {
+    return invokeSafe<void>('close_screen_tool');
+  },
+
+  /** Turns the window over the screen into a small message. */
+  shrinkScreenTool(): Promise<void> {
+    return invokeSafe<void>('shrink_screen_tool');
+  },
+
+  /** Copies the text in a PNG and returns it; empty when there is none. */
+  copyTextFromPicture(png: Blob): Promise<string> {
+    return invokeWithFile<string>('copy_text_from_picture', png);
+  },
+
+  getFilePreview(fileId: string): Promise<FilePreviewDto> {
+    return invokeSafe<FilePreviewDto>('get_file_preview', { fileId });
+  },
+
+  /** A picture of the file, or null when Windows has none. */
+  getFilePicture(fileId: string): Promise<Blob | null> {
+    return invokeFile('get_file_picture', { fileId });
+  },
+
+  setFilePreviews(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_file_previews', { enabled });
+  },
+
+  /** Asks winget, which uses the internet. */
+  searchInstallable(words: string): Promise<WingetAppDto[]> {
+    return invokeSafe<WingetAppDto[]>('search_installable', { words });
+  },
+
+  listAppUpdates(): Promise<WingetAppDto[]> {
+    return invokeSafe<WingetAppDto[]>('list_app_updates');
+  },
+
+  installApps(ids: string[], isUpdate: boolean, confirmed: boolean): Promise<void> {
+    return invokeSafe<void>('install_apps', { ids, isUpdate, confirmed });
+  },
+
+  getInstallJob(): Promise<InstallJobDto | null> {
+    return invokeSafe<InstallJobDto | null>('get_install_job');
+  },
+
+  closeInstallWindow(): Promise<void> {
+    return invokeSafe<void>('close_install_window');
+  },
+
+  setAppInstalls(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_app_installs', { enabled });
+  },
+
+  getBatchFiles(): Promise<BatchFilesDto> {
+    return invokeSafe<BatchFilesDto>('get_batch_files');
+  },
+
+  pickBatchFiles(): Promise<BatchFilesDto> {
+    return invokeSafe<BatchFilesDto>('pick_batch_files');
+  },
+
+  /** The new names, in order. Changes nothing. */
+  previewBatch(change: BatchChangeDto): Promise<string[]> {
+    return invokeSafe<string[]>('preview_batch', { change });
+  },
+
+  runBatch(change: BatchChangeDto): Promise<BatchResultDto> {
+    return invokeSafe<BatchResultDto>('run_batch', { change });
+  },
+
+  undoBatch(): Promise<BatchFilesDto> {
+    return invokeSafe<BatchFilesDto>('undo_batch');
+  },
+
+  /** Puts a PNG on the clipboard. */
+  copyPicture(png: Blob): Promise<void> {
+    return invokeWithFile<void>('copy_picture', png);
+  },
+
+  /** Asks where to save a PNG. False when the user cancels. */
+  savePicture(png: Blob, fileName: string): Promise<boolean> {
+    return invokeWithFile<boolean>('save_picture', png, { 'x-file-name': fileName });
+  },
+
+  setPipOutfit(outfit: PipOutfit): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_pip_outfit', { outfit });
+  },
+
+  setTourDone(done: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_tour_done', { done });
+  },
+
+  getDiskSpace(): Promise<DiskSpaceDto> {
+    return invokeSafe<DiskSpaceDto>('get_disk_space');
+  },
+
+  /** Moves files to the Recycle Bin. */
+  recycleFiles(fileIds: string[], confirmed: boolean): Promise<void> {
+    return invokeSafe<void>('recycle_files', { fileIds, confirmed });
+  },
+
+  /** Deletes old temporary files for good and returns what was freed. */
+  deleteTemporaryFiles(confirmed: boolean): Promise<SpaceDto> {
+    return invokeSafe<SpaceDto>('delete_temporary_files', { confirmed });
+  },
+
+  pauseTimer(id: string, paused: boolean): Promise<TimerDto[]> {
+    return invokeSafe<TimerDto[]>('pause_timer', { id, paused });
+  },
+
+  /** Adds a website, or changes the one with `id`. */
+  saveSite(id: string | null, word: string, name: string, url: string): Promise<LauncherItemsDto> {
+    return invokeSafe<LauncherItemsDto>('save_site', { id, word, name, url });
+  },
+
+  /** Opens a saved website with the typed words in its address. */
+  openSite(id: string, words: string): Promise<void> {
+    return invokeSafe<void>('open_site', { id, words });
+  },
+
+  addReminder(text: string, dueAtMs: number, repeat: ReminderRepeat): Promise<LauncherItemsDto> {
+    return invokeSafe<LauncherItemsDto>('add_reminder', { text, dueAtMs, repeat });
+  },
+
+  /** Keeps a window above the others, or stops doing so. */
+  setWindowOnTop(windowId: string, onTop: boolean): Promise<void> {
+    return invokeSafe<void>('set_window_on_top', { windowId, onTop });
+  },
+
+  /** Null when no player is open. */
+  getMusic(): Promise<MusicDto | null> {
+    return invokeSafe<MusicDto | null>('get_music');
+  },
+
+  /** The cover of the current song. */
+  getMusicPicture(): Promise<Blob | null> {
+    return invokeFile('get_music_picture', {});
+  },
+
+  controlMusic(action: MusicAction): Promise<void> {
+    return invokeSafe<void>('control_music', { action });
   },
 
   /** Stops a running timer, or closes one that rang. */

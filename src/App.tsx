@@ -53,6 +53,11 @@ export function getHeaderInfo(
         title: getGreeting(now),
         subtitle: t('Everything on this PC, one shortcut away.'),
       };
+    case 'files':
+      return {
+        title: t('Files'),
+        subtitle: t('Rename, convert and resize many files at once.'),
+      };
     case 'processes':
       return {
         title: t('Processes'),
@@ -106,7 +111,7 @@ function AppContent() {
   // The quick launcher asks the main window to show a view or a specific app.
   useEffect(() => {
     return onTauriEvent<NavigateRequestDto>(NAVIGATE_EVENT, (req) => {
-      const views: CatalogView[] = ['home', 'applications', 'processes', 'system', 'settings'];
+      const views: CatalogView[] = ['home', 'applications', 'files', 'processes', 'system', 'settings'];
       if (!views.includes(req.view)) return;
       setActiveView(req.view);
       if (req.applicationId) {
@@ -295,6 +300,29 @@ function AppContent() {
                 <line x1="9" y1="21" x2="9" y2="9" />
               </svg>
               <span className="app-nav-label">{t('Apps')}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`app-nav-button ${activeView === 'files' ? 'active' : ''}`}
+              onClick={() => setActiveView('files')}
+              aria-current={activeView === 'files' ? 'page' : undefined}
+              aria-label={t('Files')}
+            >
+              <svg
+                className="app-nav-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 3h7l5 5v9H8z" />
+                <path d="M4 7v14h12" />
+              </svg>
+              <span className="app-nav-label">{t('Files')}</span>
             </button>
 
             <button

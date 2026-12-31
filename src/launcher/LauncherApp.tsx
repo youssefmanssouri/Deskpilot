@@ -3,6 +3,8 @@ import {
   deskpilotApi,
   IpcError,
   type AppPreferenceDto,
+  type BookmarkDto,
+  type DiskSpaceDto,
   type ApplicationDto,
   type ClipDto,
   type FileResultDto,
@@ -34,16 +36,19 @@ import { aliasMap } from '../components/useAppPreferences';
 import { calculate } from './calculator';
 import { matchSettingsPages, type SettingsPage } from './settingsPages';
 import { clipDetail, clipName, clipQuery, filterClips, groupClipsByDay } from './clips';
-import { matchPcCommands, type PcCommand } from './pcCommands';
+import { matchPcCommands, PC_COMMANDS, type Confirmation, type PcCommand } from './pcCommands';
 import { GLOBE_ICON, parseShortcut, SEARCH_SITES, type SearchSite } from './webSearch';
 import { AskPanel } from './AskPanel';
 import { ActionsMenu, type MenuAction } from './ActionsMenu';
 import { emojiQuery, loadEmoji, type EmojiList } from './emoji';
 import { GlyphTile } from './GlyphTile';
 import { copyQrPicture, QrPanel } from './QrPanel';
-import { needsFacts, needsLevels, quickGroups, quickItemKey, type QuickItem, type QuickTools } from './quickItems';
+import { MusicPanel, useMusic } from './MusicPanel';
+import { installQuery, isFocusQuery, formatSpace, needsFacts, needsLevels, needsSpace, quickGroups, quickItemKey, type InstallAnswer, type QuickItem, type QuickTools } from './quickItems';
 import { describeQuickItem, type RowText } from './quickRows';
+import { PreviewPane } from './PreviewPane';
 import { TakeoffPanel } from './TakeoffPanel';
+import { TourPanel, tourSteps } from './TourPanel';
 import { forgetPasswords } from './timeTools';
 import { parseTimer } from './timers';
 import { describeLaunchError } from '../components/launchErrorDescription';
@@ -57,6 +62,7 @@ export const MAX_RECENT_RESULTS = 5;
 const MAX_WINDOW_RESULTS = 4;
 /** Pause in typing before files are searched. */
 const FILE_SEARCH_DELAY_MS = 80;
+const INSTALL_SEARCH_DELAY_MS = 600;
 
 export interface LauncherAction {
   id: string;
@@ -69,6 +75,7 @@ export interface LauncherAction {
 export const LAUNCHER_ACTIONS: LauncherAction[] = [
   { id: 'home', label: 'Open DeskPilot', keywords: 'home deskpilot main window', view: 'home' },
   { id: 'apps', label: 'Browse all apps', keywords: 'apps applications catalog list', view: 'applications' },
+  { id: 'files', label: 'Rename or convert many files', keywords: 'files rename batch convert resize pictures photos jpg png images', view: 'files' },
   { id: 'processes', label: 'Show running processes', keywords: 'processes tasks running memory', view: 'processes' },
   { id: 'system', label: 'Show system resources', keywords: 'system cpu memory disk drives uptime', view: 'system' },
 ];
@@ -77,7 +84,9 @@ export type LauncherItem =
   | { kind: 'app'; app: ApplicationDto }
   | { kind: 'window'; window: OpenWindowDto }
   | { kind: 'setting'; page: SettingsPage }
-  | { kind: 'file'; file: FileResultDto }
+  /** `bytes` is shown where size is what matters. */
+  | { kind: 'file'; file: FileResultDto; bytes?: number }
+  | { kind: 'bookmark'; bookmark: BookmarkDto }
   | { kind: 'action'; action: LauncherAction }
   | { kind: 'calculation'; expression: string; result: string }
   | { kind: 'clip'; clip: ClipDto }
@@ -97,6 +106,7 @@ export interface LauncherTools extends QuickTools {
   clips?: ClipDto[];
   pcCommands?: boolean;
   webSearch?: boolean;
+  bookmarks?: BookmarkDto[];
   /** Files are still being searched, so it is too early to say that nothing matches. */
   filesPending?: boolean;
 }
@@ -208,7 +218,7 @@ export function buildLauncherGroups(
     groups.push({ label: t('Clipboard history'), items: [{ kind: 'clip-setup' }] });
   }
 
-  const shortcut = tools.webSearch ? parseShortcut(query) : null;
+  const shortcut = tools.webSearch ? parseShortcut(query, tools.sites?.map((s) => s.word)) : null;
   if (shortcut) {
     const { site } = shortcut;
     const words = shortcut.words.trim();
@@ -237,9 +247,13 @@ export function buildLauncherGroups(
   const pages = matchSettingsPages(q);
   if (pages.length) groups.push({ label: t('Windows settings'), items: pages.map((page) => ({ kind: 'setting', page })) });
 
-  const nothingReal = groups.length === 0 && files.length === 0;
+  const bookmarks = tools.bookmarks ?? [];
+  const nothingReal = groups.length === 0 && files.length === 0 && bookmarks.length === 0;
   if (onlyGuesses) groups.push(appGroup);
 
+  if (bookmarks.length) {
+    groups.push({ label: t('Bookmarks'), items: bookmarks.map((bookmark) => ({ kind: 'bookmark', bookmark })) });
+  }
   if (files.length) groups.push({ label: t('Files and folders'), items: files.map((file) => ({ kind: 'file', file })) });
 
   // Just "clip" is not something to search for.
@@ -265,6 +279,8 @@ function itemKey(item: LauncherItem): string {
       return `setting-${item.page.id}`;
     case 'file':
       return item.file.id;
+    case 'bookmark':
+      return item.bookmark.id;
     case 'action':
       return `action-${item.action.id}`;
     case 'calculation':
@@ -289,6 +305,7 @@ const TILE_ICONS = {
   setting: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4M7 15v4',
   file: 'M14 3H6v18h12V7zM14 3v4h4',
   folder: 'M3 6h6l2 2h10v11H3z',
+  bookmark: 'm12 4 2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z',
   clipboard: 'M9 4h6v3H9zM9 5H6v15h12V5h-3',
 };
 
@@ -364,9 +381,11 @@ function describeItem(
         tile: <GlyphTile path={item.file.isFolder ? TILE_ICONS.folder : TILE_ICONS.file} />,
         name: item.file.name,
         // The first part is a personal folder such as Documents, which has a local name.
-        meta: item.file.folder.replace(/^[^›]+(?= ›|$)/, (root) => t(root)),
+        meta: `${item.file.folder.replace(/^[^›]+(?= ›|$)/, (root) => t(root))}${item.bytes ? `, ${formatSpace(item.bytes)}` : ''}`,
         hint: item.file.canOpen ? t('Open ⏎') : t('Show in folder ⏎'),
       };
+    case 'bookmark':
+      return { tile: <GlyphTile path={TILE_ICONS.bookmark} />, name: item.bookmark.name, meta: item.bookmark.place, hint: t('Open ⏎') };
     case 'action':
       return { tile: <GlyphTile path={TILE_ICONS.action} />, name: t(item.action.label), hint: t('Go ⏎') };
     case 'calculation':
@@ -445,6 +464,14 @@ export function moveSelection(groups: LauncherGroup[], index: number, key: 'up' 
   return 0;
 }
 
+/** Asked before something that can't be undone at once. */
+interface Question {
+  title: string;
+  detail: string;
+  label: string;
+  run: () => void;
+}
+
 interface Notice {
   title: string;
   detail?: string;
@@ -480,7 +507,7 @@ export function LauncherApp() {
   const [preferences, setPreferences] = useState<AppPreferenceDto[]>([]);
   const [windows, setWindows] = useState<OpenWindowDto[]>([]);
   /** File results together with the query they belong to, so older answers are never shown. */
-  const [files, setFiles] = useState<{ query: string; results: FileResultDto[] }>({ query: '', results: [] });
+  const [files, setFiles] = useState<{ query: string; results: FileResultDto[]; bookmarks: BookmarkDto[] }>({ query: '', results: [], bookmarks: [] });
   /** Goes up when the file index was refreshed, to search again. */
   const [indexVersion, setIndexVersion] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -489,8 +516,9 @@ export function LauncherApp() {
   const [shortcut, setShortcut] = useState<ShortcutStatusDto | null>(null);
   const [settings, setSettings] = useState<SettingsDto | null>(null);
   const [clips, setClips] = useState<ClipDto[]>([]);
-  /** The PC command waiting for an answer. */
-  const [confirming, setConfirming] = useState<PcCommand | null>(null);
+  /** What waits for an answer before it is done. */
+  const [installs, setInstalls] = useState<InstallAnswer | null>(null);
+  const [confirming, setConfirming] = useState<Question | null>(null);
   /** The question about clipboard history was opened from its row. */
   const [askingClipboard, setAskingClipboard] = useState(false);
   /** Enter was pressed before it was known that only the web can help. */
@@ -501,12 +529,20 @@ export function LauncherApp() {
   /** Read when first needed after opening. */
   const [levels, setLevels] = useState<LevelsDto>();
   const [facts, setFacts] = useState<PcFactsDto>();
+  const [space, setSpace] = useState<DiskSpaceDto>();
   const [emoji, setEmoji] = useState<EmojiList>();
   const [now, setNow] = useState(() => Date.now());
   /** Selected action while the menu is open. */
   const [menuIndex, setMenuIndex] = useState<number | null>(null);
   /** The QR code was opened from its row. */
   const [qrOpen, setQrOpen] = useState(false);
+  /** What is playing was opened from its row. */
+  const [musicOpen, setMusicOpen] = useState(false);
+  /** The preview covers the results. */
+  const [isPreviewBig, setIsPreviewBig] = useState(false);
+  /** The selection was moved since the last letter, so Space no longer belongs to the text. */
+  const [isMoving, setIsMoving] = useState(false);
+  const [tourIndex, setTourIndex] = useState(0);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   /** The workspace being opened. */
   const [takeoff, setTakeoffState] = useState<WorkspaceDto | null>(null);
@@ -531,6 +567,7 @@ export function LauncherApp() {
   const refresh = useCallback(async () => {
     setLevels(undefined);
     setFacts(undefined);
+    setSpace(undefined);
     deskpilotApi
       .getLauncherItems()
       .then((i) => setSaved(i && Array.isArray(i.snippets) ? i : null))
@@ -551,8 +588,7 @@ export function LauncherApp() {
       .listOpenWindows()
       .then((w) => setWindows(Array.isArray(w) ? w : []))
       .catch(() => setWindows([]));
-    deskpilotApi
-      .refreshFileIndex()
+    Promise.allSettled([deskpilotApi.refreshFileIndex(), deskpilotApi.refreshBookmarks()])
       .then(() => setIndexVersion((v) => v + 1))
       .catch(() => {});
     try {
@@ -591,8 +627,11 @@ export function LauncherApp() {
     setConfirming(null);
     setAskingClipboard(false);
     setQrOpen(false);
+    setMusicOpen(false);
     setTakeoff(null);
     setMenuIndex(null);
+    setIsPreviewBig(false);
+    setIsMoving(false);
     forgetPasswords();
     setQuery('');
     setActiveIndex(0);
@@ -641,10 +680,14 @@ export function LauncherApp() {
     if (text.length < 2) return;
     let current = true;
     const timer = setTimeout(() => {
-      deskpilotApi
-        .searchFiles(text)
-        .then((r) => current && setFiles({ query: text, results: Array.isArray(r) ? r : [] }))
-        .catch(() => current && setFiles({ query: text, results: [] }));
+      // Shown together, so nothing moves when the second answer arrives.
+      void Promise.all([
+        deskpilotApi.searchFiles(text).catch(() => []),
+        deskpilotApi.searchBookmarks(text).catch(() => []),
+      ]).then(([results, bookmarks]) => {
+        const list = <T,>(value: T[]) => (Array.isArray(value) ? value : []);
+        if (current) setFiles({ query: text, results: list(results), bookmarks: list(bookmarks) });
+      });
     }, FILE_SEARCH_DELAY_MS);
     return () => {
       current = false;
@@ -669,12 +712,39 @@ export function LauncherApp() {
       .then((f) => Array.isArray(f?.drives) && setFacts(f))
       .catch(() => {});
   }, [wantsFacts]);
+  const wantsSpace = quickTools && !space && needsSpace(query);
+  useEffect(() => {
+    if (!wantsSpace) return;
+    deskpilotApi
+      .getDiskSpace()
+      .then((s) => Array.isArray(s?.biggest) && setSpace(s))
+      .catch((err) => setNotice({ title: t('This didn\'t work'), detail: IpcError.fromResponse(err).message }));
+  }, [wantsSpace]);
+  const appInstalls = settings?.appInstalls ?? false;
+  const wantsInstalls = appInstalls && installQuery(query) !== null && installs?.query !== query.trim();
+  useEffect(() => {
+    if (!wantsInstalls) return;
+    let isCurrent = true;
+    const text = query.trim();
+    const words = installQuery(text);
+    // winget uses the internet, so it waits until the user stopped typing.
+    const timer = setTimeout(() => {
+      (words ? deskpilotApi.searchInstallable(words) : deskpilotApi.listAppUpdates())
+        .then((apps) => ({ query: text, apps: Array.isArray(apps) ? apps : [] }))
+        .catch((err) => ({ query: text, error: IpcError.fromResponse(err).message }))
+        .then((answer) => isCurrent && setInstalls(answer));
+    }, INSTALL_SEARCH_DELAY_MS);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [wantsInstalls, query]);
   const wantsEmoji = quickTools && !emoji && emojiQuery(query) !== null;
   useEffect(() => {
     if (wantsEmoji) loadEmoji().then(setEmoji, () => {});
   }, [wantsEmoji]);
   // Counts down while timers are shown.
-  const showsTimers = quickTools && parseTimer(query) !== null;
+  const showsTimers = quickTools && (parseTimer(query) !== null || isFocusQuery(query));
   useEffect(() => {
     setNow(Date.now());
     if (!showsTimers) return;
@@ -694,22 +764,27 @@ export function LauncherApp() {
         workspaces: settings?.workspaces ? saved?.workspaces : undefined,
         snippets: saved?.snippets,
         notes: saved?.notes,
+        sites: settings?.webSearch ? (saved?.sites ?? []) : undefined,
+        reminders: saved?.reminders,
         conversions: settings?.conversions,
         quickTools,
         timers,
         previousWindow,
         levels,
         facts,
+        space,
+        installs: appInstalls ? installs : undefined,
+        bookmarks: filesPending ? [] : files.bookmarks,
         emoji,
         now,
       }),
     // Group labels and search words depend on the language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, apps, history, preferences, windows, files, filesPending, clips, settings, language, saved, quickTools, timers, previousWindow, levels, facts, emoji, now]
+    [query, apps, history, preferences, windows, files, filesPending, clips, settings, language, saved, quickTools, timers, previousWindow, levels, facts, space, appInstalls, installs, emoji, now]
   );
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const safeIndex = flat.length ? Math.min(activeIndex, flat.length - 1) : 0;
-  const site = settings?.webSearch ? parseShortcut(query) : null;
+  const site = settings?.webSearch ? parseShortcut(query, saved?.sites?.map((s) => s.word)) : null;
   // Asked directly when "clip" can mean nothing else on this PC.
   const askClipboard = askingClipboard || (flat.length === 1 && flat[0].kind === 'clip-setup' && !filesPending);
 
@@ -732,11 +807,18 @@ export function LauncherApp() {
       ? qrItem.text.replace(/^(?=[\w-]+(\.[\w-]+)*\.[a-z]{2,}(\/\S*)?$)/i, 'https://')
       : copiedLink;
 
+  const musicItem = flat.find((i) => i.kind === 'music');
+  const showMusic = musicItem !== undefined && (musicOpen || flat[0] === musicItem);
+  const music = useMusic(showMusic);
+
   const changeQuery = (next: string) => {
     enterWaitingRef.current = false;
     setAskingClipboard(false);
     setQrOpen(false);
+    setMusicOpen(false);
     setMenuIndex(null);
+    setIsPreviewBig(false);
+    setIsMoving(false);
     setQuery(next);
     setActiveIndex(0);
     setNotice(null);
@@ -799,6 +881,9 @@ export function LauncherApp() {
       setNotice({ title: failure, detail: IpcError.fromResponse(err).message });
     }
   };
+
+  const removeSaved = (id: string) =>
+    void changeSaved(t('This couldn\'t be removed'), () => deskpilotApi.removeLauncherItem(id));
 
   const stopTimer = async (id: string) => {
     setNotice(null);
@@ -888,8 +973,70 @@ export function LauncherApp() {
     stopConfirming();
   };
 
+  const ask = (question: Question) => {
+    setNotice(null);
+    setMenuIndex(null);
+    setConfirming(question);
+  };
+
+  /** Frees space, then shows what is left. The launcher stays open. */
+  const clean = async (done: string, request: () => Promise<unknown>) => {
+    setBusyId('clean');
+    try {
+      await request();
+      setNotice({ title: done, isGood: true });
+    } catch (err) {
+      setNotice({ title: t('This didn\'t work'), detail: IpcError.fromResponse(err).message });
+    } finally {
+      setBusyId(null);
+      stopConfirming();
+      setActiveIndex(0);
+      setSpace(undefined);
+      setIndexVersion((v) => v + 1);
+    }
+  };
+
+  const askToRecycle = (files: FileResultDto[]) =>
+    ask({
+      title: files.length === 1 ? t('Move “{0}” to the Recycle Bin?', files[0].name) : t('Move {0} files to the Recycle Bin?', files.length),
+      detail: t('You can get them back from the Recycle Bin until you empty it.'),
+      label: t('Move to the Recycle Bin'),
+      run: () =>
+        void clean(t('Moved to the Recycle Bin.'), () => deskpilotApi.recycleFiles(files.map((f) => f.id), true)),
+    });
+
+  const askCommand = (command: PcCommand, { title, detail }: Confirmation, run = () => void runCommand(command, true)) =>
+    ask({ title: t(title), detail: t(detail), label: t(command.label), run });
+
+  // Any app of this PC will do for the first try; Notepad is the one everybody has.
+  const tourApp = apps.find((a) => /^(notepad|bloc-notes)$/i.test(a.displayName))?.displayName;
+  const steps = settings?.tourDone === false ? tourSteps(tourApp, settings.startWithWindows === true) : null;
+  const tour = steps && { steps, index: Math.min(tourIndex, steps.length - 1) };
+  const showTour = tour !== null && query === '';
+  const nextTourStep = () => {
+    changeQuery('');
+    setTourIndex((i) => i + 1);
+    inputRef.current?.focus();
+  };
+  const endTour = async (startWithWindows: boolean) => {
+    setBusyId('tour');
+    setNotice(null);
+    try {
+      if (startWithWindows) await deskpilotApi.setStartWithWindows(true);
+      applySettings(await deskpilotApi.setTourDone(true));
+      setTourIndex(0);
+    } catch (err) {
+      setNotice({ title: t('This didn\'t work'), detail: IpcError.fromResponse(err).message });
+    } finally {
+      setBusyId(null);
+      inputRef.current?.focus();
+    }
+  };
+
   const activate = (item: LauncherItem | undefined, how: 'open' | 'details' | 'admin') => {
     if (!item || busyId) return;
+    // What the tour asked for is done.
+    if (tour && query.trim() === tour.steps[tour.index].word) setTourIndex(tour.index + 1);
     switch (item.kind) {
       case 'workspace':
         setNotice(null);
@@ -934,6 +1081,80 @@ export function LauncherApp() {
       case 'qr':
         setQrOpen(true);
         return;
+      case 'site':
+        void openWith(item.site.id, t('Your browser couldn\'t be opened'), () => deskpilotApi.openSite(item.site.id, item.words));
+        return;
+      case 'site-new':
+        showInDeskPilot('settings');
+        return;
+      case 'focus-start':
+        void openWith(item.kind, t('The timer didn\'t start'), () => deskpilotApi.startTimer(item.seconds, item.label, true));
+        return;
+      case 'reminder-add': {
+        const { text, dueAtMs, repeat } = item.reminder;
+        if (!text || !dueAtMs) return;
+        void openWith(item.kind, t('This reminder couldn\'t be saved'), () => deskpilotApi.addReminder(text, dueAtMs, repeat));
+        return;
+      }
+      case 'reminder':
+        return;
+      case 'on-top':
+        void openWith(item.kind, t('This couldn\'t be changed'), () =>
+          deskpilotApi.setWindowOnTop(item.window.id, !item.window.onTop)
+        );
+        return;
+      case 'screen':
+        // The launcher has to be gone from the picture, so the backend hides it first.
+        void openWith(itemKey(item), t('This didn\'t work'), () => deskpilotApi.startScreenTool(item.tool));
+        return;
+      case 'color':
+        void copyResult(item.color);
+        return;
+      case 'install-note':
+        return;
+      case 'install': {
+        const { apps: chosen, isUpdate } = item;
+        const name = chosen.length > 1 ? t('{0} apps', chosen.length) : chosen[0].name;
+        ask({
+          title: isUpdate ? t('Update {0}?', name) : t('Install {0}?', name),
+          detail: t('winget, from Microsoft, downloads it from its maker. By going on you accept its licence.'),
+          label: isUpdate ? t('Update') : t('Install'),
+          run: () => {
+            setInstalls(null);
+            void openWith(quickItemKey(item), t('This didn\'t work'), () =>
+              deskpilotApi.installApps(chosen.map((a) => a.id), isUpdate, true)
+            ).finally(stopConfirming);
+          },
+        });
+        return;
+      }
+      case 'recycle-all':
+        askToRecycle(item.files);
+        return;
+      case 'space': {
+        const bin = PC_COMMANDS.find((c) => c.id === 'empty-bin');
+        if (item.part === 'downloads') changeQuery(t('clean downloads'));
+        else if (!item.count) setNotice({ title: t('There is nothing to delete here.'), isGood: true });
+        else if (item.part === 'temporary') {
+          ask({
+            title: t('Delete {0} temporary files?', item.count),
+            detail: t('Apps left them behind and didn’t change them for a week. They are deleted for good.'),
+            label: t('Delete'),
+            run: () => void clean(t('The temporary files are gone.'), () => deskpilotApi.deleteTemporaryFiles(true)),
+          });
+        } else if (bin?.confirm) {
+          askCommand(bin, bin.confirm, () =>
+            void clean(t('The Recycle Bin is empty.'), () => deskpilotApi.runPcCommand(bin.id, true))
+          );
+        }
+        return;
+      }
+      case 'music':
+        setMusicOpen(true);
+        return;
+      case 'music-control':
+        void openWith(item.kind, t('This didn\'t work'), () => deskpilotApi.controlMusic(item.action));
+        return;
     }
     if (item.kind === 'clip') {
       void openWith(item.clip.id, t('This couldn\'t be pasted'), () => deskpilotApi.pasteClip(item.clip.id));
@@ -945,8 +1166,7 @@ export function LauncherApp() {
     }
     if (item.kind === 'pc') {
       if (item.command.confirm) {
-        setNotice(null);
-        setConfirming(item.command);
+        askCommand(item.command, item.command.confirm);
       } else {
         void runCommand(item.command, false);
       }
@@ -971,6 +1191,10 @@ export function LauncherApp() {
       void openWith(itemKey(item), t('Windows Settings couldn\'t be opened'), () =>
         deskpilotApi.openWindowsSetting(item.page.id)
       );
+      return;
+    }
+    if (item.kind === 'bookmark') {
+      void openWith(item.bookmark.id, t('Your browser couldn\'t be opened'), () => deskpilotApi.openBookmark(item.bookmark.id));
       return;
     }
     if (item.kind === 'file') {
@@ -1113,6 +1337,7 @@ export function LauncherApp() {
           },
           copyTo('file', file.isFolder ? t('Copy the folder') : t('Copy the file'), () => deskpilotApi.copyFile(file.id)),
           copyTo('path', t('Copy its path'), () => deskpilotApi.copyFilePath(file.id)),
+          ...(item.bytes ? [remove(t('Move to the Recycle Bin'), () => askToRecycle([file]))] : []),
         ];
       }
       case 'clip': {
@@ -1136,12 +1361,14 @@ export function LauncherApp() {
         return [open(t('Paste')), copyTo('text', t('Copy'), () => deskpilotApi.copySnippet(item.snippet.id)), edit];
       case 'workspace':
         return [open(t('Open all')), edit];
+      case 'site':
+        return [open(t('Open')), edit];
+      case 'reminder':
+        return [remove(t('Remove'), () => removeSaved(item.reminder.id))];
       case 'note':
         return [
           open(t('Copy')),
-          remove(t('Remove'), () =>
-            void changeSaved(t('This couldn\'t be removed'), () => deskpilotApi.removeLauncherItem(item.note.id))
-          ),
+          remove(t('Remove'), () => removeSaved(item.note.id)),
         ];
       case 'timer':
         return [remove(t('Stop timer'), () => void stopTimer(item.timer.id))];
@@ -1170,12 +1397,35 @@ export function LauncherApp() {
     const current = flat[safeIndex];
     const { selectionStart, selectionEnd, value } = e.currentTarget;
     const inGrid = current?.kind === 'layout' || current?.kind === 'emoji';
-    if (takeoff) {
+    if (preview && isPreviewBig && (e.key === 'Escape' || e.key === ' ')) {
+      e.preventDefault();
+      setIsPreviewBig(false);
+      return;
+    }
+    if (preview && isMoving && e.key === ' ' && !e.ctrlKey) {
+      e.preventDefault();
+      setIsPreviewBig(true);
+      return;
+    }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !hasPanel && !menu) setIsMoving(true);
+    if (showTour && ['Enter', 'ArrowDown', 'ArrowUp', 'Tab'].includes(e.key)) {
+      // Tab goes on to the buttons.
+      if (e.key === 'Tab') return;
+      e.preventDefault();
+      const { word } = tour.steps[tour.index];
+      if (e.key === 'Enter' && !e.repeat && word) changeQuery(word);
+    } else if (takeoff) {
       if (e.key !== 'Escape' && e.key !== 'Enter') return;
       e.preventDefault();
       if (e.key === 'Escape') closeTakeoff();
     } else if (menu && menuIndex !== null) {
       onMenuKeyDown(e, menu, Math.min(menuIndex, menu.length - 1));
+    } else if (showMusic && ['ArrowLeft', 'ArrowRight', ' ', 'Enter', 'ArrowDown', 'ArrowUp', 'Tab'].includes(e.key)) {
+      e.preventDefault();
+      if (e.key === ' ' || e.key === 'Enter') {
+        if (!e.repeat) music.control('play-pause');
+      } else if (e.key === 'ArrowLeft') music.control('previous');
+      else if (e.key === 'ArrowRight') music.control('next');
     } else if (showQr && e.key !== 'Escape') {
       if (e.key.toLowerCase() === 'c' && e.ctrlKey && selectionStart === selectionEnd) {
         e.preventDefault();
@@ -1189,12 +1439,15 @@ export function LauncherApp() {
         setNotice(null);
         setMenuIndex(0);
       }
+    } else if (e.key === 'Delete' && current?.kind === 'file' && current.bytes && selectionStart === value.length) {
+      e.preventDefault();
+      askToRecycle([current.file]);
     } else if (e.key === 'Delete' && current?.kind === 'timer' && selectionStart === value.length) {
       e.preventDefault();
       void stopTimer(current.timer.id);
-    } else if (e.key === 'Delete' && current?.kind === 'note' && selectionStart === value.length) {
+    } else if (e.key === 'Delete' && (current?.kind === 'note' || current?.kind === 'reminder') && selectionStart === value.length) {
       e.preventDefault();
-      void changeSaved(t('This couldn\'t be removed'), () => deskpilotApi.removeLauncherItem(current.note.id));
+      removeSaved(current.kind === 'note' ? current.note.id : current.reminder.id);
     } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && inGrid) {
       e.preventDefault();
       const next = safeIndex + (e.key === 'ArrowLeft' ? -1 : 1);
@@ -1256,7 +1509,7 @@ export function LauncherApp() {
 
   const selected = flat[safeIndex];
   const asking = confirming !== null || askClipboard;
-  const hasPanel = asking || showQr || takeoff !== null;
+  const hasPanel = asking || showQr || showMusic || showTour || takeoff !== null;
   // An action that changes the list, such as Hide, closes the menu.
   const menu =
     menuIndex !== null && selected && !hasPanel
@@ -1269,10 +1522,13 @@ export function LauncherApp() {
           },
         }))
       : null;
+  const preview = settings?.filePreviews && !hasPanel && selected?.kind === 'file' && !selected.file.isFolder ? selected.file : null;
   const selectedEmoji = selected?.kind === 'emoji' ? selected.emoji.name : null;
   const emptyText = clipQuery(query) === '' && settings?.clipboardHistory && clips.length === 0
     ? t('Nothing copied yet. Copy something and it shows up here.')
-    : groups.length === 0 && !wantsEmoji && !wantsFacts && !(filesPending && settings?.webSearch)
+    : wantsSpace
+      ? t('Looking through your files…')
+      : groups.length === 0 && !wantsEmoji && !wantsFacts && !(filesPending && settings?.webSearch)
       ? t('Nothing matches “{0}”.', query)
       : null;
   const activeId = menu?.length
@@ -1319,16 +1575,35 @@ export function LauncherApp() {
         </div>
       )}
 
-      {takeoff ? (
+      {tour && !showTour && !takeoff && !confirming && (
+        <div className="launcher-tour-bar">
+          <span>{t('That’s it! Press Enter to try it, or go on with the tour.')}</span>
+          <button type="button" onClick={nextTourStep}>
+            {t('Next')}
+          </button>
+        </div>
+      )}
+
+      {showTour ? (
+        <TourPanel
+          {...tour}
+          busy={busyId !== null}
+          onNext={nextTourStep}
+          onSkip={() => void endTour(false)}
+          onStartWithWindows={() => void endTour(true)}
+        />
+      ) : takeoff ? (
         <TakeoffPanel workspace={takeoff} onLanded={closeTakeoff} onStop={closeTakeoff} />
+      ) : showMusic ? (
+        <MusicPanel {...music} />
       ) : showQr ? (
         <QrPanel text={qrText} isCopiedLink={wantsLink} />
-      ) : confirming?.confirm ? (
+      ) : confirming ? (
         <AskPanel
-          title={t(confirming.confirm.title)}
-          detail={t(confirming.confirm.detail)}
+          title={confirming.title}
+          detail={confirming.detail}
           primary={{ label: t('Cancel'), onClick: stopConfirming }}
-          secondary={{ label: t(confirming.label), onClick: () => void runCommand(confirming, true) }}
+          secondary={{ label: confirming.label, onClick: confirming.run }}
           onCancel={stopConfirming}
           busy={busyId !== null}
         />
@@ -1352,6 +1627,7 @@ export function LauncherApp() {
           busy={busyId !== null}
         />
       ) : (
+      <div className={`launcher-body ${preview ? 'with-preview' : ''}`}>
       <ul id="launcher-results" className="launcher-results" role="listbox" aria-label={t('Results')}>
         {emptyText && (
           <li className="launcher-empty" role="presentation">
@@ -1429,6 +1705,8 @@ export function LauncherApp() {
           </li>
         )}
       </ul>
+      {preview && <PreviewPane file={preview} isBig={isPreviewBig} onToggleBig={() => setIsPreviewBig((big) => !big)} />}
+      </div>
       )}
       {menu && menu.length > 0 && selected && (
         <ActionsMenu
@@ -1448,6 +1726,21 @@ export function LauncherApp() {
           <span className="launcher-footer-keys">
             {confirming ? <><kbd>{t('Tab')}</kbd> {t('Choose')}</> : <><kbd>{t('Enter')}</kbd> {t('Turn on')}</>}
           </span>
+        ) : showTour ? (
+          tour.steps[tour.index].word && (
+            <span className="launcher-footer-keys">
+              <kbd>{t('Enter')}</kbd> {t('Try it')}
+            </span>
+          )
+        ) : showMusic ? (
+          <>
+            <span className="launcher-footer-keys">
+              <kbd>←</kbd> <kbd>→</kbd> {t('Change song')}
+            </span>
+            <span className="launcher-footer-keys">
+              <kbd>{t('Space')}</kbd> {music.music?.playing ? t('Pause') : t('Play')}
+            </span>
+          </>
         ) : showQr ? (
           qrText && (
             <span className="launcher-footer-keys">
@@ -1468,7 +1761,12 @@ export function LauncherApp() {
             <kbd>{t('Enter')}</kbd> {t('Choose')}
           </span>
         )}
-        {!hasPanel && !menu && (selected?.kind === 'timer' || selected?.kind === 'note') && (
+        {!hasPanel && !menu && selected?.kind === 'file' && selected.bytes && (
+          <span className="launcher-footer-keys">
+            <kbd>{t('Del')}</kbd> {t('Move to the Recycle Bin')}
+          </span>
+        )}
+        {!hasPanel && !menu && (selected?.kind === 'timer' || selected?.kind === 'note' || selected?.kind === 'reminder') && (
           <span className="launcher-footer-keys">
             <kbd>{t('Del')}</kbd> {selected.kind === 'timer' ? t('Stop timer') : t('Remove')}
           </span>
@@ -1482,6 +1780,11 @@ export function LauncherApp() {
               <kbd>{t('Del')}</kbd> {t('Remove')}
             </span>
           </>
+        )}
+        {preview && !menu && isMoving && (
+          <span className="launcher-footer-keys">
+            <kbd>{t('Space')}</kbd> {isPreviewBig ? t('Smaller') : t('Bigger')}
+          </span>
         )}
         {!hasPanel && !menu && actionsFor(selected).length > 0 && (
           <span className="launcher-footer-keys">

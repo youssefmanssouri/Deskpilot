@@ -2,14 +2,22 @@
  * The rows of workspaces, saved text, conversions and the quick tools, and the words that show
  * them. Pure: what the PC knows (levels, timers, the window to move) is passed in.
  */
+import { pickedColors } from '../lib/pickedColors';
 import { foldText } from '../components/appSearch';
 import type {
+  DiskSpaceDto,
   LevelId,
   LevelsDto,
+  MusicAction,
   NoteDto,
   OpenWindowDto,
   PcFactsDto,
+  ReminderDto,
+  SiteDto,
+  ScreenTool,
+  SizedFileDto,
   SnippetDto,
+  WingetAppDto,
   TimerDto,
   WorkspaceDto,
 } from '../lib/ipc';
@@ -17,8 +25,10 @@ import { formatLocale, getLanguage, localizeQuantity, t } from '../lib/i18n';
 import { convert } from './convert';
 import { emojiQuery, searchEmoji, type Emoji, type EmojiList } from './emoji';
 import type { LauncherGroup } from './LauncherApp';
+import { parseReminder, type ReminderQuery } from './reminders';
 import { dateAnswer, passwordOf, passwordQuery, worldClock } from './timeTools';
 import { formatDuration, parseTimer } from './timers';
+import { SETTINGS_PAGES } from './settingsPages';
 import { matchLayouts, type WindowLayout } from './windowLayouts';
 
 /** An answer that Enter copies. */
@@ -46,26 +56,79 @@ export type QuickItem =
   /** `value` is undefined until it was read; `target` is the value typed, if any. */
   | { kind: 'level'; level: LevelId; value: number | null | undefined; target?: number }
   /** Shows a QR code: of `text`, or of the copied link when it is empty. */
-  | { kind: 'qr'; text: string };
+  | { kind: 'qr'; text: string }
+  /** A saved website; `words` are typed after its word. */
+  | { kind: 'site'; site: SiteDto; words: string }
+  | { kind: 'site-new' }
+  | { kind: 'focus-start'; seconds: number; label: string }
+  /** Without a time, the row explains how to write one. */
+  | { kind: 'reminder-add'; reminder: ReminderQuery }
+  | { kind: 'reminder'; reminder: ReminderDto }
+  | { kind: 'on-top'; window: OpenWindowDto }
+  /** Shows what is playing. */
+  | { kind: 'music' }
+  | { kind: 'music-control'; action: MusicAction }
+  /** Something that can be freed; `share` is its part of the biggest one. */
+  | { kind: 'space'; part: SpacePart; bytes: number; count: number; share: number }
+  /** Works on a copy of the screen. */
+  | { kind: 'screen'; tool: ScreenTool }
+  /** A colour picked before. */
+  | { kind: 'color'; color: string }
+  /** Installs or updates apps with winget. */
+  | { kind: 'install'; apps: WingetAppDto[]; isUpdate: boolean }
+  /** Says what winget is doing, or why it couldn't. */
+  | { kind: 'install-note'; text: string }
+  /** Moves all old downloads to the Recycle Bin. */
+  | { kind: 'recycle-all'; files: SizedFileDto[] };
+
+export type SpacePart = 'recycle-bin' | 'downloads' | 'temporary';
+
+/** What winget answered to `query`. */
+export interface InstallAnswer {
+  query: string;
+  apps?: WingetAppDto[];
+  error?: string;
+}
 
 export interface QuickTools {
+  /** Undefined while installing by typing is off; null until winget answered. */
+  installs?: InstallAnswer | null;
   workspaces?: WorkspaceDto[];
   snippets?: SnippetDto[];
   conversions?: boolean;
   quickTools?: boolean;
   notes?: NoteDto[];
+  /** Undefined while web search is off. */
+  sites?: SiteDto[];
+  reminders?: ReminderDto[];
   timers?: TimerDto[];
   /** The window the user came from. */
   previousWindow?: OpenWindowDto | null;
   /** Undefined until they were read. */
   levels?: LevelsDto;
   facts?: PcFactsDto;
+  space?: DiskSpaceDto;
   emoji?: EmojiList;
   now?: number;
 }
 
 const MAX_NOTES = 20;
 const MAX_PARTIAL = 3;
+const MAX_REMINDERS = 20;
+const FOCUS_SECONDS = 25 * 60;
+const SITE_WORDS = ['shortcut', 'shortcuts', 'website', 'websites', 'sites', 'raccourci', 'raccourcis', 'sites web'];
+const ON_TOP_WORDS = ['on top', 'always on top', 'keep on top', 'pin window', 'au dessus', 'toujours au dessus', 'premier plan', 'au premier plan', 'toujours visible'];
+const SCREEN_WORDS: Record<ScreenTool, string[]> = {
+  screenshot: ['screenshot', 'screen shot', 'capture', 'screen capture', 'snip', 'capture d’ecran', "capture d'ecran", 'capture ecran'],
+  color: ['color', 'colour', 'colors', 'colours', 'color picker', 'colour picker', 'pick color', 'pick colour', 'couleur', 'couleurs', 'pipette'],
+  text: ['copy text', 'text from screen', 'copy text from screen', 'ocr', 'read text', 'copier texte', 'copier le texte', 'texte ecran', 'lire texte'],
+};
+const MUSIC_WORDS: Record<MusicAction | 'show', string[]> = {
+  show: ['music', 'musique', 'song', 'now playing', 'chanson', 'morceau'],
+  'play-pause': ['pause', 'play', 'resume', 'play music', 'pause music', 'lecture', 'reprendre', 'pause musique'],
+  next: ['next', 'next song', 'next track', 'skip', 'suivant', 'suivante', 'chanson suivante', 'morceau suivant'],
+  previous: ['previous', 'previous song', 'previous track', 'precedent', 'precedente', 'chanson precedente', 'morceau precedent'],
+};
 
 export const QUICK_ICONS = {
   convert: 'M5 9h13l-3-3M19 15H6l3 3',
@@ -115,7 +178,68 @@ function factQuery(q: string): keyof typeof FACT_WORDS | null {
   return keys.find((key) => FACT_WORDS[key].includes(q)) ?? null;
 }
 
-function formatSpace(bytes: number): string {
+const CLEAN_WORDS = ['clean', 'clean up', 'cleanup', 'clean disk', 'free up space', 'nettoyer', 'nettoyage', 'faire de la place', 'liberer de l’espace', "liberer de l'espace"];
+const DOWNLOADS_WORDS = ['clean downloads', 'old downloads', 'nettoyer telechargements', 'anciens telechargements'];
+
+const UPDATE_WORDS = ['update', 'updates', 'update apps', 'app updates', 'upgrade', 'mise a jour', 'mises a jour', 'mettre a jour'];
+
+/** The app to install, '' for updates, or null for other queries. */
+export function installQuery(query: string): string | null {
+  const words = /^(?:install|installer)\s+(\S.+)$/i.exec(query.trim())?.[1];
+  return words ?? (UPDATE_WORDS.includes(foldText(query.trim()).replace(/\s+/g, ' ')) ? '' : null);
+}
+
+function installGroup(query: string, answer: InstallAnswer | null): LauncherGroup | null {
+  const words = installQuery(query);
+  if (words === null) return null;
+  const isUpdate = words === '';
+  const label = isUpdate ? t('Update') : t('Install an app');
+  const note = (text: string): LauncherGroup => ({ label, items: [{ kind: 'install-note', text }] });
+  if (answer?.query !== query.trim()) return note(isUpdate ? t('Asking winget for updates…') : t('Asking winget for “{0}”…', words));
+  if (answer.error) return note(answer.error);
+  const apps = answer.apps ?? [];
+  if (!apps.length) return note(isUpdate ? t('All your apps are up to date.') : t('winget doesn’t know “{0}”.', words));
+  const items: QuickItem[] = apps.map((app) => ({ kind: 'install', apps: [app], isUpdate }));
+  return { label, items: apps.length > 1 && isUpdate ? [{ kind: 'install', apps, isUpdate }, ...items] : items };
+}
+
+export function needsSpace(query: string): boolean {
+  const q = foldText(query.trim()).replace(/\s+/g, ' ');
+  return CLEAN_WORDS.includes(q) || DOWNLOADS_WORDS.includes(q);
+}
+
+const sumBytes = (files: SizedFileDto[]) => files.reduce((sum, f) => sum + f.bytes, 0);
+
+function spaceGroups(space: DiskSpaceDto, onlyDownloads: boolean): LauncherGroup[] {
+  const { recycleBin, temporary, oldDownloads, biggest } = space;
+  const fileRow = (file: SizedFileDto) => ({ kind: 'file' as const, file, bytes: file.bytes });
+  if (onlyDownloads) {
+    return [
+      {
+        label: t('Not changed for 3 months'),
+        items: oldDownloads.length ? [{ kind: 'recycle-all', files: oldDownloads }, ...oldDownloads.map(fileRow)] : [],
+      },
+    ];
+  }
+  const parts = [
+    { part: 'recycle-bin' as const, ...recycleBin },
+    { part: 'downloads' as const, bytes: sumBytes(oldDownloads), count: oldDownloads.length },
+    { part: 'temporary' as const, ...temporary },
+  ];
+  const most = Math.max(1, ...parts.map((p) => p.bytes));
+  const total = parts.reduce((sum, p) => sum + p.bytes, 0);
+  return [
+    {
+      label: t('{0} can be freed', formatSpace(total)),
+      items: parts.map((p) => ({ kind: 'space', share: p.bytes / most, ...p })),
+    },
+    { label: t('Biggest files'), items: biggest.map(fileRow) },
+  ];
+}
+
+export function formatSpace(bytes: number): string {
+  const mb = bytes / 1024 ** 2;
+  if (mb < 1000) return localizeQuantity(mb >= 1 || !bytes ? `${Math.round(mb)} MB` : `${Math.ceil(bytes / 1024)} KB`);
   const gb = bytes / 1024 ** 3;
   return localizeQuantity(gb >= 1024 ? `${(gb / 1024).toFixed(1)} TB` : `${gb >= 10 ? Math.round(gb) : gb.toFixed(1)} GB`);
 }
@@ -174,6 +298,25 @@ function noteQuery(query: string): string | null {
   return match ? (match[1] ?? '').trim() : null;
 }
 
+/** How long and what for, after "focus". */
+function focusQuery(query: string): { seconds: number; label: string } | null {
+  const match = /^(?:focus|concentration)(?:\s+([\s\S]*))?$/i.exec(query.trim());
+  if (!match) return null;
+  const rest = (match[1] ?? '').trim();
+  const timer = parseTimer(`timer ${rest}`);
+  if (timer?.seconds) return { seconds: timer.seconds, label: timer.label };
+  return { seconds: FOCUS_SECONDS, label: rest.replace(/^(?:on|for|sur|pour)\s+/i, '').slice(0, 60) };
+}
+
+export const isFocusQuery = (query: string) => focusQuery(query) !== null;
+
+/** The saved website whose word starts the query, and the words after it. */
+function siteQuery(sites: SiteDto[], query: string): { site: SiteDto; words: string } | null {
+  const [, word, words] = /^(\S+)(?:\s+([\s\S]*))?$/.exec(query.trim()) ?? [];
+  const site = word && sites.find((s) => s.word === foldText(word));
+  return site ? { site, words: (words ?? '').trim() } : null;
+}
+
 /** Text after "qr", or null for other queries. */
 function qrQuery(query: string): string | null {
   const match = /^qr(?: code)?(?:\s+(.*))?$/i.exec(query.trim());
@@ -228,6 +371,25 @@ export function quickGroups(query: string, tools: QuickTools): QuickGroups {
   };
   if (workspaceGroup.items.length) (workspaces.exact.length ? first : afterApps).push(workspaceGroup);
   if (snippetGroup.items.length) (snippets.exact.length ? first : afterApps).push(snippetGroup);
+
+  const sites = tools.sites ?? [];
+  const typedSite = siteQuery(sites, query);
+  const siteRow = (site: SiteDto, words = ''): QuickItem => ({ kind: 'site', site, words });
+  if (typedSite) {
+    const others = sites.filter((s) => s !== typedSite.site).slice(0, MAX_PARTIAL);
+    first.push({ label: t('Your websites'), items: [siteRow(typedSite.site, typedSite.words)] });
+    if (typedSite.words) {
+      first.push({ label: t('Others you made'), items: [...others.map((s) => siteRow(s)), { kind: 'site-new' }] });
+    }
+  } else if (tools.sites && SITE_WORDS.includes(q)) {
+    afterApps.push({ label: t('Your websites'), items: [...sites.map((s) => siteRow(s)), { kind: 'site-new' }] });
+  } else {
+    const { exact, partial } = byWord(sites, q);
+    const items = [...exact, ...partial].map((s) => siteRow(s));
+    if (items.length) (exact.length ? first : afterApps).push({ label: t('Your websites'), items });
+  }
+  const install = tools.installs === undefined ? null : installGroup(query, tools.installs);
+  if (install) first.push(install);
   if (!tools.quickTools) return { first, afterApps };
 
   const answer = (label: string, a: Answer): LauncherGroup => ({ label, items: [{ kind: 'answer', answer: a }] });
@@ -259,6 +421,43 @@ export function quickGroups(query: string, tools: QuickTools): QuickGroups {
     if (running.length) target.push({ label: t('Running'), items: running.map((r) => ({ kind: 'timer', timer: r })) });
   }
 
+  const focus = focusQuery(query);
+  if (focus) {
+    const running = (tools.timers ?? []).filter((r) => !r.rung && r.kind === 'focus');
+    const quiet = SETTINGS_PAGES.filter((page) => page.id === 'do-not-disturb');
+    const target = q === 'focus' ? afterApps : first;
+    if (running.length) target.push({ label: t('Running'), items: running.map((r) => ({ kind: 'timer', timer: r })) });
+    target.push({
+      label: t('Focus'),
+      items: [{ kind: 'focus-start', ...focus }, ...quiet.map((page) => ({ kind: 'setting' as const, page }))],
+    });
+  }
+
+  const reminder = parseReminder(query, now);
+  if (reminder) {
+    const target = reminder.dueAtMs ? first : afterApps;
+    target.push({ label: t('Reminder'), items: [{ kind: 'reminder-add', reminder }] });
+    const coming = (tools.reminders ?? []).slice(0, MAX_REMINDERS);
+    if (coming.length) target.push({ label: t('Coming up'), items: coming.map((r) => ({ kind: 'reminder', reminder: r })) });
+  }
+
+  if (tools.previousWindow && ON_TOP_WORDS.includes(q)) {
+    first.push({ label: t('Your window'), items: [{ kind: 'on-top', window: tools.previousWindow }] });
+  }
+
+  const screenTool = (Object.keys(SCREEN_WORDS) as ScreenTool[]).find((key) => SCREEN_WORDS[key].includes(q));
+  if (screenTool) {
+    const others = (Object.keys(SCREEN_WORDS) as ScreenTool[]).filter((tool) => tool !== screenTool);
+    afterApps.push({ label: t('Your screen'), items: [screenTool, ...others].map((tool) => ({ kind: 'screen', tool })) });
+    const colors = screenTool === 'color' ? pickedColors() : [];
+    if (colors.length) afterApps.push({ label: t('Last colours'), items: colors.map((color) => ({ kind: 'color', color })) });
+  }
+
+  const music = (Object.keys(MUSIC_WORDS) as (keyof typeof MUSIC_WORDS)[]).find((key) => MUSIC_WORDS[key].includes(q));
+  if (music) {
+    afterApps.push({ label: t('Music'), items: [music === 'show' ? { kind: 'music' } : { kind: 'music-control', action: music }] });
+  }
+
   const note = noteQuery(query);
   if (note !== null) {
     const target = note ? first : afterApps;
@@ -280,6 +479,10 @@ export function quickGroups(query: string, tools: QuickTools): QuickGroups {
         target: id === level.level ? level.target : undefined,
       })),
     });
+  }
+
+  if (needsSpace(q) && tools.space) {
+    first.push(...spaceGroups(tools.space, DOWNLOADS_WORDS.includes(q)).filter((g) => g.items.length));
   }
 
   const fact = factQuery(q);
@@ -310,6 +513,8 @@ export function quickItemKey(item: QuickItem): string {
       return item.snippet.id;
     case 'answer':
       return item.answer.id;
+    case 'install':
+      return `install-${item.apps.length > 1 ? 'all' : item.apps[0].id}`;
     case 'layout':
       return `layout-${item.layout.id}`;
     case 'emoji':
@@ -320,6 +525,24 @@ export function quickItemKey(item: QuickItem): string {
       return item.note.id;
     case 'level':
       return item.level;
+    case 'site':
+      return item.site.id;
+    case 'reminder':
+      return item.reminder.id;
+    case 'screen':
+      return `screen-${item.tool}`;
+    case 'color':
+      return item.color;
+    case 'space':
+      return `space-${item.part}`;
+    case 'recycle-all':
+    case 'install-note':
+    case 'site-new':
+    case 'focus-start':
+    case 'reminder-add':
+    case 'on-top':
+    case 'music':
+    case 'music-control':
     case 'timer-start':
     case 'note-add':
     case 'qr':

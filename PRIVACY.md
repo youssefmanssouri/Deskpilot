@@ -10,8 +10,11 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 ## 1. DeskPilot Application Core
 
 ### File Names and Open Windows
-- When **Find files and folders** is on (the default), DeskPilot reads the names, locations and modification times of items in Desktop, Documents, Downloads, Pictures, Music and Videos when the quick launcher opens. It never reads file contents. The list exists only in memory, is never written to disk or sent anywhere, and is deleted when you turn the setting off or quit.
+- When **Find files and folders** is on (the default), DeskPilot reads the names, locations and modification times of items in Desktop, Documents, Downloads, Pictures, Music and Videos when the quick launcher opens. Searching never reads what is in the files. The list exists only in memory, is never written to disk or sent anywhere, and is deleted when you turn the setting off or quit.
 - When the quick launcher opens, DeskPilot reads the titles and program names of open windows so you can switch to them. They are kept only in memory and never stored.
+
+- When **File preview** is on (the default), DeskPilot reads the one file you selected in the results, to show its picture, first page or first lines. It is read on your PC, is not stored, and files kept only online are not downloaded for it.
+- When **Browser bookmarks** is on (the default), DeskPilot reads the bookmark files of Chrome, Edge, Firefox, Brave and Vivaldi on your PC. Names and addresses are kept only in memory and never sent. Passwords, history and cookies are not read.
 
 ### In-Memory Application State
 - In the audited application codebase (including application discovery, search indexing, launcher execution, process management, system monitoring, and system tray lifecycle), all application runtime state (indexed application catalog entries, active process cache, and system metrics) is held exclusively in volatile host memory (`AppState` guarded by standard concurrency primitives).
@@ -37,8 +40,8 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - Copies that a program marks as private, as many password managers do, are never read. DeskPilot cannot recognise a password that is not marked. Under **Never remember from** you can choose apps whose copies are always ignored; their file names are stored in `settings.json`.
 - **Clear all** forgets everything, kept items included. Turning the setting off does the same and stops reading the clipboard.
 
-### Saved Texts, Workspaces and Notes
-- Texts, workspaces and notes you save for the quick launcher are stored in `launcher-items.json` in `%LOCALAPPDATA%\com.deskpilot.app\`: the words, names and texts you typed, the catalog identifiers and names of apps, and the paths of folders you picked. Nothing is written until you save something, and nothing is sent anywhere.
+### Saved Texts, Websites, Workspaces, Notes and Reminders
+- Texts, websites, workspaces, notes and reminders you save for the quick launcher are stored in `launcher-items.json` in `%LOCALAPPDATA%\com.deskpilot.app\`: the words, names, addresses, texts and times you typed, the catalog identifiers and names of apps, and the paths of folders you picked. Nothing is written until you save something, and nothing is sent anywhere.
 - The file is not encrypted: anyone who can open your Windows account's files can read it, so don't save passwords. Removing an item removes it from the file.
 
 ### Quick Tools
@@ -47,6 +50,11 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - **`qr`** reads the clipboard once, when you type it, even while clipboard history is off. Only a web link is used, and copies marked as private are not read. The QR code is drawn on your PC.
 - **`password`** makes a new password on your PC. It is not stored, and it is copied with the markers that ask clipboard histories, Windows' own included, not to remember it.
 - **`ip`** shows the address Windows uses on your network. To find it DeskPilot asks Windows which connection it would use; no data is sent.
+- **Screenshot, colour and `copy text`** take one copy of the screen when you choose them. It is held in memory only and dropped when their window closes; a picture is only written to disk when you press **Save**. Text is read by Windows' own text recognition, on your PC. The last colours you picked are kept in the app's own local browser storage.
+- **`music`** asks Windows what is playing, only while you look at it. Nothing is remembered.
+- **`clean`** looks at the names, sizes and dates of files in your personal folders and in your temporary folder. Nothing is deleted before you say yes; files from your folders go to the Recycle Bin.
+- **Files** renames or converts only the files you pick in Windows' own dialog. Their list is held in memory only.
+- **My week** counts how often you opened apps from the launch history above. The card is made on your PC and only leaves it if you share it.
 - Conversions, time zones, dates and emoji come with the app and need no connection.
 
 ### Shortcut Arguments
@@ -65,6 +73,8 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - **Update checks (since v0.8.0, on by default):** when it opens and every few hours while it runs (in v0.8.0 and v0.9.0, once a day), DeskPilot downloads one small public file, `build-manifest.json`, from its latest release on GitHub to see whether there is a newer version. The request contains the app name `DeskPilot` and nothing about you, your PC, your apps or your installed version. As with any download, GitHub sees your IP address. Turn it off in **Settings → Updates**; DeskPilot then contacts nobody unless you press **Check now**.
 - **Updating:** only when you press **Update now**, DeskPilot downloads the installer from the same GitHub release, checks its size and SHA-256 against that file, and starts Windows Installer. The installer is kept in `%LOCALAPPDATA%\com.deskpilot.app\updates` and deleted the next time DeskPilot starts.
 - **Web search (on by default):** when nothing on the PC matches, the quick launcher offers to search the web. Nothing is sent while you type. When you press Enter, DeskPilot opens the search in your default browser, which sends the words to the site you chose (Google, Bing, DuckDuckGo, YouTube, Google Maps, Wikipedia or GitHub). It can be turned off in **Settings → Launcher tools**.
+- **Installing apps (since v0.11.0):** when you type `install` and a name, or `update`, DeskPilot runs winget, the package manager that comes with Windows. winget sends the words to Microsoft's servers, and after you say yes it downloads the app from its maker. Nothing is asked before you type one of these words, and it can be turned off in **Settings → Launcher tools**.
+- **Bookmarks and websites** open in your default browser when you press Enter.
 - The application code contains no other outbound HTTP or WebSocket client, and no analytics, telemetry or crash reporting.
 - All communication between the React presentation layer and the Rust backend is strictly confined to local Tauri Inter-Process Communication (IPC) pipes within the local machine.
 - All presentation assets (HTML, JavaScript bundles, CSS stylesheets, and icons) are packaged directly into the application binary and served locally without remote resource fetches.

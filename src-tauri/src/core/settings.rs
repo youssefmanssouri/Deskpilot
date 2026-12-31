@@ -82,6 +82,28 @@ pub struct Settings {
     pub conversions: bool,
     /// Window layouts, emoji, timers, notes, QR codes, volume, time and passwords.
     pub quick_tools: bool,
+    /// Find browser bookmarks in the quick launcher.
+    pub bookmarks: bool,
+    /// Find, install and update apps with winget in the quick launcher.
+    pub app_installs: bool,
+    /// Show the selected picture or document in the quick launcher.
+    pub file_previews: bool,
+    /// What Pip wears.
+    pub pip_outfit: PipOutfit,
+    /// The welcome tour was seen or skipped.
+    pub tour_done: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum PipOutfit {
+    #[default]
+    Aviator,
+    Party,
+    Captain,
+    Winter,
+    Royal,
+    Astronaut,
 }
 
 /// A program chosen under "Never remember from".
@@ -124,6 +146,11 @@ impl Default for Settings {
             workspaces: true,
             conversions: true,
             quick_tools: true,
+            bookmarks: true,
+            app_installs: true,
+            file_previews: true,
+            pip_outfit: PipOutfit::default(),
+            tour_done: false,
         }
     }
 }
@@ -201,6 +228,23 @@ pub fn settings_from_json(value: &Value) -> Settings {
     if let Some(b) = obj.get("quickTools").and_then(Value::as_bool) {
         s.quick_tools = b;
     }
+    if let Some(b) = obj.get("bookmarks").and_then(Value::as_bool) {
+        s.bookmarks = b;
+    }
+    if let Some(b) = obj.get("appInstalls").and_then(Value::as_bool) {
+        s.app_installs = b;
+    }
+    if let Some(b) = obj.get("filePreviews").and_then(Value::as_bool) {
+        s.file_previews = b;
+    }
+    if let Some(outfit) = obj
+        .get("pipOutfit")
+        .and_then(|v| serde_json::from_value::<PipOutfit>(v.clone()).ok())
+    {
+        s.pip_outfit = outfit;
+    }
+    // People who used DeskPilot before there was a tour already know their way around.
+    s.tour_done = obj.get("tourDone").and_then(Value::as_bool).unwrap_or(true);
     s
 }
 

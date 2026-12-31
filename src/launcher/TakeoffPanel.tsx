@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppIcon } from '../components/AppIcon';
-import { PipPlane } from '../components/CoPilot';
+import { PipPlane } from '../components/PipPlane';
 import { deskpilotApi, IpcError, type WorkspaceDto } from '../lib/ipc';
 import { t, translateMessage } from '../lib/i18n';
 import { GlyphTile } from './GlyphTile';

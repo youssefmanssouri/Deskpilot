@@ -25,6 +25,8 @@ const MAX_ENTRIES: usize = 50_000;
 const MAX_DEPTH: usize = 8;
 /// How long an index is reused before the next launcher opening rebuilds it.
 const MAX_INDEX_AGE: Duration = Duration::from_secs(120);
+/// Smaller files are not worth cleaning up.
+const MIN_BIG_FILE: u64 = 50 * 1024 * 1024;
 const MIN_QUERY_CHARS: usize = 2;
 const MAX_QUERY_CHARS: usize = 100;
 /// How many returned results stay openable. Far more than one launcher session shows.
@@ -131,6 +133,8 @@ struct Entry {
     root: usize,
     is_folder: bool,
     modified: Option<SystemTime>,
+    /// Bytes on this PC; 0 for folders and files that are only online.
+    size: u64,
 }
 
 #[derive(Debug)]
@@ -151,6 +155,15 @@ pub struct FileResultDto {
     pub is_folder: bool,
     /// False for programs, scripts and shortcuts, which can only be shown in their folder.
     pub can_open: bool,
+}
+
+/// A file and the space it takes.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SizedFileDto {
+    #[serde(flatten)]
+    pub file: FileResultDto,
+    pub bytes: u64,
 }
 
 /// Thread-safe holder of the in-memory index, managed as Tauri state.
@@ -205,6 +218,11 @@ impl FileSearchStore {
         }
     }
 
+    /// Rebuilds the index now, for lists where a file that just changed matters.
+    pub fn refresh_now(&self, roots: impl FnOnce() -> Vec<SearchRoot>) {
+        self.refresh_if_older_than(Duration::ZERO, roots);
+    }
+
     /// Best matches for `query`. Every word must appear in the name. Names that start with the
     /// query come first, then names with a word that does, then the most recently changed.
     pub fn search(
@@ -241,18 +259,71 @@ impl FileSearchStore {
         matches
             .into_iter()
             .take(limit)
-            .map(|(_, _, entry)| {
-                let id = file_id(&entry.path);
-                returned.insert(id.clone(), entry.path.clone());
-                FileResultDto {
-                    id,
-                    name: file_name(&entry.path),
-                    folder: folder_label(&index.roots[entry.root], &entry.path),
-                    is_folder: entry.is_folder,
-                    can_open: entry.is_folder || can_open(&entry.path),
-                }
+            .map(|(_, _, entry)| remember(&mut returned, index, entry, &can_open))
+            .collect()
+    }
+
+    /// The biggest files, as the UI may open them.
+    pub fn biggest(&self, limit: usize, can_open: impl Fn(&Path) -> bool) -> Vec<SizedFileDto> {
+        self.pick(limit, can_open, |_, entry| entry.size >= MIN_BIG_FILE)
+    }
+
+    /// Files directly in Downloads that were not changed since `before`, biggest first.
+    pub fn old_downloads(
+        &self,
+        limit: usize,
+        before: SystemTime,
+        can_open: impl Fn(&Path) -> bool,
+    ) -> Vec<SizedFileDto> {
+        self.pick(limit, can_open, |root, entry| {
+            root.label == "Downloads"
+                && entry.path.parent() == Some(&root.path)
+                && entry.size > 0
+                && entry.modified.is_some_and(|m| m < before)
+        })
+    }
+
+    fn pick(
+        &self,
+        limit: usize,
+        can_open: impl Fn(&Path) -> bool,
+        wanted: impl Fn(&SearchRoot, &Entry) -> bool,
+    ) -> Vec<SizedFileDto> {
+        let guard = self.index.read().unwrap_or_else(PoisonError::into_inner);
+        let Some(Some(index)) = &*guard else {
+            return Vec::new();
+        };
+        let mut found: Vec<&Entry> = index
+            .entries
+            .iter()
+            .filter(|e| !e.is_folder && wanted(&index.roots[e.root], e))
+            .collect();
+        found.sort_by(|a, b| (Reverse(a.size), &a.path).cmp(&(Reverse(b.size), &b.path)));
+        found.truncate(limit);
+        let mut returned = self.returned.lock().unwrap_or_else(PoisonError::into_inner);
+        if returned.len() + found.len() > MAX_REMEMBERED_RESULTS {
+            returned.clear();
+        }
+        found
+            .into_iter()
+            .map(|entry| SizedFileDto {
+                file: remember(&mut returned, index, entry, &can_open),
+                bytes: entry.size,
             })
             .collect()
+    }
+
+    /// Leaves out a file that was moved away, until the folders are read again.
+    pub fn forget(&self, id: &str) {
+        let path = self
+            .returned
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(id);
+        let mut guard = self.index.write().unwrap_or_else(PoisonError::into_inner);
+        if let (Some(path), Some(Some(index))) = (path, guard.as_mut()) {
+            index.entries.retain(|e| e.path != path);
+        }
     }
 
     /// Returns the path behind a result, checked again: it must still exist and still be inside
@@ -282,6 +353,24 @@ impl FileSearchStore {
                 "This item is outside the folders DeskPilot searches.".to_string(),
             ))
         }
+    }
+}
+
+/// Describes an entry for the UI, which may then open it.
+fn remember(
+    returned: &mut HashMap<String, PathBuf>,
+    index: &Index,
+    entry: &Entry,
+    can_open: impl Fn(&Path) -> bool,
+) -> FileResultDto {
+    let id = file_id(&entry.path);
+    returned.insert(id.clone(), entry.path.clone());
+    FileResultDto {
+        id,
+        name: file_name(&entry.path),
+        folder: folder_label(&index.roots[entry.root], &entry.path),
+        is_folder: entry.is_folder,
+        can_open: entry.is_folder || can_open(&entry.path),
     }
 }
 
@@ -362,6 +451,7 @@ fn build_index(roots: Vec<SearchRoot>) -> Index {
                 root,
                 is_folder: metadata.is_dir(),
                 modified: metadata.modified().ok(),
+                size: size_on_pc(&metadata),
             });
         }
     }
@@ -369,6 +459,25 @@ fn build_index(roots: Vec<SearchRoot>) -> Index {
         roots,
         entries,
         built_at: Instant::now(),
+    }
+}
+
+/// Files that OneDrive keeps online take no space here.
+fn size_on_pc(metadata: &std::fs::Metadata) -> u64 {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
+        const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
+        let online = FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+        if metadata.file_attributes() & online != 0 {
+            return 0;
+        }
+    }
+    if metadata.is_file() {
+        metadata.len()
+    } else {
+        0
     }
 }
 
@@ -389,7 +498,7 @@ fn is_hidden(name: &str, metadata: &std::fs::Metadata) -> bool {
 }
 
 /// 0: starts with the query. 1: a later word does. 2: contains it, or only its words.
-fn match_rank(folded: &str, query: &str) -> u8 {
+pub(crate) fn match_rank(folded: &str, query: &str) -> u8 {
     if folded.starts_with(query) {
         return 0;
     }
@@ -403,7 +512,7 @@ fn match_rank(folded: &str, query: &str) -> u8 {
 }
 
 /// Lower case without the accents used in French, Spanish, German and similar languages.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .map(|c| match c {
