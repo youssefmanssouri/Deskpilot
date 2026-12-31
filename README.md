@@ -66,63 +66,11 @@ The captures below are real Windows screenshots of DeskPilot, with installed app
 
 ![DeskPilot Home](docs/screenshots/redesign_home.png)
 
-![The Aurora, Sunset, Ocean and Violet skies](docs/screenshots/skies.png)
+| Find a file and see its first page | Open everything for work at once | Free disk space |
+| :---: | :---: | :---: |
+| ![Finding a PDF in the quick launcher, with its first page next to it](docs/screenshots/launcher_preview.png) | ![A workspace opening from the quick launcher](docs/screenshots/launcher_workspace.png) | ![Freeing disk space from the quick launcher](docs/screenshots/launcher_clean.png) |
 
-![The update message on Home, shown with an example version](docs/screenshots/update_message.png)
-
-![DeskPilot Apps, showing real app icons](docs/screenshots/redesign_apps.png)
-
-![DeskPilot quick launcher finding an app](docs/screenshots/redesign_launcher.png)
-
-![DeskPilot quick launcher finding an open window and files](docs/screenshots/launcher_files.png)
-
-![DeskPilot quick launcher finding Windows settings pages](docs/screenshots/launcher_windows_settings.png)
-
-![Clipboard history in the quick launcher](docs/screenshots/launcher_clipboard.png)
-
-![PC commands in the quick launcher](docs/screenshots/launcher_pc_commands.png)
-
-![Searching YouTube from the quick launcher](docs/screenshots/launcher_web_search.png)
-
-![The actions menu in the quick launcher](docs/screenshots/launcher_actions.png)
-
-![A workspace opening from the quick launcher](docs/screenshots/launcher_workspace.png)
-
-![Moving a window from the quick launcher](docs/screenshots/launcher_windows.png)
-
-![Finding an emoji in the quick launcher](docs/screenshots/launcher_emoji.png)
-
-![Notes in the quick launcher](docs/screenshots/launcher_notes.png)
-
-![A timer that rang, with Pip](docs/screenshots/timer.png)
-
-![Installing an app from the quick launcher](docs/screenshots/launcher_install.png)
-
-![The first page of a PDF next to the results](docs/screenshots/launcher_preview.png)
-
-![Finding browser bookmarks](docs/screenshots/launcher_bookmarks.png)
-
-![A screenshot with an arrow, before it is copied](docs/screenshots/screen_screenshot.png)
-
-![Freeing disk space](docs/screenshots/launcher_clean.png)
-
-![Setting a reminder](docs/screenshots/launcher_reminder.png)
-
-![The focus clock on the desktop](docs/screenshots/focus.png)
-
-![Renaming and converting many files at once](docs/screenshots/files.png)
-
-![Outfits for Pip](docs/screenshots/outfits.png)
-
-![The weekly card](docs/screenshots/week.png)
-
-![Editing a workspace in Settings](docs/screenshots/settings_workspaces.png)
-
-![DeskPilot Settings](docs/screenshots/redesign_settings.png)
-
-![The Launcher tools card in Settings](docs/screenshots/settings_launcher_tools.png)
-
-![DeskPilot Settings in French](docs/screenshots/settings_french.png)
+More screenshots are in [`docs/screenshots`](docs/screenshots).
 
 ---
 
