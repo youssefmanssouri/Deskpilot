@@ -237,7 +237,7 @@ Choose one:
   scoop install https://raw.githubusercontent.com/youssefmanssouri/Deskpilot/main/distribution/scoop/deskpilot.json
   ```
   Scoop remembers this URL, so `scoop update deskpilot` picks up new releases. This install path has not yet been tested on a Windows desktop; please report problems.
-- **winget:** not available yet. A manifest is prepared in [`distribution/winget`](distribution/winget) and has not been submitted.
+- **winget:** the package `YoussefManssouri.DeskPilot` is accepted, but winget still has the old version 0.2.0. Version 0.11.0 is [waiting for approval](https://github.com/microsoft/winget-pkgs/pull/522754), so use the MSI until then.
 - **From source:** see [Building from source](#building-from-source).
 
 All binaries are **unsigned**: Windows may warn before running them (see [Unsigned binaries](#unsigned-binaries-smartscreen-and-application-control)).
