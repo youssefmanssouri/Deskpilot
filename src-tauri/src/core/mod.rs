@@ -16,6 +16,7 @@ pub mod persistence;
 pub mod pictures;
 pub mod process_cpu;
 pub mod process_service;
+pub mod screen_text;
 pub mod settings;
 pub mod shell_link;
 pub mod status_service;

@@ -3,6 +3,7 @@
 
 use super::com::on_com_thread;
 use crate::core::pictures::Picture;
+use crate::core::screen_text::{TextPiece, join_lines};
 use crate::error::DomainError;
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
@@ -129,11 +130,25 @@ fn recognize(picture: &Picture) -> windows::core::Result<Option<String>> {
         picture.height as i32,
     )?;
     let result = engine.RecognizeAsync(&bitmap)?.join()?;
-    let mut lines = Vec::new();
+    let mut pieces = Vec::new();
     for line in result.Lines()? {
-        lines.push(line.Text()?.to_string_lossy());
+        let mut piece = TextPiece {
+            text: line.Text()?.to_string_lossy(),
+            left: f32::MAX,
+            top: f32::MAX,
+            right: 0.0,
+            bottom: 0.0,
+        };
+        for word in line.Words()? {
+            let place = word.BoundingRect()?;
+            piece.left = piece.left.min(place.X);
+            piece.top = piece.top.min(place.Y);
+            piece.right = piece.right.max(place.X + place.Width);
+            piece.bottom = piece.bottom.max(place.Y + place.Height);
+        }
+        pieces.push(piece);
     }
-    Ok(Some(lines.join("\n")))
+    Ok(Some(join_lines(pieces)))
 }
 
 /// Reads the text in a picture with the language packs of this PC. Empty when there is none.

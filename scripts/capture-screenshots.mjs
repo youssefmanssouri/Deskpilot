@@ -815,7 +815,7 @@ async function checkV11(browser, main, launcher, input) {
       throw err;
     });
     await shot(page, 'real_v11_text.png', { atOnce: true });
-    expect(/room 204/i.test(clipboard()), 'the text is copied', clipboard());
+    expect(/meeting is in room 204 on Thursday/i.test(clipboard()), 'the text is copied', clipboard());
     await call('close_screen_tool');
     await gone('screen');
   });
