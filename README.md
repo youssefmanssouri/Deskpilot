@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.11.0"><strong>Download v0.11.0 (MSI, Windows x64)</strong></a>
+  <a href="https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.12.0"><strong>Download v0.12.0 (MSI, Windows x64)</strong></a>
   ·
   <a href="https://deskpilot.youssefmanssouri.site">Website</a>
   ·
@@ -37,7 +37,7 @@
 
 - **Small and quick.** A ~5.4 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
 - **Private by design.** No accounts and no telemetry. The only automatic network use is a regular check for a new version, which you can turn off; `install` and `update` use winget. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
-- **Auditable.** MIT licensed. 953 automated tests (434 Rust + 519 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
+- **Auditable.** MIT licensed. 970 automated tests (446 Rust + 524 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
 
@@ -200,15 +200,15 @@ To set accurate expectations for this preview:
 
 ## Release status
 
-**Current release: [`v0.11.0`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.11.0)** (unsigned), built by the release workflow from commit `ceeb4de` ([run 52870939512](https://github.com/youssefmanssouri/Deskpilot/actions/runs/52870939512)).
+**Current release: [`v0.12.0`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.12.0)** (unsigned), built by the release workflow from commit `40a11a2` ([run 53208219676](https://github.com/youssefmanssouri/Deskpilot/actions/runs/53208219676)).
 
-| | v0.11.0 |
+| | v0.12.0 |
 | :--- | :--- |
-| MSI | `deskpilot_0.11.0_x64_en-US.msi`, 5,373,952 bytes, SHA-256 `45aa5323fd0f34b8be7c16572b936eb815bfaefae03b71c620756e045b61fb95` |
-| Portable executable | `deskpilot.exe`, 6,848,512 bytes, SHA-256 `66b386947d5956f91b4626f3c845f4a980ec6d7faeb72277c48883766db76763` |
-| New since v0.2.0 | Installing apps, file preview, bookmarks, screen tools, reminders, focus, many files at once and disk space, actions menu, workspaces, saved text, conversions, window layouts, emoji, timers, notes and quick answers in the launcher, clipboard history, PC commands, web search, updates inside the app, colour skies and glass, Pip the co-pilot, files, open windows and Windows settings in the launcher, run as administrator, French, Store apps on by default, pinned apps, aliases, hidden apps, calculator (release notes: [v0.11.0](RELEASE_NOTES_v0.11.0.md), [v0.10.0](RELEASE_NOTES_v0.10.0.md), [v0.9.1](RELEASE_NOTES_v0.9.1.md), [v0.9.0](RELEASE_NOTES_v0.9.0.md), [v0.8.0](RELEASE_NOTES_v0.8.0.md), [v0.7.0](RELEASE_NOTES_v0.7.0.md), [v0.6.0](RELEASE_NOTES_v0.6.0.md), [v0.5.0](RELEASE_NOTES_v0.5.0.md), [v0.4.0](RELEASE_NOTES_v0.4.0.md), [v0.3.0](RELEASE_NOTES_v0.3.0.md)) |
+| MSI | `deskpilot_0.12.0_x64_en-US.msi`, 5,378,048 bytes, SHA-256 `698f67b9b2595d00a55ee96fbe1595a2b904d12dfab173f395cb4d8906677519` |
+| Portable executable | `deskpilot.exe`, 6,861,824 bytes, SHA-256 `fc5526efa26ef751d9226c4dd2312a148ee0ba0350d76e1a3e93ba24f15d50b6` |
+| New since v0.2.0 | Free up space on the Files page, installing apps, file preview, bookmarks, screen tools, reminders, focus, many files at once and disk space, actions menu, workspaces, saved text, conversions, window layouts, emoji, timers, notes and quick answers in the launcher, clipboard history, PC commands, web search, updates inside the app, colour skies and glass, Pip the co-pilot, files, open windows and Windows settings in the launcher, run as administrator, French, Store apps on by default, pinned apps, aliases, hidden apps, calculator (release notes: [v0.12.0](RELEASE_NOTES_v0.12.0.md), [v0.11.0](RELEASE_NOTES_v0.11.0.md), [v0.10.0](RELEASE_NOTES_v0.10.0.md), [v0.9.1](RELEASE_NOTES_v0.9.1.md), [v0.9.0](RELEASE_NOTES_v0.9.0.md), [v0.8.0](RELEASE_NOTES_v0.8.0.md), [v0.7.0](RELEASE_NOTES_v0.7.0.md), [v0.6.0](RELEASE_NOTES_v0.6.0.md), [v0.5.0](RELEASE_NOTES_v0.5.0.md), [v0.4.0](RELEASE_NOTES_v0.4.0.md), [v0.3.0](RELEASE_NOTES_v0.3.0.md)) |
 | Automated checks | Windows CI, installer smoke test, CodeQL, Semgrep, OSV-Scanner and Gitleaks passed on the release commit |
-| Physical desktop validation | **Not repeated for v0.11.0.** The Windows 11 desktop evidence below was gathered on v0.1.1. Store apps are verified only on Windows Server CI runners ([#48](https://github.com/youssefmanssouri/Deskpilot/issues/48)). |
+| Physical desktop validation | **Not repeated for v0.12.0.** The Windows 11 desktop evidence below was gathered on v0.1.1. Store apps are verified only on Windows Server CI runners ([#48](https://github.com/youssefmanssouri/Deskpilot/issues/48)). |
 
 ### v0.1.1 validation record
 
@@ -235,19 +235,19 @@ This table describes the `v0.1.1-preview.3` build; it is kept as the record of t
 
 Choose one:
 
-- **MSI installer (recommended):** download `deskpilot_0.11.0_x64_en-US.msi` from [v0.11.0](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.11.0), check its SHA-256 (see [Verifying a download](#verifying-a-download)), then run it.
+- **MSI installer (recommended):** download `deskpilot_0.12.0_x64_en-US.msi` from [v0.12.0](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.12.0), check its SHA-256 (see [Verifying a download](#verifying-a-download)), then run it.
 - **Scoop** (per-user, no administrator rights, uses the standalone `deskpilot.exe`; Scoop checks the SHA-256):
   ```powershell
   scoop install https://raw.githubusercontent.com/youssefmanssouri/Deskpilot/main/distribution/scoop/deskpilot.json
   ```
   Scoop remembers this URL, so `scoop update deskpilot` picks up new releases. This install path has not yet been tested on a Windows desktop; please report problems.
-- **winget:** the package `YoussefManssouri.DeskPilot` is accepted, but winget still has the old version 0.2.0. Version 0.11.0 is [waiting for approval](https://github.com/microsoft/winget-pkgs/pull/522754), so use the MSI until then.
+- **winget:** the package `YoussefManssouri.DeskPilot` has [version 0.11.0](https://github.com/microsoft/winget-pkgs/pull/522754). Version 0.12.0 has not been submitted yet, so use the MSI for the newest one.
 - **From source:** see [Building from source](#building-from-source).
 
 All binaries are **unsigned**: Windows may warn before running them (see [Unsigned binaries](#unsigned-binaries-smartscreen-and-application-control)).
 
 > [!NOTE]
-> The installer details below were validated on the v0.1.1 MSI (`effdb099`, run `45693205561`, [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.1.1-preview.3)). The v0.11.0 MSI uses the same WiX template and upgrade code; only the file name and version differ.
+> The installer details below were validated on the v0.1.1 MSI (`effdb099`, run `45693205561`, [`v0.1.1-preview.3`](https://github.com/youssefmanssouri/Deskpilot/releases/tag/v0.1.1-preview.3)). The v0.12.0 MSI uses the same WiX template and upgrade code; only the file name and version differ.
 
 ### Installer behavior
 
@@ -464,10 +464,10 @@ DeskPilot distinguishes **automated tests** (logic verified without a real deskt
 | Suite | Runner | Test cases defined | Where |
 | :--- | :--- | ---: | :--- |
 | Frontend components, launcher, search, and IPC contracts | Vitest (jsdom) | 524 in 40 files | `src/components/__tests__`, `src/launcher/__tests__`, `src/lib/ipc/__tests__` |
-| Backend unit tests | `cargo test` | 295 | `#[cfg(test)]` modules in `src-tauri/src` |
-| Backend integration tests | `cargo test` | 87 in 3 files | `src-tauri/tests` (one file also compiles some `src` modules, so their tests run twice) |
+| Backend unit tests | `cargo test` | 354 | `#[cfg(test)]` modules in `src-tauri/src` |
+| Backend integration tests | `cargo test` | 92 in 3 files | `src-tauri/tests` (one file also compiles some `src` modules, so their tests run twice) |
 
-Total automated tests passing on the `v0.11.0` commit: **953** (**434** Rust + **519** frontend), counted from its Windows CI log. The `v0.1.1-preview.3` release build passed **511** (**260** Rust + **251** frontend) in CI (`45692834705`) and pre-build release gates (`45693205561`), alongside CodeQL (`45692835764`).
+Total automated tests passing on the `v0.12.0` commit: **970** (**446** Rust + **524** frontend), counted from its Windows CI log. The `v0.1.1-preview.3` release build passed **511** (**260** Rust + **251** frontend) in CI (`45692834705`) and pre-build release gates (`45693205561`), alongside CodeQL (`45692835764`).
 
 The release workflow ([`build-release.yml`](.github/workflows/build-release.yml)) runs `npm test` and `cargo test --locked` as gates before building the MSI; any failure stops the build. The workflow runs on manual dispatch only — it is not triggered by pushes or pull requests.
 
@@ -616,6 +616,7 @@ Please do **not** open a public issue for vulnerabilities. Report them privately
 ## Documentation
 
 - [Contribution and testing guide](CONTRIBUTING.md)
+- [Release notes — v0.12.0](RELEASE_NOTES_v0.12.0.md)
 - [Release notes — v0.11.0](RELEASE_NOTES_v0.11.0.md)
 - [Release notes — v0.10.0](RELEASE_NOTES_v0.10.0.md)
 - [Release notes — v0.9.1](RELEASE_NOTES_v0.9.1.md)
