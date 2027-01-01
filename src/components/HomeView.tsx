@@ -1,10 +1,11 @@
-import type { AppPreferenceDto, ApplicationDto, LaunchHistoryEntryDto } from '../lib/ipc';
+import type { AppPreferenceDto, ApplicationDto, DriveMetricsDto, LaunchHistoryEntryDto } from '../lib/ipc';
 import { AppIcon } from './AppIcon';
 import { CoPilot } from './CoPilot';
 import { usePipEnabled } from './pipRules';
 import { getAppInitials } from './appInitials';
 import { CpuSparkline } from './CpuSparkline';
 import { canLaunch } from './launchPolicy';
+import { isWindowsDrive } from './pipTips';
 import type { ProcessFocus } from './ProcessMonitor';
 import { formatBytes, formatUptime } from './SystemMonitor';
 import type { ActiveLaunchState } from './useApplicationLauncher';
@@ -79,6 +80,8 @@ export interface HomeViewProps {
   onShowApp: (applicationId: string) => void;
   onShowApps: (filter: 'ready' | 'attention') => void;
   onShowSystem: () => void;
+  /** Shows what can be deleted from the Windows drive. */
+  onFreeSpace: () => void;
   onShowProcess: (focus: ProcessFocus) => void;
   onClearHistory: () => void;
   /** Injectable clock for deterministic tests. */
@@ -103,6 +106,7 @@ export function HomeView({
   onShowApp,
   onShowApps,
   onShowSystem,
+  onFreeSpace,
   onShowProcess,
   onClearHistory,
   nowMs,
@@ -117,6 +121,7 @@ export function HomeView({
   const fullDrives = (metrics?.storage.drives ?? []).filter(
     (d) => d.usedPercent >= DRIVE_ATTENTION_PERCENT
   );
+  const showDrive = (drive: DriveMetricsDto) => (isWindowsDrive(drive) ? onFreeSpace() : onShowSystem());
   const appsById = new Map(applications.map((a) => [a.id, a]));
   const recent = history.slice(0, RECENT_CARDS_SHOWN);
 
@@ -210,6 +215,7 @@ export function HomeView({
             onOpenApp={onOpenApp}
             onShowProcess={onShowProcess}
             onShowSystem={onShowSystem}
+            onFreeSpace={onFreeSpace}
           />
         )}
         {/* At a glance */}
@@ -235,8 +241,14 @@ export function HomeView({
               <strong>{readyCount}</strong>
               <span>{t('Ready')}</span>
             </button>
-            <button type="button" className="home-tile" onClick={() => onShowApps('attention')}>
-              <strong>{attentionApps.length}</strong>
+            <button
+              type="button"
+              className="home-tile"
+              onClick={() =>
+                !attentionApps.length && fullDrives.length ? showDrive(fullDrives[0]) : onShowApps('attention')
+              }
+            >
+              <strong>{attentionApps.length + fullDrives.length}</strong>
               <span>{t('Need attention')}</span>
             </button>
             <button type="button" className="home-tile" onClick={onShowSystem}>
@@ -356,10 +368,12 @@ export function HomeView({
                   <button
                     type="button"
                     className="home-link-button"
-                    onClick={onShowSystem}
-                    aria-label={t('View drive {0}', d.rootPath)}
+                    onClick={() => showDrive(d)}
+                    aria-label={
+                      isWindowsDrive(d) ? t('Free up space on {0}', d.rootPath) : t('View drive {0}', d.rootPath)
+                    }
                   >
-                    {t('View')}
+                    {isWindowsDrive(d) ? t('Free up space') : t('View')}
                   </button>
                 </li>
               ))}

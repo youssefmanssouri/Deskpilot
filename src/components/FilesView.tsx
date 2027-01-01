@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { t } from '../lib/i18n';
 import { deskpilotApi, IpcError, type BatchChangeDto, type BatchFilesDto } from '../lib/ipc';
 import { BATCH_PROGRESS_EVENT, onTauriEvent } from '../lib/tauriEnv';
+import { FreeSpaceCard } from './FreeSpaceCard';
 import { formatBytes } from './SystemMonitor';
 import './SettingsView.css';
 import './FilesView.css';
@@ -109,6 +110,7 @@ export function FilesView() {
 
   return (
     <div className="settings-view files-view">
+      <FreeSpaceCard />
       <section className="settings-card" aria-labelledby="files-title">
         <div className="files-head">
           <h2 id="files-title" className="settings-card-title">

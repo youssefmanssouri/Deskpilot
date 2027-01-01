@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useState, useCallback } from 'react';
 import {
   deskpilotApi,
   type AppStatusDto,
@@ -56,7 +56,7 @@ export function getHeaderInfo(
     case 'files':
       return {
         title: t('Files'),
-        subtitle: t('Rename, convert and resize many files at once.'),
+        subtitle: t('Free up space, and rename or convert many files at once.'),
       };
     case 'processes':
       return {
@@ -107,6 +107,12 @@ function AppContent() {
   const [activeView, setActiveView] = useState<CatalogView>('home');
   const [selectRequest, setSelectRequest] = useState<{ applicationId: string; nonce: number } | null>(null);
   const [shortcut, setShortcut] = useState<ShortcutStatusDto | null>(null);
+
+  // Every page starts at its top. Before the page's own effects, which may scroll to an app.
+  useLayoutEffect(() => {
+    const workspace = document.getElementById('app-workspace-content');
+    if (workspace) workspace.scrollTop = 0;
+  }, [activeView]);
 
   // The quick launcher asks the main window to show a view or a specific app.
   useEffect(() => {

@@ -251,4 +251,34 @@ describe('App on Home', () => {
       expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: /search applications/i }));
     });
   });
+
+  it('counts a full drive, and both ways to it open Free up space at the top of its page', async () => {
+    mockBackend((cmd) => {
+      if (cmd === 'discover_applications')
+        return { applications: [], scannedSources: [], partialFailures: [], totalDiscovered: 0 };
+      if (cmd === 'get_launch_history') return [];
+      if (cmd === 'get_disk_space')
+        return { recycleBin: { bytes: 0, count: 0 }, temporary: { bytes: 0, count: 0 }, oldDownloads: [], biggest: [] };
+      if (cmd === 'get_system_metrics')
+        return {
+          cpu: { brandName: 'Test CPU', logicalCores: 8, architecture: 'x86_64', utilizationPercent: 12 },
+          memory: { totalBytes: 16e9, availableBytes: 8e9, usedBytes: 8e9, usedPercent: 50 },
+          storage: { drives: [{ rootPath: 'C:\\', volumeName: '', fileSystem: 'NTFS', totalBytes: 100, availableBytes: 4, usedBytes: 96, usedPercent: 96 }] },
+          system: { uptimeSeconds: 3600, appUptimeSeconds: 10, osName: 'Windows 11', architecture: 'x86_64' },
+          sampledAtMs: 0,
+        };
+      return undefined;
+    });
+    render(<App />);
+    const workspace = document.getElementById('app-workspace-content')!;
+    for (const name of [/^1\s*Need attention/, 'Free up space on C:\\']) {
+      const button = await screen.findByRole('button', { name });
+      workspace.scrollTop = 300;
+      await act(async () => void fireEvent.click(button));
+      expect(screen.getByRole('heading', { name: 'Free up space' })).toBeDefined();
+      expect(screen.getByText('4 B free of 100 B')).toBeDefined();
+      expect(workspace.scrollTop).toBe(0);
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Home' })));
+    }
+  });
 });

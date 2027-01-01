@@ -86,6 +86,33 @@ impl ApplicationIdentity {
             .to_lowercase()
     }
 
+    /// The normalized name without what installers add to it: the app's own version, "(User)" or
+    /// "(x64)". "Editor 2.1.0" with version 2.1.0 becomes "editor".
+    pub fn name_without_details(name: &str, version: Option<&str>) -> String {
+        const DETAILS: &[&str] = &[" (user)", " (x64)", " (x86)", " (64-bit)", " (32-bit)"];
+
+        let version = version
+            .map(Self::normalize_display_name)
+            .filter(|v| v.starts_with(|c: char| c.is_ascii_digit()));
+        let mut short = Self::normalize_display_name(name);
+        loop {
+            let length = short.len();
+            for detail in DETAILS {
+                if let Some(rest) = short.strip_suffix(detail) {
+                    short = rest.to_string();
+                }
+            }
+            if let Some(rest) = version.as_deref().and_then(|v| short.strip_suffix(v))
+                && let Some(rest) = rest.strip_suffix(" v").or(rest.strip_suffix(' '))
+            {
+                short = rest.strip_suffix(" version").unwrap_or(rest).to_string();
+            }
+            if short.len() == length {
+                return short;
+            }
+        }
+    }
+
     /// Normalizes publisher string by trimming, lowercasing, and stripping corporate legal suffixes.
     pub fn normalize_publisher(pub_name: &str) -> Option<String> {
         let trimmed = pub_name.trim();

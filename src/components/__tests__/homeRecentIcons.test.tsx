@@ -35,6 +35,7 @@ function props(over: Partial<HomeViewProps>): HomeViewProps {
     onShowApp: () => {},
     onShowApps: () => {},
     onShowSystem: () => {},
+    onFreeSpace: () => {},
     onShowProcess: () => {},
     onClearHistory: () => {},
     nowMs: 60_000,

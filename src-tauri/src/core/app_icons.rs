@@ -1,7 +1,7 @@
 //! Real icons for catalog applications.
 //!
 //! The frontend asks by catalog ID only; the file to read comes from the in-memory catalog,
-//! never from the page. Icons are read from local `.exe` files only (no network shares or
+//! never from the page. Icons are read from local `.exe` and icon files only (no network shares or
 //! device paths, so no network access and no credential prompts), and results, including
 //! "no icon", are cached in memory for the session.
 
@@ -27,14 +27,30 @@ pub const MAX_CACHED_ICONS: usize = 4096;
 /// launcher's temp/Downloads policy does not apply here.
 pub fn resolve_icon_source(raw_target: &str) -> Option<PathBuf> {
     ApplicationLauncherService::validate_lexical_path(raw_target).ok()?;
-    let path = Path::new(raw_target);
+    let file = resolve_local_file(raw_target)?;
+    ApplicationLauncherService::validate_target_extension(&file).ok()?;
+    Some(file)
+}
+
+/// Like `resolve_icon_source`, for the icon file Windows lists for an app: an `.ico` or `.exe`,
+/// or a file without an extension, as Windows Installer often names them.
+pub fn resolve_icon_file(raw_file: &str) -> Option<PathBuf> {
+    resolve_local_file(raw_file).filter(|file| {
+        file.extension()
+            .is_none_or(|ext| ext.eq_ignore_ascii_case("ico") || ext.eq_ignore_ascii_case("exe"))
+    })
+}
+
+/// An existing file on a local drive, or `None`.
+fn resolve_local_file(raw: &str) -> Option<PathBuf> {
+    ApplicationLauncherService::validate_lexical_location(raw).ok()?;
+    let path = Path::new(raw);
     if !std::fs::metadata(path).ok()?.is_file() {
         return None;
     }
     let canonical = std::fs::canonicalize(path).ok()?;
     ApplicationLauncherService::validate_canonical_prefix(&canonical).ok()?;
     let clean = ApplicationLauncherService::normalize_verbatim_path(canonical);
-    ApplicationLauncherService::validate_target_extension(&clean).ok()?;
     Some(clean)
 }
 
@@ -93,7 +109,21 @@ mod tests {
             "",
         ] {
             assert_eq!(resolve_icon_source(raw), None, "{raw}");
+            assert_eq!(resolve_icon_file(raw), None, "{raw}");
         }
+    }
+
+    #[test]
+    fn icon_files_can_be_icons_programs_or_have_no_extension() {
+        let dir = std::env::temp_dir().join(format!("deskpilot-icons-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let accepted = ["a.ICO", "a.exe", "ProductIcon", "a.dll", "a.lnk"].map(|name| {
+            let file = dir.join(name);
+            std::fs::write(&file, b"x").unwrap();
+            resolve_icon_file(file.to_str().unwrap()).is_some()
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(accepted, [true, true, true, false, false]);
     }
 
     #[test]

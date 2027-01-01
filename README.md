@@ -82,7 +82,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - **PC Summary:** Host system health, active Windows build, and real-time CPU and memory telemetry sparklines.
 - **Recent Apps:** Shows recently launched applications with direct one-click or keyboard relaunching (stored locally in `launch-history.json`, disabled or cleared anytime).
 - **Pinned Apps:** Up to 12 apps you choose, in the order you pinned them.
-- **Needs Attention:** Apps whose program file is missing, and drives that are 75% full or more.
+- **Needs Attention:** Apps whose program file is missing, and drives that are 75% full or more. For drive C:, **Free up space** opens the Files page.
 - **Pip, the co-pilot:** A small animated pilot that reacts to the time of day, processor and memory. Names the program slowing the PC down, warns about drives that are 90% full, and suggests apps you usually open around this hour. Can be turned off in Settings.
 
 ### Applications: discovery, search, and safe launch
@@ -95,7 +95,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - **Memory-Safe Shortcut Parsing:** `.lnk` files are parsed by a bounded binary parser (64 KiB read limit, Shell Link CLSID check, UTF-16LE and ANSI path support). No COM or shell handlers are invoked, and nothing is executed during discovery.
 - **Deduplication with Stable IDs:** Entries found across multiple sources are merged under a deterministic `app_<32 hex>` identifier (first 128 bits of SHA-256 over normalized publisher, name, and executable metadata).
 - **Availability States:** *Ready* (can be opened), *Missing* (program file gone) or *Listed only* (Windows lists it, but there is no program to open, as with drivers, runtimes and updates). Overlapping scans are prevented.
-- **Real Application Icons:** Reads native 64×64 32bpp RGBA icons directly from `.exe` resources via Win32 Shell APIs (`SHDefExtractIconW`), rendered via HTML5 canvas. Packaged (Store) apps get their icons from the Windows shell (`IShellItemImageFactory`). Entries without a usable icon show a two-letter monogram.
+- **Real Application Icons:** Reads native 64×64 32bpp RGBA icons directly from `.exe` resources via Win32 Shell APIs (`SHDefExtractIconW`), rendered via HTML5 canvas. When a program has no icon, the one Windows lists for the app (`DisplayIcon` or the Windows Installer product icon) is used. Packaged (Store) apps get their icons from the Windows shell (`IShellItemImageFactory`). Entries without a usable icon show a two-letter monogram.
 - **Search & Filter:** Instant keyboard-first filtering. Ranking: your own alias → exact name → prefix → start of a later word (including camelCase, `shell` → PowerShell) → acronym (`vsc` → Visual Studio Code) → substring → publisher. Accents are ignored. Typo-tolerant matching (3+ letters) is used only when nothing matches directly. Ties go to apps you launch more often (local history only). `Ctrl+K` focuses search, arrow keys move selection, `Enter` launches, `Esc` clears.
 - **Pins, Aliases, Hidden Apps:** Pin an app to Home and the quick launcher, give it a short search alias (`ps` → Photoshop), or hide it from every list. Hidden apps stay available under the *Hidden* filter.
 - **Safe Launching:** Target must be an existing local `.exe` (UNC, device, and temp/Downloads paths rejected); started directly with Rust's `std::process::Command` without shell interpretation. Start menu shortcuts open with their own arguments and working folder, as in Windows; these stay in the backend and the UI can neither see nor supply them. Packaged (Store) apps are started with Windows' `IApplicationActivationManager`, using only the identifier DeskPilot itself discovered.
@@ -131,6 +131,10 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - **Screen:** `screenshot` with arrows, boxes, text and hiding, `copy text` to read text from the screen, and `color` to pick a colour.
 - **Time:** `remind me tomorrow at 9 to call mum` and `focus 25`.
 - **Windows and music:** `on top` and `music`.
+
+### Files: free up space
+- Shows how full drive C: is, and how much old downloads, the biggest files, temporary files and the Recycle Bin take.
+- You choose the files; they go to the Recycle Bin. Temporary files and the Recycle Bin are deleted for good, and only after you confirm.
 
 ### Files: many at once
 - Renames a group of files, or converts and resizes pictures as new files next to the originals. Shows every new name first, never overwrites a file, and can undo the last change.
@@ -459,7 +463,7 @@ DeskPilot distinguishes **automated tests** (logic verified without a real deskt
 
 | Suite | Runner | Test cases defined | Where |
 | :--- | :--- | ---: | :--- |
-| Frontend components, launcher, search, and IPC contracts | Vitest (jsdom) | 519 in 39 files | `src/components/__tests__`, `src/launcher/__tests__`, `src/lib/ipc/__tests__` |
+| Frontend components, launcher, search, and IPC contracts | Vitest (jsdom) | 524 in 40 files | `src/components/__tests__`, `src/launcher/__tests__`, `src/lib/ipc/__tests__` |
 | Backend unit tests | `cargo test` | 295 | `#[cfg(test)]` modules in `src-tauri/src` |
 | Backend integration tests | `cargo test` | 87 in 3 files | `src-tauri/tests` (one file also compiles some `src` modules, so their tests run twice) |
 

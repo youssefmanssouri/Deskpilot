@@ -506,6 +506,7 @@ export function ApplicationCatalog({
           onShowApp={showApp}
           onShowApps={showApps}
           onShowSystem={() => onViewChange?.('system')}
+          onFreeSpace={() => onViewChange?.('files')}
           onShowProcess={(focus) => {
             setProcessFocus(focus);
             onViewChange?.('processes');

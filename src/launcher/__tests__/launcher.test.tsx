@@ -470,3 +470,18 @@ describe('files, windows and Windows settings', () => {
     expect(calls('launch_application')).toEqual([]);
   });
 });
+
+describe('mouse at rest over the launcher', () => {
+  it('keeps the first result selected until the mouse really moves', async () => {
+    backend();
+    render(<LauncherApp />);
+    await waitFor(() => expect(options().length).toBeGreaterThan(2));
+    const selected = () => options().findIndex((o) => o.getAttribute('aria-selected') === 'true');
+    const last = options().length - 1;
+    fireEvent.mouseMove(options()[last], { screenX: 50, screenY: 400 });
+    fireEvent.mouseMove(options()[last], { screenX: 50, screenY: 400 });
+    expect(selected()).toBe(0);
+    fireEvent.mouseMove(options()[last], { screenX: 51, screenY: 400 });
+    expect(selected()).toBe(last);
+  });
+});

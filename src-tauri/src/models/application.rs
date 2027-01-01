@@ -75,6 +75,9 @@ pub struct DiscoveredApplication {
     /// How the app's Start menu shortcut starts `target_path`. `None` when no shortcut was found.
     #[serde(default)]
     pub shortcut: Option<ShortcutLaunch>,
+    /// Icon file Windows lists for the app, used when `target_path` has no icon. Never launched.
+    #[serde(default)]
+    pub icon_path: Option<String>,
 }
 
 /// Launch details read from a Start menu shortcut. Internal only: never sent to the frontend.
