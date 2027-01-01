@@ -355,6 +355,14 @@ impl ApplicationLauncherService {
     /// device namespaces (`\\.\...`), NT namespaces (`\\?\GlobalRoot\...`, `\\?\Volume...`),
     /// and non-`.exe` file extensions.
     pub fn validate_lexical_path(raw_target: &str) -> Result<(), DomainError> {
+        Self::validate_lexical_location(raw_target)?;
+        // Raw extension check: must strictly be `.exe` (case-insensitive)
+        Self::validate_target_extension(Path::new(raw_target))
+    }
+
+    /// The part of `validate_lexical_path` that looks at where the file is, not at its type.
+    /// Enough for a file that is only read, such as an icon; never for one that is started.
+    pub fn validate_lexical_location(raw_target: &str) -> Result<(), DomainError> {
         let trimmed = raw_target.trim();
         if trimmed.is_empty() {
             return Err(DomainError::InvalidInput(
@@ -435,17 +443,6 @@ impl ApplicationLauncherService {
                     }
                     Prefix::Disk(_) | Prefix::VerbatimDisk(_) => {}
                 }
-            }
-        }
-
-        // Raw extension check: must strictly be `.exe` (case-insensitive)
-        let path = Path::new(raw_target);
-        match path.extension().and_then(|ext| ext.to_str()) {
-            Some(ext) if ext.eq_ignore_ascii_case("exe") => {}
-            _ => {
-                return Err(DomainError::PermissionDenied(
-                    "Target file is not a supported executable format.".to_string(),
-                ));
             }
         }
 

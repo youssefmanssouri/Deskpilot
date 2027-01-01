@@ -26,6 +26,7 @@ pub const MAX_CACHED_ICONS: usize = 4096;
 /// path, missing, or not a regular file). Reading an icon does not run the file, so the
 /// launcher's temp/Downloads policy does not apply here.
 pub fn resolve_icon_source(raw_target: &str) -> Option<PathBuf> {
+    ApplicationLauncherService::validate_lexical_path(raw_target).ok()?;
     let file = resolve_local_file(raw_target)?;
     ApplicationLauncherService::validate_target_extension(&file).ok()?;
     Some(file)
@@ -42,7 +43,7 @@ pub fn resolve_icon_file(raw_file: &str) -> Option<PathBuf> {
 
 /// An existing file on a local drive, or `None`.
 fn resolve_local_file(raw: &str) -> Option<PathBuf> {
-    ApplicationLauncherService::validate_lexical_path(raw).ok()?;
+    ApplicationLauncherService::validate_lexical_location(raw).ok()?;
     let path = Path::new(raw);
     if !std::fs::metadata(path).ok()?.is_file() {
         return None;
