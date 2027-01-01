@@ -408,7 +408,7 @@ jobs:
 
           # Hash of the file as Windows checks it out, with CRLF line endings.
           $postPkgLockSha = (Get-FileHash -Path "package-lock.json" -Algorithm SHA256).Hash
-          if ($postPkgLockSha -ne "C298079F5B26247DBD0EF1A9C7DE542D7860C1C70509CD0F9BA30864F0B8A229") {
+          if ($postPkgLockSha -ne "AC793193369BBE28D1EEAFF55B642826A451FE1AF8A2330456D40976863D0C82") {
             Write-Error "CRITICAL: package-lock.json SHA-256 changed during npm ci! Got $postPkgLockSha"
             exit 1
           }
