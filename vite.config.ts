@@ -12,6 +12,10 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
+  // Fonts stay files: the app's security policy refuses fonts packed into the stylesheet.
+  build: {
+    assetsInlineLimit: (file: string) => (file.endsWith(".woff2") ? false : undefined),
+  },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,

@@ -201,14 +201,18 @@ async function checkOpening(page) {
     await page.reload({ waitUntil: 'commit' });
     await page.waitForSelector('[data-opening="playing"]', { state: 'attached', timeout: 15_000 });
   };
+  // Not waitForFunction: its repeated checks are refused by the app's security policy.
+  const gone = async () => {
+    for (let i = 0; i < 200; i++) {
+      if (await page.evaluate(() => !document.querySelector('.opening') && !document.documentElement.dataset.opening)) return;
+      await sleep(50);
+    }
+    throw new Error('CHECK FAILED: the opening did not end');
+  };
 
   await reload('dark');
   const start = Date.now();
-  await page.waitForFunction(
-    () => !document.querySelector('.opening') && !document.documentElement.dataset.opening,
-    null,
-    { timeout: 10_000 }
-  );
+  await gone();
   const took = Date.now() - start;
   expect(took > 1500 && took < 4200, 'the opening plays and then leaves the app', { took });
   const logo = await page.locator('.app-brand-icon').evaluate((el) => getComputedStyle(el).visibility);
@@ -229,7 +233,7 @@ async function checkOpening(page) {
   }
 
   await reload('light');
-  await page.waitForFunction(() => !document.querySelector('.opening'), null, { timeout: 10_000 });
+  await gone();
   await prepare(page, 'light');
 }
 
