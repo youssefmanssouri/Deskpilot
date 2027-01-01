@@ -204,6 +204,7 @@ impl ApplicationDiscoveryService {
                 discovered_at: now,
                 package_aumid: Some(aumid.to_string()),
                 shortcut: None,
+                icon_path: None,
             });
         }
 
@@ -358,6 +359,8 @@ impl ApplicationDiscoveryService {
                 .filter(|t| !t.trim().is_empty())
                 .map(|t| t.trim().to_string());
 
+            let icon_path = entry.raw_display_icon.as_deref().and_then(Self::icon_file);
+
             let target_hint = target_path.as_deref().or(install_location.as_deref());
             let target_basename =
                 target_hint.and_then(ApplicationIdentity::extract_target_basename);
@@ -448,6 +451,9 @@ impl ApplicationDiscoveryService {
                 if existing.target_path.is_none() && target_path.is_some() {
                     existing.target_path = target_path;
                 }
+                if existing.icon_path.is_none() {
+                    existing.icon_path = icon_path;
+                }
                 // Start the app the way its shortcut does. Registry entries have no arguments.
                 if existing.shortcut.is_none() {
                     existing.shortcut = entry.shortcut;
@@ -482,10 +488,12 @@ impl ApplicationDiscoveryService {
                     discovered_at: now,
                     package_aumid: None,
                     shortcut: entry.shortcut,
+                    icon_path,
                 });
             }
         }
 
+        Self::fold_registry_names(&mut apps);
         Self::separate_ids_by_arguments(&mut apps);
 
         // Sort applications deterministically by display name (case-insensitive), then by ID
@@ -497,6 +505,68 @@ impl ApplicationDiscoveryService {
         });
 
         apps
+    }
+
+    /// The file of a registry `DisplayIcon` value such as `"C:\App\app.ico",0`.
+    fn icon_file(raw: &str) -> Option<String> {
+        let file = match raw.rsplit_once(',') {
+            Some((file, index)) if index.trim().parse::<i32>().is_ok() => file,
+            _ => raw,
+        };
+        let file = file.trim().trim_matches('"');
+        (!file.is_empty()).then(|| file.to_string())
+    }
+
+    /// Merges registry entries such as "Editor 2.1.0" or "Editor (User)" into the Start menu
+    /// entry "Editor" that starts the same program. The Start menu entry keeps its name and ID,
+    /// which do not change with every version.
+    fn fold_registry_names(apps: &mut Vec<DiscoveredApplication>) {
+        let mut index = 0;
+        while index < apps.len() {
+            let Some(shortcut) = Self::shortcut_of_registry_entry(apps, index) else {
+                index += 1;
+                continue;
+            };
+            let registry = apps.remove(index);
+            let app = &mut apps[shortcut - usize::from(shortcut > index)];
+            for source in registry.sources {
+                if !app.sources.contains(&source) {
+                    app.sources.push(source);
+                }
+            }
+            app.publisher = app.publisher.take().or(registry.publisher);
+            app.version = app.version.take().or(registry.version);
+            app.install_location = app.install_location.take().or(registry.install_location);
+            app.icon_path = app.icon_path.take().or(registry.icon_path);
+            app.availability = Self::merge_availability(app.availability, registry.availability);
+        }
+    }
+
+    /// Index of the only Start menu entry for the same program and name as the registry entry at
+    /// `index`, when that one just has a version or a similar detail added to its name.
+    fn shortcut_of_registry_entry(apps: &[DiscoveredApplication], index: usize) -> Option<usize> {
+        let entry = &apps[index];
+        if entry.shortcut.is_some() {
+            return None;
+        }
+        let target = Path::new(entry.target_path.as_deref()?);
+        let name = ApplicationIdentity::name_without_details(
+            &entry.display_name,
+            entry.version.as_deref(),
+        );
+        if name == ApplicationIdentity::normalize_display_name(&entry.display_name) {
+            return None;
+        }
+        let mut found = apps.iter().enumerate().filter(|(_, app)| {
+            app.shortcut.is_some()
+                && ApplicationIdentity::normalize_display_name(&app.display_name) == name
+                && app
+                    .target_path
+                    .as_deref()
+                    .is_some_and(|t| Self::paths_equal(Path::new(t), target))
+        });
+        let (shortcut, _) = found.next()?;
+        found.next().is_none().then_some(shortcut)
     }
 
     /// Gives entries that differ only in their shortcut arguments their own IDs. Arguments are
@@ -659,6 +729,70 @@ mod tests {
         assert_eq!(forward, ids(vec![two, one.clone(), plain.clone()]));
         // Alone, an entry keeps the ID it has always had.
         assert_eq!(ids(vec![one]), ids(vec![plain]));
+    }
+
+    fn registry_entry(name: &str, version: &str, target: &str) -> RawDiscoveredEntry {
+        RawDiscoveredEntry {
+            raw_display_name: Some(name.to_string()),
+            raw_publisher: Some("Contoso".to_string()),
+            raw_version: Some(version.to_string()),
+            raw_install_location: None,
+            raw_display_icon: Some(format!("{target},0")),
+            raw_target_path: Some(target.to_string()),
+            source: DiscoverySource::RegistryHkcu,
+            shortcut: None,
+        }
+    }
+
+    #[test]
+    fn a_version_in_the_registry_name_does_not_list_the_app_twice() {
+        let exe = r"C:\Apps\Editor\Editor.exe";
+        let shortcut = shortcut_entry("Editor", exe, None);
+        let id = ApplicationDiscoveryService::process_raw_entries(vec![shortcut.clone()])[0]
+            .id
+            .clone();
+        for name in ["Editor 2.1.0", "Editor version 2.1.0", "Editor (User)"] {
+            let registry = registry_entry(name, "2.1.0", exe);
+            let apps = ApplicationDiscoveryService::process_raw_entries(vec![
+                registry,
+                shortcut.clone(),
+                shortcut.clone(),
+            ]);
+            assert_eq!(apps.len(), 1, "{name}");
+            assert_eq!(apps[0].display_name, "Editor");
+            // Pins and history of the Start menu entry still belong to it.
+            assert_eq!(apps[0].id, id);
+            assert_eq!(apps[0].publisher.as_deref(), Some("Contoso"));
+            assert_eq!(apps[0].version.as_deref(), Some("2.1.0"));
+            assert_eq!(apps[0].sources.len(), 2);
+        }
+    }
+
+    #[test]
+    fn similar_names_of_other_programs_stay_separate() {
+        let shortcut = shortcut_entry("Editor", r"C:\Apps\Editor\Editor.exe", None);
+        for (name, target) in [
+            ("Editor 2.1.0", r"C:\Apps\Editor 2\Editor.exe"),
+            ("Editor Tools", r"C:\Apps\Editor\Editor.exe"),
+            ("Editor 3", r"C:\Apps\Editor\Editor.exe"),
+        ] {
+            let entries = vec![registry_entry(name, "2.1.0", target), shortcut.clone()];
+            let apps = ApplicationDiscoveryService::process_raw_entries(entries);
+            assert_eq!(apps.len(), 2, "{name}");
+        }
+    }
+
+    #[test]
+    fn reads_the_file_of_a_display_icon() {
+        for (raw, file) in [
+            (r"C:\App\app.ico", Some(r"C:\App\app.ico")),
+            (r#""C:\App\app.exe",-101"#, Some(r"C:\App\app.exe")),
+            (r"C:\A, B\app.ico", Some(r"C:\A, B\app.ico")),
+            (r#" "" "#, None),
+        ] {
+            let found = ApplicationDiscoveryService::icon_file(raw);
+            assert_eq!(found.as_deref(), file, "{raw}");
+        }
     }
 
     #[test]
@@ -967,6 +1101,7 @@ mod tests {
             discovered_at: 1,
             package_aumid: None,
             shortcut: None,
+            icon_path: None,
         }
     }
 

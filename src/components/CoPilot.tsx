@@ -70,6 +70,7 @@ export interface CoPilotProps {
   onOpenApp: (applicationId: string) => void;
   onShowProcess: (focus: ProcessFocus) => void;
   onShowSystem: () => void;
+  onFreeSpace: () => void;
 }
 
 /**
@@ -88,6 +89,7 @@ export function CoPilot({
   onOpenApp,
   onShowProcess,
   onShowSystem,
+  onFreeSpace,
 }: CoPilotProps) {
   const flights = history.reduce((sum, e) => sum + e.launchCount, 0);
   const [pokes, setPokes] = useState(0);
@@ -114,6 +116,7 @@ export function CoPilot({
     onOpenApp,
     onShowProcess,
     onShowSystem,
+    onFreeSpace,
   });
   // A click, or something to say, wakes Pip up.
   const mood = actual === 'asleep' && (isPoked || tip) ? 'calm' : actual;

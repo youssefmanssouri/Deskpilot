@@ -128,7 +128,8 @@ impl WindowsApplicationScanner {
                     raw_publisher: publisher,
                     raw_version: version,
                     raw_install_location: install_location,
-                    raw_display_icon: display_icon,
+                    // Only an icon: the installer's copy of a program must never be started.
+                    raw_display_icon: display_icon.or_else(|| Self::installer_icon(&key_name)),
                     raw_target_path: target_path,
                     source: source.clone(),
                     shortcut: None,
@@ -137,6 +138,53 @@ impl WindowsApplicationScanner {
         }
 
         Ok(entries)
+    }
+
+    /// Icon that Windows Installer keeps for a product, by the name of its Uninstall key.
+    fn installer_icon(key_name: &str) -> Option<String> {
+        use winreg::RegKey;
+        use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY};
+
+        let product = Self::packed_product_code(key_name)?;
+        [
+            (HKEY_LOCAL_MACHINE, r"Software\Classes\Installer\Products"),
+            (HKEY_CURRENT_USER, r"Software\Microsoft\Installer\Products"),
+        ]
+        .into_iter()
+        .find_map(|(root, products)| {
+            RegKey::predef(root)
+                .open_subkey_with_flags(
+                    format!(r"{products}\{product}"),
+                    KEY_READ | KEY_WOW64_64KEY,
+                )
+                .ok()?
+                .get_value::<String, _>("ProductIcon")
+                .ok()
+                .and_then(Self::sanitize_registry_string)
+        })
+    }
+
+    /// The form in which Windows Installer writes a product code such as
+    /// `{47D89795-2EFC-4BC5-BBF4-DE59E1059816}` in its own keys: the first three parts are
+    /// reversed, and the characters of every pair in the others are swapped.
+    fn packed_product_code(key_name: &str) -> Option<String> {
+        let code = key_name.strip_prefix('{')?.strip_suffix('}')?;
+        let parts: Vec<&str> = code.split('-').collect();
+        let is_code = parts.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12])
+            && parts
+                .iter()
+                .all(|p| p.bytes().all(|b| b.is_ascii_hexdigit()));
+        if !is_code {
+            return None;
+        }
+        let mut packed: String = parts[..3].iter().flat_map(|p| p.chars().rev()).collect();
+        for part in &parts[3..] {
+            for [first, second] in part.as_bytes().as_chunks::<2>().0 {
+                packed.push(char::from(*second));
+                packed.push(char::from(*first));
+            }
+        }
+        Some(packed)
     }
 
     /// Scans a Windows Start Menu directory for `.lnk` shortcuts.
@@ -174,6 +222,11 @@ impl WindowsApplicationScanner {
         for entry in read_dir.filter_map(|e| e.ok()) {
             let path = entry.path();
             if path.is_dir() {
+                // What starts with Windows is often a second shortcut to an app, with other
+                // arguments. The folder has this name in every language.
+                if current_depth == 0 && entry.file_name().eq_ignore_ascii_case("Startup") {
+                    continue;
+                }
                 Self::traverse_start_menu(
                     _root,
                     &path,
@@ -452,6 +505,46 @@ mod tests {
             &DiscoverySource::StartMenuCommon,
         );
         assert!(result.is_none());
+    }
+
+    #[test]
+    fn leaves_out_what_starts_with_windows() {
+        let menu = std::env::temp_dir().join(format!("deskpilot-menu-{}", std::process::id()));
+        for folder in ["Startup", r"Chat\Startup"] {
+            std::fs::create_dir_all(menu.join(folder)).unwrap();
+        }
+        for link in [
+            r"Startup\Hidden.lnk",
+            r"Chat\Chat.lnk",
+            r"Chat\Startup\Kept.lnk",
+        ] {
+            std::fs::write(menu.join(link), b"x").unwrap();
+        }
+        let source = DiscoverySource::StartMenuCommon;
+        let found = WindowsApplicationScanner::scan_start_menu_directory(&menu, source, 3);
+        std::fs::remove_dir_all(&menu).unwrap();
+        let mut names: Vec<String> = found
+            .unwrap()
+            .into_iter()
+            .filter_map(|e| e.raw_display_name)
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Chat", "Kept"]);
+    }
+
+    #[test]
+    fn packs_product_codes_like_windows_installer() {
+        let node = "{47D89795-2EFC-4BC5-BBF4-DE59E1059816}";
+        let packed = WindowsApplicationScanner::packed_product_code(node);
+        assert_eq!(packed.as_deref(), Some("59798D74CFE25CB4BB4FED951E508961"));
+        for other in [
+            "Discord",
+            "{47D89795}",
+            "{47D89795-2EFC-4BC5-BBF4-DE59E105981G}",
+            "{47D89795-2EFC-4BC5-BBF4-DE59E1059816}.sdb",
+        ] {
+            assert_eq!(WindowsApplicationScanner::packed_product_code(other), None);
+        }
     }
 
     #[test]

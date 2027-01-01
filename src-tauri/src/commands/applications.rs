@@ -169,6 +169,7 @@ mod tests {
             discovered_at: 1000,
             package_aumid: None,
             shortcut: None,
+            icon_path: None,
         }
     }
 

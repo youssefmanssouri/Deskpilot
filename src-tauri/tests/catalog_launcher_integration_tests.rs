@@ -78,6 +78,7 @@ fn make_discovered_app(
         discovered_at: 12345,
         package_aumid: None,
         shortcut: None,
+        icon_path: None,
     }
 }
 

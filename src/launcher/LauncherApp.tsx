@@ -555,6 +555,8 @@ export function LauncherApp() {
   const inputRef = useRef<HTMLInputElement>(null);
   const shownAtRef = useRef<number>(0);
   const hasGainedFocusRef = useRef<boolean>(false);
+  /** Where the mouse was last seen on the screen; null until it is seen after opening. */
+  const mouseRef = useRef<{ x: number; y: number } | null>(null);
 
   const applySettings = useCallback((s: SettingsDto) => {
     applyAppearance(s);
@@ -624,6 +626,7 @@ export function LauncherApp() {
 
   const reset = useCallback(() => {
     enterWaitingRef.current = false;
+    mouseRef.current = null;
     setConfirming(null);
     setAskingClipboard(false);
     setQrOpen(false);
@@ -1656,7 +1659,12 @@ export function LauncherApp() {
                     role: 'option',
                     'aria-selected': isSelected,
                     className: `${inGrid ? `launcher-${item.kind}` : 'launcher-item'} ${isSelected ? 'selected' : ''}`,
-                    onMouseMove: () => {
+                    // A row that appears under a mouse at rest also gets this event, and must
+                    // not take the selection from the first result.
+                    onMouseMove: (e: React.MouseEvent) => {
+                      const last = mouseRef.current;
+                      mouseRef.current = { x: e.screenX, y: e.screenY };
+                      if (!last || (last.x === e.screenX && last.y === e.screenY)) return;
                       if (menu || index === safeIndex) return;
                       setActiveIndex(index);
                     },

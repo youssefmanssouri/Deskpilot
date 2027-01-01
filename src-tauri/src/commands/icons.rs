@@ -1,7 +1,8 @@
+use std::path::PathBuf;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
 
-use crate::core::app_icons::{AppIconCache, ICON_SIZE, resolve_icon_source};
+use crate::core::app_icons::{AppIconCache, ICON_SIZE, resolve_icon_file, resolve_icon_source};
 use crate::error::{DomainError, IpcErrorDto};
 use crate::security::InputGuard;
 use crate::state::AppState;
@@ -10,7 +11,8 @@ use crate::state::AppState;
 /// `ICON_SIZE`, top row first), or an empty buffer when it has no usable icon.
 ///
 /// Takes a catalog ID only: the file is looked up in the in-memory catalog, checked by
-/// `resolve_icon_source`, and read on a blocking worker so the UI never waits on disk.
+/// `resolve_icon_source` or `resolve_icon_file`, and read on a blocking worker so the UI never
+/// waits on disk.
 /// Binary response avoids base64 and keeps the Content Security Policy unchanged.
 #[tauri::command]
 pub async fn get_application_icon(
@@ -30,14 +32,24 @@ pub async fn get_application_icon(
             return Ok(Response::new(Vec::new()));
         };
         let target = application.target_path;
+        let icon_file = application.icon_path;
         let aumid = application.package_aumid;
 
         let pixels = cache.get_or_load(&application_id, || {
             if let Some(aumid) = aumid.as_deref() {
                 return crate::platform::extract_packaged_icon_rgba(aumid, ICON_SIZE);
             }
-            let source = resolve_icon_source(target.as_deref()?)?;
-            crate::platform::extract_icon_rgba(&source, ICON_SIZE)
+            let extract = |file: PathBuf| crate::platform::extract_icon_rgba(&file, ICON_SIZE);
+            target
+                .as_deref()
+                .and_then(resolve_icon_source)
+                .and_then(extract)
+                .or_else(|| {
+                    icon_file
+                        .as_deref()
+                        .and_then(resolve_icon_file)
+                        .and_then(extract)
+                })
         });
         Ok(Response::new(pixels.unwrap_or_default()))
     })

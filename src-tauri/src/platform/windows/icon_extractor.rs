@@ -206,6 +206,17 @@ mod tests {
     }
 
     #[test]
+    fn reads_icon_files_with_and_without_an_extension() {
+        let icon = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons/icon.ico");
+        let copy = std::env::temp_dir().join(format!("deskpilot-icon-{}", std::process::id()));
+        std::fs::copy(&icon, &copy).unwrap();
+        let pixels = [&icon, &copy].map(|file| extract_icon_rgba(file, 64));
+        std::fs::remove_file(&copy).unwrap();
+        assert!(pixels[0].is_some());
+        assert_eq!(pixels[0], pixels[1]);
+    }
+
+    #[test]
     fn missing_file_and_bad_sizes_return_none() {
         assert!(extract_icon_rgba(Path::new(r"C:\DeskPilotTest\missing.exe"), 64).is_none());
         let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".to_string());

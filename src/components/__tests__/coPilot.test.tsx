@@ -20,6 +20,7 @@ const base: CoPilotProps = {
   onOpenApp: vi.fn(),
   onShowProcess: vi.fn(),
   onShowSystem: vi.fn(),
+  onFreeSpace: vi.fn(),
   launching: false,
   justLaunched: false,
   cpuHistory: [],
@@ -88,7 +89,7 @@ describe('Pip on Home', () => {
   it('counts every launch in the history as a flight, and can be turned off', () => {
     const props = {
       applications: [], hasDiscovered: true, historyLoaded: true, historyError: null, activeLaunch: null,
-      onOpenApp: vi.fn(), onShowApp: vi.fn(), onShowApps: vi.fn(), onShowSystem: vi.fn(), onShowProcess: vi.fn(), onClearHistory: vi.fn(),
+      onOpenApp: vi.fn(), onShowApp: vi.fn(), onShowApps: vi.fn(), onShowSystem: vi.fn(), onFreeSpace: vi.fn(), onShowProcess: vi.fn(), onClearHistory: vi.fn(),
       history: [
         { applicationId: 'a', displayName: 'A', launchedAtMs: 1, launchCount: 9 },
         { applicationId: 'b', displayName: 'B', launchedAtMs: 1, launchCount: 3 },
@@ -164,10 +165,18 @@ describe('Pip tips', () => {
   it('warns about a full drive, then moves on to a habit when told "Not now"', () => {
     const now = at(23);
     const onOpenApp = vi.fn();
+    const onFreeSpace = vi.fn();
+    const onShowSystem = vi.fn();
     const drive = { rootPath: 'C:\\', volumeName: '', fileSystem: 'NTFS', totalBytes: 100 * 1024 ** 3, availableBytes: 4 * 1024 ** 3, usedBytes: 96 * 1024 ** 3, usedPercent: 96 };
-    render(pip({ now, onOpenApp, drives: [drive], applications: [spotify], history: [habit(now, 4)] }));
+    const { unmount } = render(pip({ onShowSystem, drives: [{ ...drive, rootPath: 'D:\\' }] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show me' }));
+    expect(onShowSystem).toHaveBeenCalledTimes(1);
+    unmount();
+    render(pip({ now, onOpenApp, onFreeSpace, drives: [drive], applications: [spotify], history: [habit(now, 4)] }));
     expect(screen.getByText('Drive C: is almost full: 4.0 GB left.')).toBeDefined();
     expect(mood()).toBe('calm');
+    fireEvent.click(screen.getByRole('button', { name: 'Free up space' }));
+    expect(onFreeSpace).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(screen.getByText('You usually open Spotify around now.')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Open it' }));

@@ -8,6 +8,11 @@ import { formatBytes } from './SystemMonitor';
 /** Pip warns about drives at or above this usage ("Needs attention" already lists them from 75%). */
 export const ALMOST_FULL_DRIVE_PERCENT = 90;
 
+/** The drive that "Free up space" can help with: temporary files and personal folders are there. */
+export function isWindowsDrive(drive: DriveMetricsDto): boolean {
+  return /^c:/i.test(drive.rootPath);
+}
+
 /** A program must use at least this much before Pip names it. */
 const MIN_CPU_TENTHS = 150;
 const MIN_MEMORY_BYTES = 500 * 1024 * 1024;
@@ -98,6 +103,7 @@ export function getPipTip(input: {
   dismissed: ReadonlySet<string>;
   onShowProcess: (focus: ProcessFocus) => void;
   onShowSystem: () => void;
+  onFreeSpace: () => void;
   onOpenApp: (applicationId: string) => void;
 }): PipTip | null {
   const { mood, heaviest, usualApp } = input;
@@ -118,11 +124,12 @@ export function getPipTip(input: {
     .filter((d) => d.usedPercent >= ALMOST_FULL_DRIVE_PERCENT)
     .sort((a, b) => b.usedPercent - a.usedPercent);
   for (const drive of fullest) {
+    const canFree = isWindowsDrive(drive);
     tips.push({
       key: `drive:${drive.rootPath}`,
       text: t('Drive {0} is almost full: {1} left.', drive.rootPath.replace(/\\$/, ''), formatBytes(drive.availableBytes)),
-      actionLabel: t('Show me'),
-      action: input.onShowSystem,
+      actionLabel: canFree ? t('Free up space') : t('Show me'),
+      action: canFree ? input.onFreeSpace : input.onShowSystem,
     });
   }
   // A busy PC is a bad moment to suggest opening more.
