@@ -184,6 +184,55 @@ const notepadState = () => powershell(`[Console]::OutputEncoding = [Text.Encodin
   $front = Get-Process | Where-Object { $_.MainWindowHandle -eq $api::GetForegroundWindow() } | Select-Object -First 1
   "shows <$text>; title <$($pad.MainWindowTitle)>; in front <$($front.ProcessName) $($front.MainWindowTitle)>; clipboard <$(Get-Clipboard -Raw)>"`).trim();
 
+/**
+ * Plays the opening scene in the real window, at its own speed, and then takes pictures of it at
+ * set moments. Reloading starts it again; the runner's own animation setting is overridden.
+ */
+async function checkOpening(page) {
+  const { expect } = toolsFor(page);
+  const cdp = sessions.get(page);
+  const reload = async (scheme) => {
+    await cdp.send('Emulation.setEmulatedMedia', {
+      features: [
+        { name: 'prefers-color-scheme', value: scheme },
+        { name: 'prefers-reduced-motion', value: 'no-preference' },
+      ],
+    });
+    await page.reload({ waitUntil: 'commit' });
+    await page.waitForSelector('[data-opening="playing"]', { state: 'attached', timeout: 15_000 });
+  };
+
+  await reload('dark');
+  const start = Date.now();
+  await page.waitForFunction(
+    () => !document.querySelector('.opening') && !document.documentElement.dataset.opening,
+    null,
+    { timeout: 10_000 }
+  );
+  const took = Date.now() - start;
+  expect(took > 1500 && took < 4200, 'the opening plays and then leaves the app', { took });
+  const logo = await page.locator('.app-brand-icon').evaluate((el) => getComputedStyle(el).visibility);
+  expect(logo === 'visible', 'the sidebar logo is shown after the opening', { logo });
+
+  for (const scheme of ['dark', 'light']) {
+    await reload(scheme);
+    for (const ms of [600, 750, 950, 1200, 1500, 1850, 2100, 2450]) {
+      await page.evaluate((time) => {
+        for (const a of document.getAnimations()) {
+          if (!a.animationName?.startsWith('opening-')) continue;
+          a.pause();
+          a.currentTime = time;
+        }
+      }, ms);
+      await shot(page, `opening_${scheme}_${String(ms).padStart(4, '0')}.png`, { atOnce: true });
+    }
+  }
+
+  await reload('light');
+  await page.waitForFunction(() => !document.querySelector('.opening'), null, { timeout: 10_000 });
+  await prepare(page, 'light');
+}
+
 /** Uses clipboard history, PC commands and web search for real. */
 async function checkLauncherTools(launcher) {
   const { call, expect, windowNamed } = toolsFor(launcher);
@@ -968,7 +1017,8 @@ try {
   // GitHub's Windows runners have UAC turned off, so every process is elevated even when
   // started with runas /trustlevel, and DeskPilot correctly shows its administrator warning.
   // A normal PC does not show it, so it is hidden in these captures (and the README says so).
-  await main.addStyleTag({ content: '.app-elevation-banner { display: none !important; }' });
+  const hideBanner = () => main.addStyleTag({ content: '.app-elevation-banner { display: none !important; }' });
+  await hideBanner();
 
   // Apps: wait for discovery and for real icons to be drawn.
   const appsButton = main.getByRole('button', { name: 'Apps', exact: true });
@@ -990,6 +1040,14 @@ try {
     console.error(err.message);
     holder.kill();
   }
+  try {
+    await checkOpening(main);
+  } catch (err) {
+    checksFailed = true;
+    console.error('opening stopped:', err.message);
+    await main.reload().catch(() => {});
+  }
+  await hideBanner();
   await appsButton.click();
   const rows = main.locator('[data-testid^="app-card-"]');
   await rows.first().waitFor({ timeout: 60_000 });
