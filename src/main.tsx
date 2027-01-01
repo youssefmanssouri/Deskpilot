@@ -8,6 +8,7 @@ import { applyCachedAppearance } from "./lib/appearance";
 import { startSky } from "./lib/sky";
 import { applyCachedLanguage } from "./lib/i18n";
 import App from "./App";
+import { OpeningScene } from "./components/OpeningScene";
 import { LauncherApp } from "./launcher/LauncherApp";
 import { FocusWindow } from "./launcher/FocusWindow";
 import { TimerWindow } from "./launcher/TimerWindow";
@@ -32,5 +33,12 @@ const WINDOWS: Record<string, React.ReactNode> = {
 const page = new URLSearchParams(window.location.search).get("window");
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{(page && WINDOWS[page]) || <App />}</React.StrictMode>,
+  <React.StrictMode>
+    {(page && WINDOWS[page]) || (
+      <>
+        <App />
+        <OpeningScene />
+      </>
+    )}
+  </React.StrictMode>,
 );

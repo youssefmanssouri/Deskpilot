@@ -1,0 +1,147 @@
+/* The scene shown when DeskPilot opens (see OpeningScene.tsx). It uses the app's own background,
+   fonts and colours, and ends on the real sidebar logo, so there is no cut between the two.
+
+   0.0  the background comes up           0.1-0.95 Pip climbs and loops; his line is the logo
+   1.0  he leaves, uncovering the name    1.55-2.5 the logo docks in the sidebar, the app appears
+*/
+
+/* ---- The app underneath ---- */
+
+:root[data-opening] .app-brand-icon,
+:root[data-opening] .app-brand-title { visibility: hidden; }
+
+/* The background starts at once. Everything else is paused at its first frame until the app is
+   past its first busy moments. */
+:root[data-opening][data-glass="true"] .app-shell::before {
+  animation: sky-drift 24s ease-in-out infinite, opening-appear 0.8s ease-out backwards;
+}
+
+:root[data-opening] .app-sidebar { animation: opening-appear 0.5s ease-out 1.95s backwards; }
+:root[data-opening] .app-header { animation: opening-settle 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) 1.92s backwards; }
+:root[data-opening] .app-workspace { animation: opening-settle 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) 2s backwards; }
+
+:root[data-opening="waiting"] :is(.app-sidebar, .app-header, .app-workspace),
+:root[data-opening="waiting"] .opening,
+:root[data-opening="waiting"] .opening * { animation-play-state: paused !important; }
+
+/* ---- The scene ---- */
+
+.opening {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root[data-opening] .opening { animation: opening-end 1ms 2.5s; }
+
+/* Takes clicks while the app cannot be seen, then lets them through. */
+.opening-shield {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+
+:root[data-opening] .opening-shield { animation: opening-release 1ms 2.05s forwards; }
+
+/* The sidebar brand row, drawn --zoom times larger. */
+.opening-lockup {
+  --zoom: 3;
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--dp-space-2) * var(--zoom));
+  height: calc(24px * var(--zoom));
+  transform-origin: 0 0;
+}
+
+:root[data-opening] .opening-lockup {
+  animation: opening-dock 0.7s cubic-bezier(0.6, 0, 0.15, 1) 1.55s both;
+}
+
+.opening-mark {
+  flex: none;
+  width: calc(24px * var(--zoom));
+  height: calc(24px * var(--zoom));
+  color: var(--dp-accent-primary);
+}
+
+.opening-name {
+  font-family: var(--dp-font-display);
+  font-size: calc(var(--dp-font-size-lg) * var(--zoom));
+  font-weight: var(--dp-font-weight-bold);
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--dp-text-primary);
+  mask: linear-gradient(90deg, #000 45%, transparent 55%) 0 0 / 230% 100% no-repeat;
+  animation: opening-uncover 0.5s cubic-bezier(0.45, 0.05, 0.6, 1) 0.98s backwards;
+}
+
+.opening-lockup[data-mark-only="true"] .opening-name {
+  animation:
+    opening-uncover 0.5s cubic-bezier(0.45, 0.05, 0.6, 1) 0.98s backwards,
+    opening-leave 0.25s ease-in 1.55s forwards;
+}
+
+/* Pip and his line share one timeline, so the logo is always drawn exactly where he is. */
+.opening-pip,
+.opening-line {
+  animation-duration: 1.3s;
+  animation-delay: 0.1s;
+  animation-fill-mode: both;
+}
+
+.opening-pip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(17px * var(--zoom));
+  offset-anchor: 52% 71%;
+  color: var(--dp-text-primary);
+  offset-rotate: auto;
+  animation-name: opening-fly;
+  animation-fill-mode: backwards;
+  visibility: hidden; /* gone once the flight is over */
+}
+
+.opening-pip svg { display: block; width: 100%; }
+.opening-pip-cut { fill: none; stroke: var(--dp-surface-canvas); stroke-width: 2.6; stroke-linecap: round; }
+.opening-pip-lens { fill: var(--dp-accent-primary); stroke: var(--dp-surface-canvas); stroke-width: 2; }
+
+.opening-line {
+  stroke-dasharray: 1 1;
+  animation-name: opening-draw;
+}
+
+.opening-stem {
+  stroke-dasharray: 1 1;
+  stroke-linecap: round;
+  animation: opening-draw-stem 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) 0.78s backwards;
+}
+
+@keyframes opening-fly {
+  0% { visibility: visible; offset-distance: 0%; animation-timing-function: cubic-bezier(0.25, 0.4, 0.6, 0.85); }
+  65% { offset-distance: calc(var(--loop) * 100%); animation-timing-function: cubic-bezier(0.5, 0.15, 0.85, 0.7); }
+  100% { visibility: visible; offset-distance: 100%; }
+}
+@keyframes opening-draw {
+  0% { stroke-dashoffset: 1px; animation-timing-function: cubic-bezier(0.25, 0.4, 0.6, 0.85); }
+  65% { stroke-dashoffset: calc((1 - var(--loop)) * 1px); animation-timing-function: cubic-bezier(0.5, 0.15, 0.85, 0.7); }
+  100% { stroke-dashoffset: 0px; }
+}
+/* Hidden at first, because a round line end shows even at zero length. */
+@keyframes opening-draw-stem { 0% { visibility: hidden; stroke-dashoffset: 1px; } 1% { visibility: visible; } 100% { stroke-dashoffset: 0px; } }
+@keyframes opening-uncover { from { mask-position: 100% 0; } }
+@keyframes opening-dock {
+  from { transform: translate(var(--x0), var(--y0)); }
+  to { transform: translate(var(--x1), var(--y1)) scale(calc(1 / var(--zoom))); }
+}
+@keyframes opening-appear { from { opacity: 0; } }
+@keyframes opening-settle { from { opacity: 0; transform: translateY(12px); } }
+@keyframes opening-leave { to { opacity: 0; } }
+@keyframes opening-end { to { visibility: visible; } }
+@keyframes opening-release { to { visibility: hidden; } }
