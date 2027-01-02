@@ -63,6 +63,7 @@ describe('apps that are already open', () => {
     await enterOn(notepad);
     expect(calls('launch_application')).toHaveLength(1);
     const dialog = screen.getByRole('dialog', { name: 'Notepad is already open' });
+    expect(within(dialog).getByRole('button', { name: 'Switch to it' })).toBe(document.activeElement);
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: 'Switch to it' })));
     expect(calls('switch_to_window')).toEqual([{ windowId: 'win_1_1' }]);
     expect(screen.queryByRole('dialog')).toBeNull();

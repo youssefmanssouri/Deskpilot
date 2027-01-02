@@ -29,7 +29,7 @@ export function AlreadyOpenDialog({ application, windows, onSwitch, onOpenAgain,
         <button
           type="button"
           className="settings-button primary"
-          autoFocus
+          data-first
           onClick={() => {
             if (always) setWhenOpen('switch');
             onSwitch();

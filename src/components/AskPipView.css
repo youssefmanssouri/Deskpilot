@@ -3,7 +3,14 @@
   grid-template-rows: auto minmax(120px, 1fr) auto;
   gap: 14px;
   height: 100%;
-  min-height: 420px;
+}
+
+/* Only the chat scrolls, so the newest answer and the question box stay in view. */
+.app-workspace > :has(.ask-view),
+:has(> .ask-view):not(.app-workspace) {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
 }
 
 .ask-hero {
@@ -156,4 +163,18 @@
   color: var(--dp-text-muted);
   font-size: var(--dp-font-size-sm);
   text-align: center;
+}
+
+@media (max-height: 680px) {
+  .ask-hero {
+    padding-block: 4px;
+  }
+
+  .ask-pip-art {
+    width: 76px;
+  }
+
+  .ask-hero h2 {
+    font-size: 19px;
+  }
 }

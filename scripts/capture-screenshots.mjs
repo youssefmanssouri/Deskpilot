@@ -797,6 +797,11 @@ async function checkV16(main) {
   await main.getByRole('radio', { name: 'Français' }).click();
   await main.getByRole('button', { name: 'Demander à Pip', exact: true }).click();
   const french = await ask('comment changer le raccourci ?');
+  const view = await main.evaluate(() => {
+    const bottom = (selector) => document.querySelector(selector).getBoundingClientRect().bottom;
+    return { window: innerHeight, box: bottom('.ask-box'), answer: bottom('.ask-chat > :last-child'), chat: bottom('.ask-chat') };
+  });
+  expect(view.box <= view.window && view.answer <= view.chat + 1, 'the newest answer and the question box stay in view', view);
   expect(/Lanceur rapide/.test(french.text), 'Pip answers in French', french);
   await sleep(500);
   await shot(main, 'real_v16_ask_fr.png');

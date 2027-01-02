@@ -16,6 +16,8 @@ export function Dialog({ title, onClose, className = '', children }: DialogProps
     const dialog = ref.current;
     if (!dialog?.showModal) dialog?.setAttribute('open', '');
     else if (!dialog.open) dialog.showModal();
+    // showModal chooses the first button, which is Close.
+    dialog?.querySelector<HTMLElement>('[data-first]')?.focus();
   }, []);
   return (
     <dialog
