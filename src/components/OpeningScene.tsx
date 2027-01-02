@@ -73,7 +73,8 @@ export function OpeningScene() {
   const lockup = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!document.hidden) return;
+    // The window can also appear between the first look above and this one.
+    if (!document.hidden) return setIsPlaying(shouldPlayOpening());
     const shown = () => {
       if (document.hidden) return;
       stop();

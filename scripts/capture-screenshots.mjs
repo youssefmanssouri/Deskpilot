@@ -576,6 +576,18 @@ async function checkV15(main) {
   };
   const toast = (tag, seconds) => settle(`the notification "${tag}"`, seconds, () => notifications().split(/\r?\n/).find((n) => n.startsWith(`${tag}:`)));
   const pageIs = (title) => settle(`the page ${title}`, 15, async () => (await main.locator('h1').first().textContent()) === title);
+  /** Presses a notification's button. One of Windows Security can lie on top, so look and press again. */
+  const pressUntilPage = async (title) => {
+    for (let i = 0; i < 4; i++) {
+      clickFromCorner(283, 84);
+      for (let wait = 0; wait < 6; wait++) {
+        await sleep(500);
+        if ((await main.locator('h1').first().textContent()) === title) return;
+      }
+      console.log(`another notification was on top; pressing again for ${title}`);
+    }
+    await pageIs(title);
+  };
   await prepare(main, 'light');
   const { value: apps } = await call('list_applications');
   const appNamed = (pattern) => {
@@ -598,8 +610,7 @@ async function checkV15(main) {
     writeFileSync(bad, ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD', '-ANTIVIRUS-TEST-FILE!$H+H*'].join(''));
     console.log('harmful file:', await toast('harmful-file', 180));
     photographScreen('real_v15_harmful_notification.png');
-    clickFromCorner(283, 84); // "See the file"
-    await pageIs('Security');
+    await pressUntilPage('Security'); // "See the file"
     await main.getByText('free-game.exe').waitFor({ timeout: 10_000 });
     console.log('check passed: a harmful download is found and its notification opens Security');
     await main.getByRole('button', { name: 'Quick check' }).click();
@@ -650,8 +661,7 @@ async function checkV15(main) {
       const text = await toast('storage', 90);
       expect(/Drive T: is almost full/.test(text), 'the reminder names the full drive', text);
       photographScreen('real_v15_storage_notification.png');
-      clickFromCorner(283, 84); // "Free up space"
-      await pageIs('Files');
+      await pressUntilPage('Files'); // "Free up space"
       console.log('check passed: "Free up space" opens the Files page');
     } finally {
       diskpart([`select vdisk file="${disk}"`, 'detach vdisk']);
@@ -702,8 +712,7 @@ async function checkV15(main) {
       const text = await toast('battery', 240);
       expect(/PowerShell drains the battery/.test(text), 'the notification names the app that drains the battery', text);
       photographScreen('real_v15_battery_notification.png');
-      clickFromCorner(283, 84); // "See battery use"
-      await pageIs('Battery');
+      await pressUntilPage('Battery'); // "See battery use"
       await sleep(1200);
       await shot(main, 'real_v15_battery.png');
       const use = (await call('get_battery_use')).value;
@@ -1456,6 +1465,8 @@ run: try {
   {
     const { call, expect } = toolsFor(main);
     // Asked before anything is reloaded, so this is about the normal first start.
+    // Windows can take a moment to show the window, and it plays only then.
+    await main.waitForFunction(() => performance.getEntriesByName('opening').length > 0, null, { timeout: 10_000 }).catch(() => {});
     const first = await main.evaluate(() => ({
       played: performance.getEntriesByName('opening').length,
       type: performance.getEntriesByType('navigation')[0]?.type,

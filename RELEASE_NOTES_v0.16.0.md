@@ -13,6 +13,11 @@
 - With online answers, your question and the last messages of the chat go to Pip's service, which runs on Cloudflare. If you allow it, so does which settings are on. Your files, apps and history are never sent, and the service stores nothing. An online answer can be wrong.
 - The chat is gone when you close DeskPilot.
 
+## Fixed
+
+- The opening animation could be skipped when the window appeared at a certain moment.
+- Switching to an open window could do nothing when Windows refused the first request.
+
 ## Security
 
 - Updated the library that reads data from the internet (`serde_json`), which had three known flaws.

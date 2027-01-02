@@ -113,6 +113,13 @@ describe('OpeningScene', () => {
     expect(scene()).toBeNull();
   });
 
+  it('plays when the window appears between drawing the page and listening for it', () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValueOnce(true).mockReturnValue(false);
+    open();
+    expect(scene()).not.toBeNull();
+    expect(stage()).toBe('playing');
+  });
+
   it('shows the logo without Pip when Pip is turned off', () => {
     setPipEnabled(false);
     open();
