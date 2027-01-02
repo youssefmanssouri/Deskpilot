@@ -129,10 +129,10 @@ export const GUIDE: readonly GuideTopic[] = [
   },
   {
     id: 'listed-only',
-    question: ['What do “Missing” and “Listed only” mean?', 'Pourquoi une application ne peut-elle pas s’ouvrir ?'],
+    question: ['What do “Missing” and “Listed only” mean?', 'Que veulent dire « Introuvable » et « Répertorié » ?'],
     answer: [
       'Missing means the program file is gone, often after an incomplete uninstall. Listed only means Windows knows it but there is nothing to open, which is normal for drivers, runtimes and updates.',
-      'Soit le fichier du programme a disparu, souvent après une désinstallation incomplète, soit Windows le connaît mais il n’y a rien à ouvrir, ce qui est normal pour les pilotes, composants et mises à jour.',
+      'Introuvable : le fichier du programme a disparu, souvent après une désinstallation incomplète. Répertorié : Windows le connaît mais il n’y a rien à ouvrir, ce qui est normal pour les pilotes, composants et mises à jour.',
     ],
     words: 'missing listed only status cannot open driver runtime ouvrir pilote statut impossible',
     view: 'applications',
@@ -410,7 +410,7 @@ export const FIRST_QUESTIONS = ['launcher-tools', 'privacy', 'free-space', 'clos
 
 const COMMON = new Set(
   ('a an the is are was be do does did can could i me my you your it its this that to of in on at for from with and or not what which who how why when where if there have has get ' +
-    'le la les l un une des de du d est sont a ai as je j me m mon ma mes tu vous votre vos il elle ce c cette ces se s qu que qui quoi quel quelle comment pourquoi quand ou et si ne n pas pour sur dans avec en au aux y puis peux peut faire fait deskpilot app apps application applications please so very really too tres trop si').split(' '),
+    'le la les l un une des de du d est sont a ai as je j me m mon ma mes tu vous votre vos il elle ce c cette ces se s qu que qui quoi quel quelle comment pourquoi quand ou et si ne n pas pour sur dans avec en au aux y puis peux peut faire fait deskpilot app apps application applications please so very really too tres trop si program programs programme programmes').split(' '),
 );
 
 function wordsOf(text: string): string[] {
