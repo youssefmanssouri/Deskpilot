@@ -5,9 +5,12 @@ pub mod clipboard;
 mod com;
 pub mod elevation;
 pub mod file_preview;
+pub mod front_app;
 pub mod icon_extractor;
+pub mod installed_apps;
 pub mod local_time;
 pub mod music;
+pub mod notifications;
 pub mod os_version;
 pub mod packaged_apps;
 pub mod pictures;
@@ -21,7 +24,7 @@ pub mod updater;
 pub mod window_layout;
 pub mod winget;
 
-pub use app_windows::{OpenWindow, list_open_windows, switch_to_window};
+pub use app_windows::{OpenWindow, bring_to_front, list_open_windows, switch_to_window};
 pub use application_discovery::{RawDiscoveredEntry, WindowsApplicationScanner};
 pub use autostart::{
     WindowsRunKeyStore, disable_start_with_windows, enable_start_with_windows,
@@ -33,9 +36,15 @@ pub use clipboard::{
 };
 pub use elevation::is_process_elevated;
 pub use file_preview::{is_online_only, pdf_first_page, pdf_pages, thumbnail};
+pub use front_app::{FrontApp, app_in_front, is_user_away};
 pub use icon_extractor::extract_icon_rgba;
-pub use local_time::add_local_days;
+pub use installed_apps::{
+    OpenUninstaller, folder_size, is_in_windows_folder, package_folder, read_installed_entries,
+    start_uninstaller,
+};
+pub use local_time::{add_local_days, local_day};
 pub use music::{Music, MusicAction, control_music, current_music, music_picture};
+pub use notifications::{Notification, show_notification};
 pub use os_version::windows_is_french;
 pub use packaged_apps::{
     activate_packaged_app, enumerate_packaged_apps, extract_packaged_icon_rgba,

@@ -6,6 +6,8 @@ import { getAvailabilityBadgeClass, getAvailabilityLabel } from './ApplicationCa
 import { canLaunch, canRunAsAdmin } from './launchPolicy';
 import type { PreferenceEdit } from './useAppPreferences';
 import { describeLaunchError } from './launchErrorDescription';
+import { AppNumbers, UninstallButton, UpdateAppButton } from './AppFactsCards';
+import type { AppFacts } from './useAppFacts';
 import './ApplicationInspector.css';
 import { t } from '../lib/i18n';
 
@@ -24,6 +26,8 @@ export interface ApplicationInspectorProps {
   onEditPreference?: (edit: PreferenceEdit) => Promise<boolean>;
   preferenceError?: string | null;
   isSavingPreference?: boolean;
+  /** Size, screen time, updates and uninstalling. These parts are hidden without it. */
+  facts?: AppFacts;
   className?: string;
 }
 
@@ -120,6 +124,7 @@ export function ApplicationInspector({
   onEditPreference,
   preferenceError,
   isSavingPreference = false,
+  facts,
   className = '',
 }: ApplicationInspectorProps) {
   if (!application) {
@@ -160,6 +165,8 @@ export function ApplicationInspector({
 
   const isLaunchDisabled = !canLaunch(application);
   const badgeClass = getAvailabilityBadgeClass(application.availability);
+  const details = facts?.details.get(application.id);
+  const update = facts?.updates.get(application.id);
   const launchError = launchStatus === 'failed' ? describeLaunchError(launchErrorCode) : null;
 
   return (
@@ -225,7 +232,25 @@ export function ApplicationInspector({
               </button>
             </div>
           )}
+          {facts && update && (
+            <UpdateAppButton
+              key={`update-${application.id}`}
+              update={update}
+              isUpdating={facts.updatingId === update.id}
+              isBusy={facts.updatingId !== null}
+              onUpdate={facts.startUpdate}
+            />
+          )}
           {canRunAsAdmin(application) && <RunAsAdminButton key={application.id} application={application} />}
+          {facts && details && details.removal !== 'none' && (
+            <UninstallButton
+              key={`uninstall-${application.id}`}
+              application={application}
+              details={details}
+              isOpen={facts.uninstallingId === application.id}
+              onUninstall={facts.startUninstall}
+            />
+          )}
           <p className="app-inspector-shortcut-hint">
             {!isLaunchDisabled ? (
               <>
@@ -238,6 +263,13 @@ export function ApplicationInspector({
             )}
           </p>
         </div>
+
+        {facts && (
+          <AppNumbers
+            sizeBytes={details?.sizeBytes ?? null}
+            week={facts.screenTime && (facts.screenTime.get(application.id) ?? new Array<number>(7).fill(0))}
+          />
+        )}
 
         {onEditPreference && (
           <div className="app-inspector-preferences" role="group" aria-label={t('Your choices')}>

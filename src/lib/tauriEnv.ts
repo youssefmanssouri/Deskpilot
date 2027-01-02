@@ -9,6 +9,11 @@ export const LAUNCHER_SHOWN_EVENT = 'deskpilot://launcher-shown';
 export const SETTINGS_CHANGED_EVENT = 'deskpilot://settings-changed';
 export const BATCH_PROGRESS_EVENT = 'deskpilot://batch-progress';
 export const INSTALL_CHANGED_EVENT = 'deskpilot://install-changed';
+export const UNINSTALL_ENDED_EVENT = 'deskpilot://uninstall-ended';
+export const APP_UPDATES_CHANGED_EVENT = 'deskpilot://app-updates-changed';
+/** Buttons of the Windows notifications about updates. */
+export const SHOW_APP_UPDATES_EVENT = 'deskpilot://show-app-updates';
+export const UPDATE_NOW_EVENT = 'deskpilot://update-now';
 export const TIMERS_CHANGED_EVENT = 'deskpilot://timers-changed';
 
 /**

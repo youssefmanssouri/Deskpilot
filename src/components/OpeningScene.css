@@ -16,6 +16,11 @@
   animation: sky-drift 24s ease-in-out infinite, opening-appear 0.8s ease-out backwards;
 }
 
+/* With Windows animations off the background stands still, so it must not start to drift here. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-opening][data-glass="true"] .app-shell::before { animation: opening-appear 0.8s ease-out backwards; }
+}
+
 :root[data-opening] .app-sidebar { animation: opening-appear 0.5s ease-out 1.95s backwards; }
 :root[data-opening] .app-header { animation: opening-settle 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) 1.92s backwards; }
 :root[data-opening] .app-workspace { animation: opening-settle 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) 2s backwards; }

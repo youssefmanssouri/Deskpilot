@@ -1,11 +1,14 @@
 //! Installs and updates apps with winget, and the small window that shows how far it is. winget
-//! uses the internet, so it only runs after the user typed "install …" or "update".
+//! uses the internet: it runs when the user asks for it, and to look for updates every few hours
+//! (see `app_alerts`) unless that is switched off.
 
+use crate::commands::app_alerts::{APP_UPDATES_CHANGED_EVENT, refresh_app_updates};
 use crate::commands::launcher_tools::switched_off;
 use crate::commands::settings::{SettingsDto, notify};
 use crate::commands::timers::move_to_corner;
+use crate::core::app_updates::AppUpdatesStore;
 use crate::core::settings::SettingsStore;
-use crate::core::winget::{WingetAppDto, WingetStore, check_words, parse_search, parse_updates};
+use crate::core::winget::{WingetAppDto, WingetStore, check_words, parse_search};
 use crate::error::{DomainError, IpcErrorDto};
 use serde::Serialize;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -68,15 +71,9 @@ pub fn search_installable(
 }
 
 #[tauri::command(async)]
-pub fn list_app_updates(
-    settings: State<'_, SettingsStore>,
-    known: State<'_, WingetStore>,
-) -> Result<Vec<WingetAppDto>, IpcErrorDto> {
-    check_enabled(&settings)?;
-    let output = crate::platform::winget_list(&["upgrade", "--source", "winget"])?;
-    let apps = parse_updates(&output);
-    known.remember(&apps);
-    Ok(apps)
+pub fn list_app_updates<R: Runtime>(app: AppHandle<R>) -> Result<Vec<WingetAppDto>, IpcErrorDto> {
+    check_enabled(&app.state::<SettingsStore>())?;
+    Ok(refresh_app_updates(&app)?)
 }
 
 #[tauri::command]
@@ -145,6 +142,9 @@ pub fn install_apps<R: Runtime>(
                     job.failed.push(name);
                     job.message = Some(err.to_string());
                 });
+            } else if is_update {
+                app.state::<AppUpdatesStore>().remove(&id);
+                let _ = app.emit(APP_UPDATES_CHANGED_EVENT, ());
             }
         }
         change(&app, |job| {

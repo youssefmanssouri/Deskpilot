@@ -1,0 +1,147 @@
+/* Update, uninstall, size and screen time in the details of an app. */
+
+.app-update-button,
+.app-uninstall-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--dp-space-2);
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1.5px solid currentColor;
+  border-radius: var(--dp-radius-pill);
+  font-family: var(--dp-font-sans);
+  font-size: var(--dp-font-size-md);
+  font-weight: var(--dp-font-weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--dp-transition-fast);
+}
+
+.app-update-button {
+  color: var(--dp-accent-primary);
+  background-color: color-mix(in srgb, var(--dp-accent-primary) 12%, transparent);
+}
+
+.app-uninstall-button {
+  color: var(--dp-status-missing);
+  background-color: color-mix(in srgb, var(--dp-status-missing) 12%, transparent);
+}
+
+.app-update-button:hover:not(:disabled) { background-color: color-mix(in srgb, var(--dp-accent-primary) 22%, transparent); }
+.app-uninstall-button:hover:not(:disabled) { background-color: color-mix(in srgb, var(--dp-status-missing) 22%, transparent); }
+
+.app-update-button:focus-visible,
+.app-uninstall-button:focus-visible {
+  outline: 2px solid var(--dp-focus-ring);
+  outline-offset: 2px;
+}
+
+.app-update-button:disabled,
+.app-uninstall-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.app-uninstall-button svg { width: 16px; height: 16px; }
+
+.app-uninstall-dialog { width: 460px; }
+
+.app-uninstall-choices {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--dp-space-3);
+}
+
+/* White on this red is 6.5:1 in both themes. */
+.settings-button.danger {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+}
+
+.settings-button.danger:hover:not(:disabled) { background-color: #991b1b; }
+
+.app-facts-note {
+  margin: 0;
+  font-size: var(--dp-font-size-xs);
+  color: var(--dp-text-secondary);
+}
+
+.app-numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--dp-space-2);
+}
+
+.app-number,
+.app-week {
+  padding: 10px 12px;
+  border-radius: var(--dp-radius-lg);
+  background-color: var(--dp-surface-hover);
+}
+
+.app-number:only-child { grid-column: 1 / -1; }
+
+.app-number b {
+  display: block;
+  font-family: var(--dp-font-display);
+  font-size: 20px;
+  font-weight: var(--dp-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--dp-text-primary);
+}
+
+.app-number span,
+.app-week-title {
+  font-size: var(--dp-font-size-xs);
+  color: var(--dp-text-secondary);
+}
+
+.app-week {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-2);
+}
+
+.app-week-title {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.app-week-title b { color: var(--dp-text-primary); font-variant-numeric: tabular-nums; }
+
+.app-week-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: var(--dp-space-2);
+  height: 72px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-week-days li {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: end;
+  gap: 4px;
+  min-height: 0;
+  font-size: 11px;
+  color: var(--dp-text-secondary);
+}
+
+.app-week-days i {
+  width: 100%;
+  max-width: 20px;
+  min-height: 2px;
+  border-radius: 5px 5px 2px 2px;
+  background-color: var(--dp-accent-primary);
+  opacity: 0.45;
+}
+
+.app-week-days li:last-child { color: var(--dp-text-primary); font-weight: var(--dp-font-weight-semibold); }
+.app-week-days li:last-child i { opacity: 1; }

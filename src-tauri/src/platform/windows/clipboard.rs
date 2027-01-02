@@ -12,8 +12,9 @@ use std::time::Duration;
 use windows_sys::Win32::Foundation::{GlobalFree, HGLOBAL, HWND};
 use windows_sys::Win32::System::DataExchange::{
     AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
-    GetClipboardOwner, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
-    RegisterClipboardFormatW, RemoveClipboardFormatListener, SetClipboardData,
+    GetClipboardOwner, GetClipboardSequenceNumber, GetOpenClipboardWindow,
+    IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW,
+    RemoveClipboardFormatListener, SetClipboardData,
 };
 use windows_sys::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
@@ -24,9 +25,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_V,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId,
-    HWND_MESSAGE, IsWindow, KillTimer, MSG, PostThreadMessageW, SetForegroundWindow, SetTimer,
-    WM_CLIPBOARDUPDATE, WM_QUIT, WM_TIMER,
+    CreateWindowExW, DestroyWindow, GUITHREADINFO, GetForegroundWindow, GetGUIThreadInfo,
+    GetMessageW, GetWindowThreadProcessId, HWND_MESSAGE, IsWindow, KillTimer, MSG,
+    PostThreadMessageW, SetForegroundWindow, SetTimer, WM_CLIPBOARDUPDATE, WM_QUIT, WM_TIMER,
 };
 use windows_sys::core::{PCWSTR, w};
 
@@ -422,6 +423,24 @@ pub fn foreground_window() -> usize {
     unsafe { GetForegroundWindow() as usize }
 }
 
+/// True when the program of `window` has chosen which part of it gets the keys.
+fn has_typing_focus(window: HWND) -> bool {
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: read-only queries; the struct has its size set and lives through the call.
+    unsafe {
+        let thread = GetWindowThreadProcessId(window, std::ptr::null_mut());
+        thread != 0 && GetGUIThreadInfo(thread, &mut info) != 0 && !info.hwndFocus.is_null()
+    }
+}
+
+fn is_clipboard_free() -> bool {
+    // SAFETY: a plain query.
+    unsafe { GetOpenClipboardWindow().is_null() }
+}
+
 /// Brings `window` to the front, runs `hide_launcher`, and presses Ctrl+V. Returns false when
 /// the window is gone or did not come to the front: nothing is typed into another window then.
 pub fn paste_into(window: usize, hide_launcher: impl FnOnce()) -> bool {
@@ -454,8 +473,10 @@ pub fn paste_into(window: usize, hide_launcher: impl FnOnce()) -> bool {
     if !released {
         return false;
     }
-    // Lets the window finish taking the focus.
-    std::thread::sleep(Duration::from_millis(40));
+    // Lets the window finish taking the focus, and programs that look at every new copy finish
+    // reading it. Ctrl+V does nothing at all while one of them has the clipboard open.
+    std::thread::sleep(Duration::from_millis(80));
+    wait_until(&|| has_typing_focus(target) && is_clipboard_free());
     foreground_window() == window
         && press_keys(&[
             (VK_CONTROL, false),

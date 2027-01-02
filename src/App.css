@@ -519,6 +519,25 @@ h1, h2, h3, h4,
   text-overflow: ellipsis;
 }
 
+/* Apps with an update */
+.app-nav-count {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--dp-radius-pill);
+  background-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+  font-size: var(--dp-font-size-xs);
+  font-weight: var(--dp-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.app-nav-button.active .app-nav-count {
+  background-color: var(--dp-text-on-accent);
+  color: var(--dp-accent-primary);
+}
+
 /* Sidebar Bottom Section */
 .app-sidebar-bottom {
   padding: var(--dp-space-3);
@@ -923,8 +942,18 @@ h1, h2, h3, h4,
   }
 
   .app-nav-button {
+    position: relative;
     justify-content: center;
     padding: 10px 0;
+  }
+
+  .app-nav-count {
+    position: absolute;
+    top: 0;
+    right: 2px;
+    min-width: 16px;
+    padding: 0 4px;
+    font-size: 10px;
   }
 
   .sidebar-footer-actions {
@@ -966,9 +995,10 @@ h1, h2, h3, h4,
    Accessibility: Reduced Motion Preference (WCAG 2.3.3)
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  /* The opening has its own switch in Settings, so it plays here too (see OpeningScene.tsx). */
+  :root:not([data-opening]) *,
+  :root:not([data-opening]) *::before,
+  :root:not([data-opening]) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     /* Not a tiny duration: it would make inherited colours lag behind a theme change. */

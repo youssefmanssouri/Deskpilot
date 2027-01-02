@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyAppearance } from '../../lib/appearance';
 import { OpeningScene, planFlight } from '../OpeningScene';
 import { setPipEnabled } from '../pipRules';
 
@@ -70,11 +71,21 @@ describe('OpeningScene', () => {
     Reflect.deleteProperty(document, 'getAnimations');
   });
 
-  it('is not shown with reduced motion', () => {
+  it('also plays when animations are off in Windows', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    open();
+    expect(stage()).toBe('playing');
+    // That its animations really run then is checked in the real app (capture-screenshots.mjs).
+  });
+
+  it('is not shown when it is switched off in Settings', () => {
+    applyAppearance({ theme: 'system', glassEffect: true, openingAnimation: false });
     open();
     expect(scene()).toBeNull();
     expect(stage()).toBeUndefined();
+    applyAppearance({ theme: 'system', glassEffect: true, openingAnimation: true });
+    open();
+    expect(scene()).not.toBeNull();
   });
 
   it('is not shown when the window starts hidden', () => {

@@ -90,6 +90,14 @@ pub struct Settings {
     pub file_previews: bool,
     /// What Pip wears.
     pub pip_outfit: PipOutfit,
+    /// Pip draws the logo when DeskPilot opens.
+    pub opening_animation: bool,
+    /// Count how long each app is in front.
+    pub screen_time: bool,
+    /// Windows notification when there is a newer DeskPilot.
+    pub update_alerts: bool,
+    /// Look for updates of other apps, and tell about them in a Windows notification.
+    pub app_update_alerts: bool,
     /// The welcome tour was seen or skipped.
     pub tour_done: bool,
 }
@@ -150,6 +158,10 @@ impl Default for Settings {
             app_installs: true,
             file_previews: true,
             pip_outfit: PipOutfit::default(),
+            opening_animation: true,
+            screen_time: true,
+            update_alerts: true,
+            app_update_alerts: true,
             tour_done: false,
         }
     }
@@ -242,6 +254,18 @@ pub fn settings_from_json(value: &Value) -> Settings {
         .and_then(|v| serde_json::from_value::<PipOutfit>(v.clone()).ok())
     {
         s.pip_outfit = outfit;
+    }
+    if let Some(b) = obj.get("openingAnimation").and_then(Value::as_bool) {
+        s.opening_animation = b;
+    }
+    if let Some(b) = obj.get("screenTime").and_then(Value::as_bool) {
+        s.screen_time = b;
+    }
+    if let Some(b) = obj.get("updateAlerts").and_then(Value::as_bool) {
+        s.update_alerts = b;
+    }
+    if let Some(b) = obj.get("appUpdateAlerts").and_then(Value::as_bool) {
+        s.app_update_alerts = b;
     }
     // People who used DeskPilot before there was a tour already know their way around.
     s.tour_done = obj.get("tourDone").and_then(Value::as_bool).unwrap_or(true);
@@ -893,6 +917,28 @@ mod tests {
         assert!(!s.history_enabled);
         assert_eq!(s.launcher_shortcut, DEFAULT_SHORTCUT);
         assert!(!s.glass_effect);
+    }
+
+    #[test]
+    fn what_came_with_v0_14_is_on_and_can_be_switched_off() {
+        let read = |value: Value| {
+            let s = settings_from_json(&json!({ "version": 1, "settings": value }));
+            [
+                s.opening_animation,
+                s.screen_time,
+                s.update_alerts,
+                s.app_update_alerts,
+            ]
+        };
+        assert_eq!(read(json!({})), [true; 4]);
+        let off = Settings {
+            opening_animation: false,
+            screen_time: false,
+            update_alerts: false,
+            app_update_alerts: false,
+            ..Settings::default()
+        };
+        assert_eq!(read(serde_json::to_value(&off).unwrap()), [false; 4]);
     }
 
     #[test]

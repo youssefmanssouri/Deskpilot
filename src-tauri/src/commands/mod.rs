@@ -1,3 +1,5 @@
+pub mod app_alerts;
+pub mod app_details;
 pub mod app_installs;
 pub mod applications;
 pub mod batch_files;
@@ -15,6 +17,7 @@ pub mod preferences;
 pub mod processes;
 pub mod quick_search;
 pub mod quick_tools;
+pub mod screen_time;
 pub mod screen_tools;
 pub mod settings;
 pub mod status;

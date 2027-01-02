@@ -2,6 +2,8 @@ import type { ApplicationDto, IpcError } from '../lib/ipc';
 import { LaunchButton, type LaunchStatus } from './LaunchButton';
 import { canLaunch } from './launchPolicy';
 import { AppIcon } from './AppIcon';
+import { formatScreenTime } from './screenTime';
+import { formatBytes } from './SystemMonitor';
 import { t } from '../lib/i18n';
 
 export interface ApplicationCardProps {
@@ -21,6 +23,11 @@ export interface ApplicationCardProps {
   launchErrorMessage?: string | null;
   onLaunchRequest?: () => void;
   showLaunchButton?: boolean;
+  /** Size in the row. Null when it isn't known. */
+  sizeBytes?: number | null;
+  /** Seconds in front today. No column without it. */
+  screenSeconds?: number | null;
+  hasUpdate?: boolean;
 }
 
 /**
@@ -81,6 +88,9 @@ export function ApplicationCard({
   launchErrorMessage,
   onLaunchRequest,
   showLaunchButton = true,
+  sizeBytes = null,
+  screenSeconds,
+  hasUpdate = false,
 }: ApplicationCardProps) {
   const isLaunchDisabled = disabled || !canLaunch(application);
   const badgeClass = getAvailabilityBadgeClass(application.availability);
@@ -118,14 +128,31 @@ export function ApplicationCard({
           displayName={application.displayName}
           className="app-row-tile"
         />
-        <span id={cardTitleId} className="app-card-title">
-          {application.displayName}
+        <span className="app-row-text">
+          <span className="app-row-name">
+            <span id={cardTitleId} className="app-card-title">
+              {application.displayName}
+            </span>
+            {hasUpdate && <span className="app-row-update">{t('Update')}</span>}
+          </span>
+          <span className="app-row-name">
+            <span className="app-card-publisher">{application.publisher ?? t('Unknown Publisher')}</span>
+            {/* Most apps are ready, so only the others say what they are. */}
+            {application.availability !== 'Available' && (
+              <span className={`app-row-status ${badgeClass}`}>
+                {getAvailabilityLabel(application.availability)}
+              </span>
+            )}
+          </span>
         </span>
-        <span className="app-card-publisher">{application.publisher ?? t('Unknown Publisher')}</span>
-        <span className="app-card-version">{application.version ? `v${application.version}` : ''}</span>
-        <span className={`app-row-status ${badgeClass}`}>
-          {getAvailabilityLabel(application.availability)}
+        <span className={`app-row-number ${sizeBytes === null ? 'none' : ''}`.trim()}>
+          {sizeBytes === null ? '–' : formatBytes(sizeBytes)}
         </span>
+        {screenSeconds !== undefined && (
+          <span className={`app-row-number ${screenSeconds ? '' : 'none'}`.trim()}>
+            {screenSeconds ? formatScreenTime(screenSeconds) : '–'}
+          </span>
+        )}
       </div>
     );
   }
