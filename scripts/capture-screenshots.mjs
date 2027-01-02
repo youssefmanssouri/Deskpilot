@@ -599,7 +599,13 @@ async function checkV15(main) {
     await settle('the quick check to finish', 240, async () => !(await call('get_security')).value.check.isRunning);
     const { check, findings } = (await call('get_security')).value;
     expect(!check.error && check.places.every((p) => p.state !== 'waiting'), 'the quick check looks at every place', check);
-    expect(check.places.find((p) => p.name === 'Downloads')?.harmful === 1 && findings.length === 1, 'and finds the harmful file once', { check, findings });
+    // Microsoft Defender also reports a program of GitHub's own runner.
+    for (const other of findings.filter((f) => f.name !== 'free-game.exe')) {
+      console.log('also reported on this machine:', other.name, other.threat);
+      await call('ignore_harmful_file', { id: other.id });
+    }
+    const mine = findings.filter((f) => f.name === 'free-game.exe');
+    expect(check.places.find((p) => p.name === 'Downloads')?.harmful === 1 && mine.length === 1, 'and finds the harmful file once', { check, findings });
     await sleep(700);
     await shot(main, 'real_v15_security.png');
     await main.getByRole('button', { name: 'Remove', exact: true }).click();
@@ -672,6 +678,7 @@ async function checkV15(main) {
       await call('set_auto_close', { enabled: false });
     });
     await call('set_auto_close', { enabled: false });
+    if (existsSync(testLog)) console.log(`closing unused apps saw:\n${readFileSync(testLog, 'utf8')}`);
 
     await part('battery', async () => {
       await call('set_battery_alerts', { enabled: true });
@@ -687,13 +694,17 @@ async function checkV15(main) {
       const shell = use.apps.find((a) => /PowerShell/.test(a.name ?? ''))?.used[6] ?? 0;
       expect(shell > sum / 2, 'the busy app is first', use.apps);
       await prepare(main, 'dark');
-      await call('set_language', { language: 'fr' });
+      await main.getByRole('button', { name: 'Settings', exact: true }).click();
+      await main.getByRole('radio', { name: 'Français' }).click();
+      await main.getByRole('button', { name: 'Batterie', exact: true }).click();
       await main.getByText('Qui consomme le plus').waitFor({ timeout: 10_000 });
+      await sleep(800);
       await shot(main, 'real_v15_battery_fr.png');
       await main.getByRole('button', { name: 'Sécurité', exact: true }).click();
       await sleep(800);
       await shot(main, 'real_v15_security_fr.png');
-      await call('set_language', { language: 'en' });
+      await main.getByRole('button', { name: 'Paramètres', exact: true }).click();
+      await main.getByRole('radio', { name: 'English' }).click();
     });
   } finally {
     busy.kill();
@@ -1291,17 +1302,21 @@ powershell(`New-Item 'HKCU:\\Software\\Classes\\AppUserModelId\\com.deskpilot.ap
 // Start DeskPilot as a standard user, like a normal double-click, so the administrator
 // banner does not appear just because the CI runner is elevated. `runas /trustlevel`
 // keeps the caller's environment, which carries the WebView2 debugging flag.
+const testLog = join(process.env.RUNNER_TEMP ?? process.env.TEMP, 'deskpilot-test.log');
+// Off on a server. Without it nobody knows which app plays sound, so none is closed.
+powershell('Start-Service AudioEndpointBuilder, Audiosrv');
 const env = {
   ...process.env,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
   // For checkV15: a minute counts as an hour without use, and a battery that loses 150 % an hour.
   DESKPILOT_TEST_SPEED: '60',
   DESKPILOT_TEST_BATTERY: '150',
+  DESKPILOT_TEST_LOG: testLog,
 };
 let child = spawn('runas', ['/trustlevel:0x20000', exe], { env, stdio: 'inherit' });
 
 let browser;
-try {
+run: try {
   try {
     await waitForDebugger();
     console.log('started with standard-user rights (runas /trustlevel:0x20000)');
@@ -1360,6 +1375,15 @@ try {
     }
     await shot(main, 'failed_start.png').catch(() => {});
     throw err;
+  }
+  if (process.env.CAPTURE_ONLY === 'v15') {
+    await appsButton.click();
+    await main.locator('[data-testid^="app-card-"]').first().waitFor({ timeout: 60_000 });
+    await checkV15(main).catch((err) => {
+      checksFailed = true;
+      console.error(err.message);
+    });
+    break run;
   }
   try {
     await checkTakenShortcut(main);

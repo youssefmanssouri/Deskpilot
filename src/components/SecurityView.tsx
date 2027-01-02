@@ -73,7 +73,7 @@ function headline(security: SecurityDto | null): { title: string; text: string }
   if (count > 0) {
     return {
       title: count === 1 ? t('1 harmful file found') : t('{0} harmful files found', count),
-      text: t('Don’t open it. Remove it below.'),
+      text: count === 1 ? t('Don’t open it. Remove it below.') : t('Don’t open them. Remove them below.'),
     };
   }
   if (check?.error) return { title: t('The check didn’t work'), text: translateMessage(check.error) };

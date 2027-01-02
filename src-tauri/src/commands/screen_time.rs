@@ -20,6 +20,14 @@ const SAVE_EVERY: Duration = Duration::from_secs(60);
 /// Programs that are remembered before starting over; a bound for a PC that runs for months.
 const MAX_KNOWN: usize = 2000;
 
+/// Explorer is the desktop, the taskbar and every folder. Shortcuts that open something through it
+/// have other names, so its time belongs to none of them.
+fn is_explorer(program: &str) -> bool {
+    Path::new(program)
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe"))
+}
+
 /// The app in the list that is in front.
 fn find_app(apps: &[DiscoveredApplication], front: &FrontApp) -> Option<String> {
     let packaged = front.aumid.as_deref().and_then(|aumid| {
@@ -31,7 +39,12 @@ fn find_app(apps: &[DiscoveredApplication], front: &FrontApp) -> Option<String> 
         has(&|a| a.eq_ignore_ascii_case(aumid)).or_else(|| has(&|a| a.split('!').next() == family))
     });
     packaged
-        .or_else(|| app_of_program(apps, Path::new(&front.program)))
+        .or_else(|| {
+            let is_app = !is_explorer(&front.program);
+            is_app
+                .then(|| app_of_program(apps, Path::new(&front.program)))
+                .flatten()
+        })
         .map(|app| app.id.clone())
 }
 
@@ -138,6 +151,12 @@ mod tests {
             shortcut: None,
             icon_path: None,
         }
+    }
+
+    #[test]
+    fn explorer_is_no_app_in_the_list() {
+        assert!(is_explorer(r"C:\Windows\Explorer.EXE"));
+        assert!(!is_explorer(r"C:\Program Files\7-Zip\7zFM.exe"));
     }
 
     #[test]

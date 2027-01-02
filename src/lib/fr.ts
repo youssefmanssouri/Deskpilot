@@ -1105,6 +1105,7 @@ export const FR: Readonly<Record<string, string>> = {
   '1 harmful file found': '1 fichier dangereux trouvé',
   '{0} harmful files found': '{0} fichiers dangereux trouvés',
   'Don’t open it. Remove it below.': 'Ne l’ouvrez pas. Retirez-le ci-dessous.',
+  'Don’t open them. Remove them below.': 'Ne les ouvrez pas. Retirez-les ci-dessous.',
   'The check didn’t work': 'La vérification n’a pas fonctionné',
   'Check stopped': 'Vérification arrêtée',
   'Start again whenever you like.': 'Recommencez quand vous voulez.',
