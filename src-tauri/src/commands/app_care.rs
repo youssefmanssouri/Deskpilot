@@ -267,10 +267,10 @@ fn close_unused<R: Runtime>(
     // Someone must be there to see the message.
     let can_warn = !platform::is_user_away() && platform::can_notify_now(&app.config().identifier);
     let hours = settings.auto_close_hours;
-    let step = app
-        .state::<AutoCloseState>()
-        .lock()
-        .look(seconds * test_speed(), &open, hours, can_warn);
+    let step =
+        app.state::<AutoCloseState>()
+            .lock()
+            .look(seconds * test_speed(), &open, hours, can_warn);
     match step {
         Step::Nothing => {}
         Step::Warn(number, apps) => warn(app, number, &apps, hours),
