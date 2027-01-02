@@ -452,14 +452,26 @@ const pressButton = (windowName, buttons) => powershell(`
     $text = ($parts | ForEach-Object { $_.Current.Name }) -join ' | '
     # Never restart the machine that runs this test.
     $wanted = if ($text -match 'restart|reboot') { 'No|Later|Close' } else { '${buttons}' }
-    $button = $parts | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.ClassName -ne '' -and $_.Current.IsEnabled -and $_.Current.Name -match "^&?($wanted)$" } | Select-Object -First 1
+    # Windows' own buttons, which are small windows of their own. That leaves out the X at the top.
+    $button = $parts | Where-Object { $_.Current.NativeWindowHandle -ne 0 -and $_.Current.IsEnabled -and $_.Current.Name -match "^&?($wanted)$" } | Select-Object -First 1
     if ($button) {
-      $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-      "pressed $($button.Current.Name) in $($window.Current.Name)"
+      $pressed = "pressed $($button.Current.Name) in $($window.Current.Name)"
+      $api = Add-Type -Name Press -Namespace Win -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);'
+      [void]$api::PostMessage([IntPtr]$button.Current.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)
+      $pressed
       break
     }
     "no button to press in $($window.Current.Name): $text"
   }`).trim();
+
+/** A real mouse click, measured from the bottom right corner of the screen. */
+const clickFromCorner = (right, bottom) => powershell(`${FORMS}
+  $api = Add-Type -Name Mouse -Namespace Win -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);'
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ($screen.Width - ${right}), ($screen.Height - ${bottom})
+  Start-Sleep -Milliseconds 200
+  $api::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+  $api::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)`);
 
 /** Titles and texts of the notifications Windows keeps for DeskPilot. */
 const notifications = () => powershell(`[Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -491,24 +503,27 @@ async function checkV14(main) {
   const window = await windowNamed(/7-Zip|\\$/);
   await call('switch_to_window', { windowId: window.id });
   pressShortcut('0x10'); // Shift: someone is at the PC.
+  await sleep(16_000);
+  const counted = (await secondsOf()) - before;
   await call('set_app_update_alerts', { enabled: true });
   const asked = Date.now();
   let shown = '';
   try {
     await settle('the notification about app updates', 170, () => (shown = notifications()).includes('app-updates:'));
-  } finally {
     photographScreen('real_v14_notification.png');
+    clickFromCorner(283, 84); // "See updates"
+  } finally {
     const found = (await call('get_app_updates')).value;
     console.log(`updates found: ${found.updates.length}; notifications: ${shown || '(none)'}; after ${Math.round((Date.now() - asked) / 1000)} s`);
   }
   const { updates } = (await call('get_app_updates')).value;
   expect(updates.length > 0 && (updates.length === 1 || shown.includes(`${updates.length} apps have updates`)), 'the notification names the number of apps', shown);
-  console.log('the button:', pressButton('notification', 'See updates') || 'not on screen any more');
-  const counted = (await secondsOf()) - before;
+  const chip = main.getByRole('button', { name: /^Updates/ });
+  await settle('"See updates" to show the updates', 15, async () => (await chip.count()) === 1 && (await chip.getAttribute('aria-pressed')) === 'true');
+  console.log('check passed: "See updates" on the notification shows the updates');
+  photographScreen('real_v14_see_updates_screen.png');
   expect(counted >= 10, 'the time an app is in front is counted', { before, counted });
 
-  await main.getByRole('button', { name: /^Apps\b/ }).first().click();
-  await main.getByRole('button', { name: /^Updates/ }).click();
   await sleep(800);
   await shot(main, 'real_v14_updates.png');
   await main.getByRole('button', { name: /^All\b/ }).first().click();
