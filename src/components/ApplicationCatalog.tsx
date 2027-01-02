@@ -15,6 +15,8 @@ import { SettingsView } from './SettingsView';
 import { ProcessMonitor, type ProcessFocus } from './ProcessMonitor';
 import { SystemMonitor } from './SystemMonitor';
 import { useApplicationLauncher } from './useApplicationLauncher';
+import { UpdateAppButton } from './AppFactsCards';
+import { useAppFacts } from './useAppFacts';
 import { useAppPreferences } from './useAppPreferences';
 import { canLaunch } from './launchPolicy';
 import './ApplicationCatalog.css';
@@ -37,22 +39,34 @@ export const SOURCE_FILTERS: SourceFilterDef[] = [
   { id: 'hkcu', label: 'Registry, this user' },
 ];
 
-export type StatusFilterId = 'all' | 'ready' | 'listed' | 'attention' | 'hidden';
+export type StatusFilterId = 'all' | 'ready' | 'listed' | 'attention' | 'updates' | 'hidden';
+
+export type SortColumn = 'size' | 'time';
+export interface SortOrder {
+  by: SortColumn;
+  biggestFirst: boolean;
+}
 
 export const STATUS_FILTERS: { id: StatusFilterId; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'ready', label: 'Ready' },
   { id: 'listed', label: 'Listed only' },
   { id: 'attention', label: 'Needs attention' },
+  { id: 'updates', label: 'Updates' },
   { id: 'hidden', label: 'Hidden' },
 ];
 
 /**
  * Status chip predicate. "Ready" can be opened, "Needs attention" has lost its program file,
  * and "Listed only" is everything else Windows lists (drivers, runtimes, updates).
- * Hidden apps match only "Hidden".
+ * "Updates" are apps with a newer version. Hidden apps match only "Hidden".
  */
-export function matchesStatusFilter(app: ApplicationDto, filter: StatusFilterId, isHidden = false): boolean {
+export function matchesStatusFilter(
+  app: ApplicationDto,
+  filter: StatusFilterId,
+  isHidden = false,
+  hasUpdate = false
+): boolean {
   if (isHidden || filter === 'hidden') return isHidden && filter === 'hidden';
   switch (filter) {
     case 'all':
@@ -63,7 +77,51 @@ export function matchesStatusFilter(app: ApplicationDto, filter: StatusFilterId,
       return app.availability === 'MissingTarget';
     case 'listed':
       return !canLaunch(app) && app.availability !== 'MissingTarget';
+    case 'updates':
+      return hasUpdate;
   }
+}
+
+/** Sorts by a number. Apps without one come last either way; equal ones keep their order. */
+export function sortApplications(
+  applications: ApplicationDto[],
+  order: SortOrder | null,
+  valueOf: (app: ApplicationDto) => number | null
+): ApplicationDto[] {
+  if (!order) return applications;
+  return applications
+    .map((app) => ({ app, value: valueOf(app) }))
+    .sort((a, b) => {
+      if (a.value === null || b.value === null) return Number(a.value === null) - Number(b.value === null);
+      return order.biggestFirst ? b.value - a.value : a.value - b.value;
+    })
+    .map(({ app }) => app);
+}
+
+function SortButton({
+  column,
+  label,
+  order,
+  onSort,
+}: {
+  column: SortColumn;
+  label: string;
+  order: SortOrder | null;
+  onSort: (order: SortOrder | null) => void;
+}) {
+  const active = order?.by === column ? order : null;
+  const next = !active ? { by: column, biggestFirst: true } : active.biggestFirst ? { by: column, biggestFirst: false } : null;
+  return (
+    <button
+      type="button"
+      className={active ? 'active' : undefined}
+      aria-pressed={active !== null}
+      title={next ? (next.biggestFirst ? t('Biggest first') : t('Smallest first')) : t('Back to A–Z')}
+      onClick={() => onSort(next)}
+    >
+      {label} <span aria-hidden="true">{!active ? '↕' : active.biggestFirst ? '↓' : '↑'}</span>
+    </button>
+  );
 }
 
 export interface ApplicationCatalogProps {
@@ -78,6 +136,8 @@ export interface ApplicationCatalogProps {
   onLaunchError?: (applicationId: string, error: IpcError) => void;
   /** Select this app in the Apps view (e.g. requested by the quick launcher). A new nonce re-triggers it. */
   selectRequest?: { applicationId: string; nonce: number } | null;
+  /** Show only apps with updates (from a notification). A new number does it again. */
+  updatesRequest?: number;
   className?: string;
 }
 
@@ -180,6 +240,7 @@ export function ApplicationCatalog({
   onLaunchSuccess,
   onLaunchError,
   selectRequest,
+  updatesRequest = 0,
   className = '',
 }: ApplicationCatalogProps) {
   const activeView = controlledActiveView ?? defaultView;
@@ -344,6 +405,13 @@ export function ApplicationCatalog({
     }
   }, [hasDiscovered, isLoading]);
 
+  const facts = useAppFacts(applications, activeView === 'applications' && hasDiscovered, fetchDiscovery);
+  const [sortOrder, setSortOrder] = useState<SortOrder | null>(null);
+  const todayOf = useCallback(
+    (app: ApplicationDto) => facts.screenTime?.get(app.id)?.[6] || null,
+    [facts.screenTime]
+  );
+
   // Step 1: Filter applications by active source pill
   const sourceFilteredApps = useMemo(() => {
     if (activeSourceFilter === 'all') return applications;
@@ -352,26 +420,42 @@ export function ApplicationCatalog({
 
   // The Hidden chip exists only while something is hidden; fall back to All when it goes away.
   const hasHidden = visibleApps.length < applications.length;
-  const statusFilter = activeStatusFilter === 'hidden' && !hasHidden ? 'all' : activeStatusFilter;
+  // So does the Updates chip.
+  const hasUpdates = facts.updates.size + facts.otherUpdates.length > 0;
+  const isGone = (filter: StatusFilterId) =>
+    (filter === 'hidden' && !hasHidden) || (filter === 'updates' && !hasUpdates);
+  const statusFilter = isGone(activeStatusFilter) ? 'all' : activeStatusFilter;
+  // Updates of apps that are not in the list, or hidden from it, are shown under it.
+  const unlistedUpdates = useMemo(
+    () => [...facts.otherUpdates, ...[...facts.updates].filter(([id]) => isHidden(id)).map(([, update]) => update)],
+    [facts.otherUpdates, facts.updates, isHidden]
+  );
 
   // Step 2: status chip
   const statusFilteredApps = useMemo(() => {
-    return sourceFilteredApps.filter((app) => matchesStatusFilter(app, statusFilter, isHidden(app.id)));
-  }, [sourceFilteredApps, statusFilter, isHidden]);
+    return sourceFilteredApps.filter((app) =>
+      matchesStatusFilter(app, statusFilter, isHidden(app.id), facts.updates.has(app.id))
+    );
+  }, [sourceFilteredApps, statusFilter, isHidden, facts.updates]);
 
   // Step 3: Apply 4-tier search ranking over the filtered applications
   const filteredApps = useMemo(() => {
-    return filterApplications(statusFilteredApps, searchFilter, countLaunches(history), aliases);
-  }, [statusFilteredApps, searchFilter, history, aliases]);
+    const found = filterApplications(statusFilteredApps, searchFilter, countLaunches(history), aliases);
+    return sortApplications(found, sortOrder, (app) =>
+      sortOrder?.by === 'time' ? todayOf(app) : (facts.details.get(app.id)?.sizeBytes ?? null)
+    );
+  }, [statusFilteredApps, searchFilter, history, aliases, sortOrder, todayOf, facts.details]);
 
   // Chip counts reflect the source filter, so the numbers match what each chip will show.
   const statusChips = useMemo(
     () =>
-      STATUS_FILTERS.filter((f) => f.id !== 'hidden' || hasHidden).map((f) => ({
+      STATUS_FILTERS.filter((f) => (f.id !== 'hidden' || hasHidden) && (f.id !== 'updates' || hasUpdates)).map((f) => ({
         ...f,
-        count: sourceFilteredApps.filter((a) => matchesStatusFilter(a, f.id, isHidden(a.id))).length,
+        count:
+          sourceFilteredApps.filter((a) => matchesStatusFilter(a, f.id, isHidden(a.id), facts.updates.has(a.id))).length +
+          (f.id === 'updates' ? unlistedUpdates.length : 0),
       })),
-    [sourceFilteredApps, isHidden, hasHidden]
+    [sourceFilteredApps, isHidden, hasHidden, hasUpdates, facts.updates, unlistedUpdates]
   );
 
   // Selection reconciliation: ensure valid selection whenever filtered list changes
@@ -418,6 +502,11 @@ export function ApplicationCatalog({
     // Only a new request (new nonce) should re-run this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectRequest?.nonce]);
+
+  useEffect(() => {
+    if (updatesRequest) showApps('updates');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [updatesRequest]);
 
   const handleSearchKeyDown: React.KeyboardEventHandler<HTMLInputElement> = (e) => {
     if (e.key === 'Escape') {
@@ -596,7 +685,7 @@ export function ApplicationCatalog({
                   <button
                     key={f.id}
                     type="button"
-                    className={`filter-chip ${statusFilter === f.id ? 'active' : ''}`}
+                    className={`filter-chip ${f.id === 'updates' ? 'updates' : ''} ${statusFilter === f.id ? 'active' : ''}`}
                     onClick={() => setActiveStatusFilter(f.id)}
                     aria-pressed={statusFilter === f.id}
                   >
@@ -649,6 +738,14 @@ export function ApplicationCatalog({
             </div>
           )}
 
+          {facts.uninstalled && (
+            <p className="catalog-notice" role="status">
+              {facts.uninstalled.isRemoved
+                ? t('{0} was uninstalled.', facts.uninstalled.name)
+                : t('{0} is still installed.', facts.uninstalled.name)}
+            </p>
+          )}
+
           {partialFailures.length > 0 && (
             <div className="warning-banner" role="status">
               <strong>{t('Partial Discovery Notice:')}</strong>{' '}{t('Some registry or directory locations could not be scanned:')}
@@ -672,14 +769,25 @@ export function ApplicationCatalog({
           ) : (
             <div className="catalog-master-detail">
               <div className="catalog-master-pane">
-                {filteredApps.length === 0 ? (
-                  <div className="empty-state" role="status">
-                    <p>{t('No applications match your filter.')}</p>
+                {filteredApps.length > 0 && (
+                  <div className={`catalog-columns ${facts.screenTime ? '' : 'no-time'}`.trim()}>
+                    <span>{t('App')}</span>
+                    <SortButton column="size" label={t('Size')} order={sortOrder} onSort={setSortOrder} />
+                    {facts.screenTime && (
+                      <SortButton column="time" label={t('Screen time')} order={sortOrder} onSort={setSortOrder} />
+                    )}
                   </div>
+                )}
+                {filteredApps.length === 0 ? (
+                  (statusFilter !== 'updates' || searchFilter) && (
+                    <div className="empty-state" role="status">
+                      <p>{t('No applications match your filter.')}</p>
+                    </div>
+                  )
                 ) : (
                   <div
                     id="catalog-app-list"
-                    className="catalog-list"
+                    className={`catalog-list ${facts.screenTime ? '' : 'no-time'}`.trim()}
                     role="listbox"
                     aria-label={t('Apps')}
                   >
@@ -698,10 +806,33 @@ export function ApplicationCatalog({
                           onKeyDown={handleCardKeyDown(index)}
                           application={app}
                           showLaunchButton={false}
+                          sizeBytes={facts.details.get(app.id)?.sizeBytes ?? null}
+                          screenSeconds={facts.screenTime ? todayOf(app) : undefined}
+                          hasUpdate={facts.updates.has(app.id)}
                         />
                       );
                     })}
                   </div>
+                )}
+
+                {statusFilter === 'updates' && !searchFilter && unlistedUpdates.length > 0 && (
+                  <section className="catalog-more-updates" aria-labelledby="catalog-more-updates-title">
+                    <h3 id="catalog-more-updates-title">{t('More updates')}</h3>
+                    <p className="settings-muted">{t('Parts of Windows, tools and apps that are not in the list above.')}</p>
+                    <ul>
+                      {unlistedUpdates.map((update) => (
+                        <li key={update.id}>
+                          <span>{update.name}</span>
+                          <UpdateAppButton
+                            update={update}
+                            isUpdating={facts.updatingId === update.id}
+                            isBusy={facts.updatingId !== null}
+                            onUpdate={facts.startUpdate}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 )}
 
                 {hasDiscovered && !errorMsg && (
@@ -755,6 +886,7 @@ export function ApplicationCatalog({
                     preferenceError?.applicationId === selectedApp?.id ? preferenceError?.message : null
                   }
                   isSavingPreference={isSavingPreference}
+                  facts={facts}
                 />
               </div>
             </div>

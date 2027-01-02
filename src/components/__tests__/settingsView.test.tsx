@@ -39,6 +39,10 @@ const base: SettingsDto = {
   appInstalls: true,
   filePreviews: true,
   pipOutfit: 'aviator',
+  openingAnimation: true,
+  screenTime: true,
+  updateAlerts: true,
+  appUpdateAlerts: true,
   tourDone: true,
 };
 

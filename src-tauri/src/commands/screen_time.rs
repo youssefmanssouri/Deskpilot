@@ -2,7 +2,7 @@
 
 use crate::commands::settings::{SettingsDto, notify};
 use crate::core::installed_apps::app_of_program;
-use crate::core::screen_time::{AppScreenTimeDto, ScreenTimeStore};
+use crate::core::screen_time::{ScreenTimeDto, ScreenTimeStore};
 use crate::core::settings::SettingsStore;
 use crate::error::IpcErrorDto;
 use crate::models::DiscoveredApplication;
@@ -76,8 +76,11 @@ pub fn watch_screen_time<R: Runtime>(app: AppHandle<R>) {
 
 /// Seconds per app for the last seven days. Empty while this is off.
 #[tauri::command]
-pub fn get_screen_time(store: State<'_, ScreenTimeStore>) -> Vec<AppScreenTimeDto> {
-    store.week(platform::local_day())
+pub fn get_screen_time(store: State<'_, ScreenTimeStore>) -> ScreenTimeDto {
+    ScreenTimeDto {
+        is_enabled: store.is_enabled(),
+        apps: store.week(platform::local_day()),
+    }
 }
 
 /// Turning it off also deletes what was counted, as the Settings page says.
@@ -133,7 +136,10 @@ mod tests {
                 },
             )
         };
-        assert_eq!(find(Some("Suite_abc!Calendar")).as_deref(), Some("calendar"));
+        assert_eq!(
+            find(Some("Suite_abc!Calendar")).as_deref(),
+            Some("calendar")
+        );
         assert_eq!(find(Some("Suite_abc!Helper")).as_deref(), Some("mail"));
         assert_eq!(find(Some("Other_abc!App")), None);
         assert_eq!(find(None), None);

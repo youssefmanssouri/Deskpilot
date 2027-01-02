@@ -37,6 +37,13 @@ pub struct AppScreenTimeDto {
     pub seconds: Vec<u32>,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenTimeDto {
+    pub is_enabled: bool,
+    pub apps: Vec<AppScreenTimeDto>,
+}
+
 pub struct ScreenTimeStore {
     path: OnceLock<PathBuf>,
     days: Mutex<Days>,
@@ -128,8 +135,7 @@ impl ScreenTimeStore {
         {
             let index = WEEK_DAYS - 1 - (today - day) as usize;
             for (id, seconds) in used {
-                apps.entry(id.clone())
-                    .or_insert_with(|| vec![0; WEEK_DAYS])[index] = *seconds;
+                apps.entry(id.clone()).or_insert_with(|| vec![0; WEEK_DAYS])[index] = *seconds;
             }
         }
         apps.into_iter()
@@ -159,8 +165,7 @@ impl ScreenTimeStore {
         let Some(path) = self.path.get() else {
             return Ok(());
         };
-        let failed =
-            || DomainError::OperationFailed("Screen time could not be saved.".to_string());
+        let failed = || DomainError::OperationFailed("Screen time could not be saved.".to_string());
         let file = ScreenTimeFile {
             version: FORMAT_VERSION,
             days: days.clone(),

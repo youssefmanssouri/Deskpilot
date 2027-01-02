@@ -4,7 +4,11 @@ import type { LanguagePreference } from '../i18n';
 /** Edge length in pixels of icons returned by `getApplicationIcon` (matches the Rust side). */
 export const APP_ICON_SIZE = 64;
 import type {
+  AppDetailsDto,
   AppPreferenceDto,
+  AppRemoval,
+  AppUpdatesDto,
+  ScreenTimeDto,
   AppStatusDto,
   ApplicationDto,
   ClipDto,
@@ -122,6 +126,47 @@ export const deskpilotApi = {
   /** Like `launchApplication`, but Windows asks for administrator permission first. */
   runApplicationAsAdmin(applicationId: string): Promise<LaunchResultDto> {
     return invokeSafe<LaunchResultDto>('run_application_as_admin', { applicationId });
+  },
+
+  /** Sizes of all apps and how they are removed. Measuring missing sizes takes a while. */
+  getAppDetails(measure: boolean): Promise<AppDetailsDto[]> {
+    return invokeSafe<AppDetailsDto[]>('get_app_details', { measure });
+  },
+
+  /** Opens the app's own uninstaller, or the list in Windows. Resolves with what was opened. */
+  uninstallApplication(applicationId: string, confirmed: boolean): Promise<AppRemoval> {
+    return invokeSafe<AppRemoval>('uninstall_application', { applicationId, confirmed });
+  },
+
+  /** The app whose uninstaller is open. */
+  getOpenUninstaller(): Promise<string | null> {
+    return invokeSafe<string | null>('get_open_uninstaller');
+  },
+
+  getScreenTime(): Promise<ScreenTimeDto> {
+    return invokeSafe<ScreenTimeDto>('get_screen_time');
+  },
+
+  /** Turning it off also deletes what was counted. */
+  setScreenTime(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_screen_time', { enabled });
+  },
+
+  /** The last answer of winget. Asks nobody. */
+  getAppUpdates(): Promise<AppUpdatesDto> {
+    return invokeSafe<AppUpdatesDto>('get_app_updates');
+  },
+
+  setUpdateAlerts(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_update_alerts', { enabled });
+  },
+
+  setAppUpdateAlerts(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_app_update_alerts', { enabled });
+  },
+
+  setOpeningAnimation(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_opening_animation', { enabled });
   },
 
   /** Brings the in-memory file index up to date. Resolves once searches use it. */

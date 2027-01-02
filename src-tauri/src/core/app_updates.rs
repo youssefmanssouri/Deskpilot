@@ -211,9 +211,11 @@ mod tests {
     #[test]
     fn finds_apps_whose_name_has_a_version() {
         let apps = ["Node.js", "WinRAR", "Ollama", "Notepad++", "PostgreSQL 18"].map(app);
-        let found = |name: &str| match_updates(&apps, vec![update(name, "9")])[0]
-            .application_id
-            .clone();
+        let found = |name: &str| {
+            match_updates(&apps, vec![update(name, "9")])[0]
+                .application_id
+                .clone()
+        };
         assert_eq!(found("Node.js").as_deref(), Some("id of Node.js"));
         assert_eq!(
             found("WinRAR 7.20 (64-bit)").as_deref(),

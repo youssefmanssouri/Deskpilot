@@ -12,6 +12,12 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
 }));
 
+// These tests answer calls in order, so the ones for sizes and updates must stay out of the way.
+vi.mock('../useAppFacts', () => {
+  const facts = { details: new Map(), screenTime: null, updates: new Map(), otherUpdates: [], updatingId: null, uninstallingId: null, uninstalled: null };
+  return { useAppFacts: () => facts };
+});
+
 const apps: ApplicationDto[] = [
   {
     id: 'app_00000000000000000000000000000011',

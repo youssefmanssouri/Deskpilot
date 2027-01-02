@@ -359,7 +359,10 @@ mod tests {
 
     #[test]
     fn a_program_belongs_to_the_app_that_starts_it() {
-        let mut profile = app("Browser Work", Some(r"C:\Program Files\Browser\browser.exe"));
+        let mut profile = app(
+            "Browser Work",
+            Some(r"C:\Program Files\Browser\browser.exe"),
+        );
         profile.shortcut = Some(ShortcutLaunch {
             arguments: Some("--profile=2".to_string()),
             working_directory: None,
@@ -367,10 +370,7 @@ mod tests {
         let apps = [
             profile,
             app("Browser", Some(r"C:\Program Files\Browser\browser.exe")),
-            app(
-                "Chat",
-                Some(r"C:\Users\me\AppData\Local\Chat\Update.exe"),
-            ),
+            app("Chat", Some(r"C:\Users\me\AppData\Local\Chat\Update.exe")),
             app("Words", Some(r"C:\Program Files\Office\words.exe")),
             app("Sheets", Some(r"C:\Program Files\Office\sheets.exe")),
         ];

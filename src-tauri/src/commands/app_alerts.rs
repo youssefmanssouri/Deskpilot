@@ -184,7 +184,11 @@ pub fn watch_app_updates<R: Runtime>(app: AppHandle<R>) {
                 .is_ok_and(|s| s.app_installs && s.app_update_alerts);
             if is_wanted && now_unix_ms() >= next_check_ms {
                 let is_done = refresh_app_updates(&app).is_ok();
-                let wait = if is_done { CHECK_EVERY_MS } else { TRY_AGAIN_MS };
+                let wait = if is_done {
+                    CHECK_EVERY_MS
+                } else {
+                    TRY_AGAIN_MS
+                };
                 next_check_ms = now_unix_ms() + wait;
             }
             if is_wanted && !is_in_front(&app) {
@@ -258,7 +262,10 @@ mod tests {
             let n = apps_notification(&updates(names), french);
             format!("{} | {}", n.title, n.text)
         };
-        assert_eq!(say(&["A"], false), "A has an update | Version 2.0 is ready.");
+        assert_eq!(
+            say(&["A"], false),
+            "A has an update | Version 2.0 is ready."
+        );
         assert_eq!(say(&["A", "B"], false), "2 apps have updates | A and B.");
         assert_eq!(
             say(&["A", "B", "C"], false),

@@ -323,6 +323,46 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
             onClick={() => void run('updates', () => deskpilotApi.setCheckUpdates(!settings.checkUpdates))}
           />
         </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-update-alerts-label">
+              {t('Tell me about a new DeskPilot')}
+            </span>
+            <span className="settings-row-help">
+              {t('Shows a Windows notification, once for each new version.')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-switch"
+            aria-checked={settings.checkUpdates && settings.updateAlerts}
+            aria-labelledby="settings-update-alerts-label"
+            disabled={busy === 'updates' || !settings.checkUpdates}
+            onClick={() => void run('updates', () => deskpilotApi.setUpdateAlerts(!settings.updateAlerts))}
+          />
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-app-update-alerts-label">
+              {t('Tell me about updates of my apps')}
+            </span>
+            <span className="settings-row-help">
+              {settings.appInstalls
+                ? t('Every few hours winget, the app installer of Windows, downloads Microsoft’s list of apps and compares it with yours on this PC. You get at most one notification a day, and nothing is updated by itself.')
+                : t('Needs “Install apps by typing”, under Launcher tools.')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-switch"
+            aria-checked={settings.appInstalls && settings.appUpdateAlerts}
+            aria-labelledby="settings-app-update-alerts-label"
+            disabled={busy === 'updates' || !settings.appInstalls}
+            onClick={() => void run('updates', () => deskpilotApi.setAppUpdateAlerts(!settings.appUpdateAlerts))}
+          />
+        </div>
         {(errors.updates || updates.error) && (
           <p className="settings-error" role="alert">
             {errors.updates ?? translateMessage(updates.error!)}
@@ -383,6 +423,26 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-opening-label">
+              {t('Opening animation')}
+            </span>
+            <span className="settings-row-help">
+              {t('Pip draws the logo when DeskPilot opens, even when Windows animations are off.')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-switch"
+            aria-checked={settings.openingAnimation}
+            aria-labelledby="settings-opening-label"
+            disabled={busy === 'appearance'}
+            onClick={() => void run('appearance', () => deskpilotApi.setOpeningAnimation(!settings.openingAnimation))}
+          />
         </div>
 
         <div className="settings-row">
@@ -684,6 +744,29 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
               );
               if (ok && turningOff) onHistoryCleared?.();
             }}
+          />
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-screen-time-label">
+              {t('Screen time')}
+            </span>
+            <span className="settings-row-help">
+              {t('Counts how long each app is in front while DeskPilot runs, for the last 7 days. It stays on this PC. Turning this off also deletes it.')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-switch"
+            aria-checked={settings.screenTime}
+            aria-labelledby="settings-screen-time-label"
+            disabled={busy === 'privacy'}
+            onClick={() => void run(
+                'privacy',
+                () => deskpilotApi.setScreenTime(!settings.screenTime),
+                settings.screenTime ? t('Screen time is off and what was counted is deleted.') : undefined
+              )}
           />
         </div>
         {notice.privacy && (

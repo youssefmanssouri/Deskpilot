@@ -84,9 +84,7 @@ pub fn get_app_details(
         .map(|app| {
             let (size_bytes, removal) = if let Some(aumid) = &app.package_aumid {
                 let folder = platform::package_folder(aumid);
-                let is_windows = folder
-                    .as_deref()
-                    .is_none_or(platform::is_in_windows_folder);
+                let is_windows = folder.as_deref().is_none_or(platform::is_in_windows_folder);
                 (
                     folder.and_then(|f| store.size_of(&f, until)),
                     if is_windows {

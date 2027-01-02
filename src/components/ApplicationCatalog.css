@@ -445,10 +445,10 @@
 /* Row variant of ApplicationCard (role="option"); overrides the standalone card styles. */
 .app-card.app-card--row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1.6fr) minmax(0, 1fr) 96px 112px;
+  grid-template-columns: 28px minmax(0, 1fr) 76px 104px;
   align-items: center;
   gap: var(--dp-space-3);
-  height: 40px;
+  height: 46px;
   padding: 0 10px;
   border: none;
   border-radius: var(--dp-radius-md);
@@ -550,25 +550,127 @@
   background-color: var(--dp-status-missing);
 }
 
-/* Narrow list: drop the version first, then the publisher. */
-@container (max-width: 560px) {
-  .app-card.app-card--row {
-    grid-template-columns: 28px minmax(0, 1.6fr) minmax(0, 1fr) 104px;
-  }
-
-  .app-card--row .app-card-version {
-    display: none;
-  }
+/* Name and publisher on two lines, then the numbers. */
+.app-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-@container (max-width: 380px) {
-  .app-card.app-card--row {
-    grid-template-columns: 28px minmax(0, 1fr) 104px;
-  }
+.app-row-name {
+  display: flex;
+  align-items: center;
+  gap: var(--dp-space-2);
+  min-width: 0;
+  line-height: 1.35;
+}
 
-  .app-card--row .app-card-publisher {
-    display: none;
-  }
+.app-card--row .app-row-name .app-card-publisher,
+.app-card--row .app-row-name .app-row-status { font-size: var(--dp-font-size-xs); }
+
+.app-row-update {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--dp-radius-pill);
+  background-color: var(--dp-accent-primary);
+  color: var(--dp-text-on-accent);
+  font-size: 11px;
+  font-weight: var(--dp-font-weight-semibold);
+}
+
+.app-row-number {
+  text-align: right;
+  white-space: nowrap;
+  font-size: var(--dp-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--dp-text-primary);
+}
+
+.app-row-number.none { color: var(--dp-text-muted); }
+
+.catalog-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 104px;
+  gap: var(--dp-space-3);
+  padding: 0 17px 0 57px;
+  margin-bottom: calc(-1 * var(--dp-space-1));
+  font-size: var(--dp-font-size-xs);
+  font-weight: var(--dp-font-weight-semibold);
+  color: var(--dp-text-secondary);
+}
+
+.catalog-columns.no-time { grid-template-columns: minmax(0, 1fr) 76px; }
+.catalog-list.no-time .app-card.app-card--row { grid-template-columns: 28px minmax(0, 1fr) 76px; }
+
+.catalog-columns button {
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--dp-radius-xs);
+  background: none;
+  font: inherit;
+  text-align: right;
+  white-space: nowrap;
+  color: inherit;
+  cursor: pointer;
+}
+
+.catalog-columns button:hover,
+.catalog-columns button.active { color: var(--dp-text-primary); }
+
+.catalog-columns button:focus-visible {
+  outline: 2px solid var(--dp-focus-ring);
+  outline-offset: 2px;
+}
+
+.filter-chip.updates { border-color: var(--dp-accent-primary); }
+
+.catalog-notice {
+  margin: 0;
+  padding: var(--dp-space-3) var(--dp-space-4);
+  border: 1px solid var(--dp-border-subtle);
+  border-radius: var(--dp-radius-lg);
+  background-color: var(--dp-surface-card);
+  font-size: var(--dp-font-size-sm);
+  color: var(--dp-text-primary);
+}
+
+.catalog-more-updates {
+  padding: var(--dp-space-4) var(--dp-space-5);
+  border: 1px solid var(--dp-border-subtle);
+  border-radius: var(--dp-radius-lg);
+  background-color: var(--dp-surface-card);
+}
+
+.catalog-more-updates h3 { margin: 0; font-size: var(--dp-font-size-md); color: var(--dp-text-primary); }
+.catalog-more-updates p { margin: 2px 0 var(--dp-space-3); }
+
+.catalog-more-updates ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalog-more-updates li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--dp-space-1) var(--dp-space-3);
+  font-size: var(--dp-font-size-sm);
+  color: var(--dp-text-primary);
+}
+
+.catalog-more-updates li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catalog-more-updates li > p { grid-column: 1 / -1; }
+
+.catalog-more-updates .app-update-button {
+  width: auto;
+  max-width: 220px;
+  min-height: 30px;
+  padding: 4px 14px;
+  font-size: var(--dp-font-size-sm);
 }
 
 .catalog-discovery-details {

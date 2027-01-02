@@ -1,4 +1,5 @@
 import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
+import { isOpeningEnabled } from '../lib/appearance';
 import { usePipEnabled } from './pipRules';
 import './OpeningScene.css';
 
@@ -35,8 +36,12 @@ export function planFlight(icon: number, below: number, right: number): Flight {
   return { icon, path: `${climb} ${ring} ${exit}`, loop: flown / (flown + Math.hypot(right - n(50), n(160))) };
 }
 
+/**
+ * Plays unless it is switched off in DeskPilot's Settings. On purpose it doesn't follow "Animation
+ * effects" in Windows: many people switch those off for speed and still want to see this one.
+ */
 export function shouldPlayOpening(): boolean {
-  return !document.hidden && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  return !document.hidden && isOpeningEnabled();
 }
 
 /** Pip and the plane in two flat colours, so they belong to the logo. Facing right. */
@@ -57,7 +62,7 @@ function PipSilhouette() {
  * Shown over the main window when DeskPilot opens. Pip flies the line that becomes the logo, and
  * the logo then moves to its place in the sidebar while the app appears around it. The app is
  * already running underneath: App.css draws the background, OpeningScene.css fades in the rest.
- * Decorative: a click or a key hurries it along, and it is not shown with reduced motion.
+ * Decorative: a click or a key hurries it along, and Settings has a switch for it.
  */
 export function OpeningScene() {
   const pip = usePipEnabled();

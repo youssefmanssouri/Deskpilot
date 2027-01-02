@@ -334,7 +334,50 @@ export interface SettingsDto {
   appInstalls: boolean;
   filePreviews: boolean;
   pipOutfit: PipOutfit;
+  /** Pip draws the logo when DeskPilot opens. */
+  openingAnimation: boolean;
+  /** Time in front is counted per app. */
+  screenTime: boolean;
+  /** Windows notifications about a newer DeskPilot, and about updates of other apps. */
+  updateAlerts: boolean;
+  appUpdateAlerts: boolean;
   tourDone: boolean;
+}
+
+/** How an app is removed: by its own uninstaller, or from the list in Windows Settings. */
+export type AppRemoval = 'uninstaller' | 'windowsSettings' | 'none';
+
+export interface AppDetailsDto {
+  applicationId: string;
+  /** Null when it isn't known. */
+  sizeBytes: number | null;
+  removal: AppRemoval;
+}
+
+export interface UninstallEndedDto {
+  applicationId: string;
+  isRemoved: boolean;
+}
+
+export interface ScreenTimeDto {
+  isEnabled: boolean;
+  /** One number per day for the last seven days, today last. */
+  apps: { applicationId: string; seconds: number[] }[];
+}
+
+export interface AppUpdateDto {
+  /** What winget calls the app. */
+  id: string;
+  name: string;
+  /** The new version. */
+  version: string;
+  /** The same app in DeskPilot's list, if it is there. */
+  applicationId: string | null;
+}
+
+export interface AppUpdatesDto {
+  updates: AppUpdateDto[];
+  checkedAtMs: number | null;
 }
 
 export type PipOutfit = 'aviator' | 'party' | 'captain' | 'winter' | 'royal' | 'astronaut';

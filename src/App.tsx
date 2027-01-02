@@ -5,9 +5,17 @@ import {
   type NavigateRequestDto,
   type ShortcutStatusDto,
 } from './lib/ipc';
-import { isTauriRuntime, NAVIGATE_EVENT, onTauriEvent, SHORTCUT_CHANGED_EVENT } from './lib/tauriEnv';
+import {
+  isTauriRuntime,
+  NAVIGATE_EVENT,
+  onTauriEvent,
+  SHORTCUT_CHANGED_EVENT,
+  SHOW_APP_UPDATES_EVENT,
+  UPDATE_NOW_EVENT,
+} from './lib/tauriEnv';
 import { applyAppearance } from './lib/appearance';
-import { startUpdateChecks } from './lib/updates';
+import { useAppUpdates, watchAppUpdates } from './lib/appUpdates';
+import { installUpdate, startUpdateChecks } from './lib/updates';
 import { ShortcutNotice } from './components/ShortcutNotice';
 import { UpdateCard } from './components/UpdateCard';
 import {
@@ -124,6 +132,20 @@ function AppContent() {
         setSelectRequest({ applicationId: req.applicationId, nonce: Date.now() });
       }
     });
+  }, []);
+
+  // Newer versions of other apps, for the number in the sidebar.
+  const appUpdateCount = useAppUpdates().updates.length;
+  const [updatesRequest, setUpdatesRequest] = useState(0);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const stops = [
+      watchAppUpdates(),
+      // The buttons of the Windows notifications.
+      onTauriEvent(SHOW_APP_UPDATES_EVENT, () => setUpdatesRequest((n) => n + 1)),
+      onTauriEvent(UPDATE_NOW_EVENT, () => void installUpdate()),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, []);
 
   const refreshShortcut = useCallback(() => {
@@ -306,6 +328,14 @@ function AppContent() {
                 <line x1="9" y1="21" x2="9" y2="9" />
               </svg>
               <span className="app-nav-label">{t('Apps')}</span>
+              {appUpdateCount > 0 && (
+                <span
+                  className="app-nav-count"
+                  title={appUpdateCount === 1 ? t('1 app has an update') : t('{0} apps have updates', appUpdateCount)}
+                >
+                  {appUpdateCount}
+                </span>
+              )}
             </button>
 
             <button
@@ -460,6 +490,7 @@ function AppContent() {
               activeView={activeView}
               onViewChange={setActiveView}
               selectRequest={selectRequest}
+              updatesRequest={updatesRequest}
             />
           </div>
         </main>
