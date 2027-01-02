@@ -1,12 +1,12 @@
 {
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Lightweight local-first Windows desktop command center for application discovery, launching, and read-only system monitoring.",
   "homepage": "https://deskpilot.youssefmanssouri.site",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/youssefmanssouri/Deskpilot/releases/download/v0.14.0/deskpilot.exe",
-      "hash": "b6daa071dfdce007db83f04a602b8112caaaad94915882840c9942ddb7966b14"
+      "url": "https://github.com/youssefmanssouri/Deskpilot/releases/download/v0.15.0/deskpilot.exe",
+      "hash": "6535195a7e316ddd63f8e69bd24e016ba830d361eb6d2b70f2d1af53cce2397c"
     }
   },
   "bin": "deskpilot.exe",
