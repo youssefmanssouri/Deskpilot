@@ -730,6 +730,22 @@ async function checkV15(main) {
   if (problems.length) throw new Error(`CHECK FAILED: v0.15: ${problems.join(' | ')}`);
 }
 
+/** Puts DeskPilot in front with a real click on an empty place, as a user has it. */
+const clickDeskPilot = () => powershell(`${FORMS}
+  $api = Add-Type -Name FrontClick -Namespace Win -PassThru -MemberDefinition '
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, int[] rect);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint what, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);'
+  $window = (Get-Process deskpilot | Where-Object { $_.MainWindowTitle -eq 'DeskPilot' } | Select-Object -First 1).MainWindowHandle
+  $api::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [void]$api::SetForegroundWindow($window); $api::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 400
+  $rect = New-Object int[] 4; [void]$api::GetWindowRect($window, $rect)
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int](($rect[0] + $rect[2]) / 2)), ($rect[1] + 60)
+  Start-Sleep -Milliseconds 200
+  $api::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); $api::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 400`);
+
 /** Apps that are already open, and questions to Pip, also to the real service. */
 async function checkV16(main) {
   const { call, expect, windowNamed } = toolsFor(main);
@@ -741,6 +757,9 @@ async function checkV16(main) {
   if (!(await windows()).length) await call('launch_application', { applicationId: zip.id });
   await windowNamed(/7-Zip|\\$/);
   const count = (await windows()).length;
+  clickDeskPilot(); // Otherwise the other app may be in front already, and nothing is proved.
+  const atStart = frontWindow();
+  expect(atStart === 'DeskPilot', 'DeskPilot is in front before switching', atStart);
 
   await main.getByRole('button', { name: /^Apps( \d+)?$/ }).click();
   await main.getByRole('button', { name: /^Open now/ }).first().click();
@@ -759,7 +778,8 @@ async function checkV16(main) {
   await question.getByRole('button', { name: 'Switch to it' }).click();
   await sleep(1500);
   const front = frontWindow();
-  expect(/7-Zip|\\$/.test(front), 'DeskPilot switches to the open window', front);
+  const tries = existsSync(testLog) ? readFileSync(testLog, 'utf8').split('\n').filter((l) => l.startsWith('switch')).slice(-6) : [];
+  expect(/7-Zip|\\$/.test(front), 'DeskPilot switches to the open window', { front, tries });
   expect((await windows()).length === count, 'and opens no second one', await windows());
 
   const ask = async (text) => {

@@ -10,6 +10,7 @@ use windows_sys::Win32::System::Threading::{
     AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetForegroundWindow,
     GetShellWindow, GetWindow, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId,
@@ -128,6 +129,11 @@ pub fn switch_to_window(handle: usize, process_id: u32) -> bool {
     for attempt in 0..6 {
         // SAFETY: plain window-manager requests; an invalid handle only makes them fail.
         let front = unsafe { GetForegroundWindow() };
+        #[cfg(debug_assertions)]
+        super::notifications::test_log(&format!(
+            "switch {attempt}: want {handle} front {}",
+            front as usize
+        ));
         if is_part_of(front, hwnd) {
             if was_in_front {
                 break;
@@ -175,6 +181,13 @@ fn request_front(hwnd: HWND, front: HWND, is_retry: bool) {
                 SetWindowPos(hwnd, place, 0, 0, 0, 0, flags);
             }
         }
+        // Windows only lets the program with the newest input choose the window in front. An empty
+        // mouse event counts as that; nothing moves and nothing is clicked.
+        let nothing = INPUT {
+            r#type: INPUT_MOUSE,
+            ..Default::default()
+        };
+        SendInput(1, &nothing, size_of::<INPUT>() as i32);
         if SetForegroundWindow(hwnd) == 0 {
             SwitchToThisWindow(hwnd, 1);
         }
