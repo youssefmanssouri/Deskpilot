@@ -105,6 +105,19 @@ pub fn show_notification(
     shown
 }
 
+/// Takes a notification of DeskPilot off the screen when what it says is no longer true.
+pub fn hide_notification(app_id: &str, tag: &str) {
+    let toasts: Vec<_> = {
+        let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        shown.extract_if(.., |(shown, _)| shown == tag).collect()
+    };
+    for (_, toast) in toasts {
+        // An error means it is already gone.
+        let _ = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))
+            .and_then(|notifier| notifier.Hide(&toast));
+    }
+}
+
 /// Writes down what the test of the real app needs to know. Not in a released version.
 #[cfg(debug_assertions)]
 pub fn test_log(line: &str) {

@@ -692,6 +692,8 @@ async function checkV15(main) {
       console.log('asked again:', await toast('close-apps', 240));
       await settle('Notepad to be closed', 100, async () => !(await isOpen(/Notepad/)));
       expect(await isOpen(/7-Zip|\\ \(/), 'an unused app is closed, and the one to keep stays open', await titles());
+      await settle('the message about a closed app to go', 30, () => !notifications().includes('close-apps:'));
+      console.log('check passed: the message about a closed app goes by itself');
       await call('set_auto_close', { enabled: false });
     });
     await call('set_auto_close', { enabled: false });
