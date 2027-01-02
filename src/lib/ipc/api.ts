@@ -249,8 +249,8 @@ export const deskpilotApi = {
   },
 
   /** Only works while online answers are on. */
-  askPip(question: string, history: { role: 'user' | 'assistant'; text: string }[]): Promise<{ answer: string; view: NavigableView | null }> {
-    return invokeSafe<{ answer: string; view: NavigableView | null }>('ask_pip', { question, history });
+  askPip(question: string, history: { role: 'user' | 'assistant'; text: string }[], language: 'en' | 'fr'): Promise<{ answer: string; view: NavigableView | null }> {
+    return invokeSafe<{ answer: string; view: NavigableView | null }>('ask_pip', { question, history, language });
   },
 
   setOpeningAnimation(enabled: boolean): Promise<SettingsDto> {

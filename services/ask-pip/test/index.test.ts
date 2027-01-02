@@ -43,7 +43,8 @@ describe('Pip’s online service', () => {
   });
 
   it('knows the guide, and cleans the answer', () => {
-    expect(instructions([])).toContain('How do I free up space?');
+    expect(instructions([], 'en')).toContain('How do I free up space?');
+    expect(instructions([], 'fr')).toContain('Comment libérer de l’espace ?');
     expect(readAnswer('**Hi**\nPAGE: evil')).toEqual({ answer: 'Hi', view: null });
     expect(readAnswer('PAGE: home')).toBeNull();
   });

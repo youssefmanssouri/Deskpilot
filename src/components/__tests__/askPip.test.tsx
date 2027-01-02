@@ -40,7 +40,7 @@ describe('Ask Pip', () => {
     render(<AskPipView isOnline onShow={() => {}} />);
     await ask('Is it dangerous?');
     await ask('Sure?');
-    expect(online.mock.calls[1]).toEqual(['Sure?', [{ role: 'user', text: 'Is it dangerous?' }, { role: 'assistant', text: 'No, never.' }]]);
+    expect(online.mock.calls[1]).toEqual(['Sure?', [{ role: 'user', text: 'Is it dangerous?' }, { role: 'assistant', text: 'No, never.' }], 'en']);
     expect(screen.getAllByRole('button', { name: 'Open Security' })).toHaveLength(2);
   });
 

@@ -70,7 +70,7 @@ export async function askPip(question: string, isOnline: boolean): Promise<void>
   if (!isOnline) return add(fromGuide(text), false);
   let reply: Omit<PipMessage, 'id'>;
   try {
-    const { answer, view } = await deskpilotApi.askPip(text, history);
+    const { answer, view } = await deskpilotApi.askPip(text, history, getLanguage());
     reply = { from: 'pip', text: answer, view: view ?? undefined, isOnline: true };
   } catch (err) {
     reply = { ...fromGuide(text), note: `${t(IpcError.fromResponse(err).message)} ${t('This is from the guide on this PC.')}` };

@@ -27,6 +27,14 @@ pub enum Speaker {
     Assistant,
 }
 
+/// The language on the screen, so the service uses the names shown there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScreenLanguage {
+    En,
+    Fr,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatMessage {
@@ -64,6 +72,7 @@ fn cut(text: &str, max: usize) -> String {
 fn request_body(
     question: &str,
     history: &[ChatMessage],
+    language: ScreenLanguage,
     settings: &Settings,
 ) -> Result<String, DomainError> {
     let question = question.trim();
@@ -96,7 +105,13 @@ fn request_body(
     } else {
         json!({})
     };
-    Ok(json!({ "question": question, "history": history, "settings": switches }).to_string())
+    Ok(json!({
+        "question": question,
+        "history": history,
+        "language": language,
+        "settings": switches,
+    })
+    .to_string())
 }
 
 /// The answer, or why there is none. What the service sends is not trusted.
@@ -128,12 +143,13 @@ pub fn ask_pip(
     settings: State<'_, SettingsStore>,
     question: String,
     history: Vec<ChatMessage>,
+    language: ScreenLanguage,
 ) -> Result<PipAnswerDto, IpcErrorDto> {
     let settings = settings.get()?;
     if !settings.ask_pip || !settings.ask_pip_online {
         return Err(DomainError::PermissionDenied("Online answers are off.".to_string()).into());
     }
-    let body = request_body(&question, &history, &settings)?;
+    let body = request_body(&question, &history, language, &settings)?;
     #[cfg(target_os = "windows")]
     {
         let (status, reply) =
@@ -169,7 +185,8 @@ mod tests {
     use super::*;
 
     fn sent(question: &str, history: &[ChatMessage], settings: &Settings) -> Value {
-        serde_json::from_str(&request_body(question, history, settings).unwrap()).unwrap()
+        let body = request_body(question, history, ScreenLanguage::Fr, settings).unwrap();
+        serde_json::from_str(&body).unwrap()
     }
 
     #[test]
@@ -185,6 +202,7 @@ mod tests {
         };
         let body = sent(" Hello? ", &[], &settings);
         assert_eq!(body["question"], "Hello?");
+        assert_eq!(body["language"], "fr");
         assert!(
             body["settings"]
                 .as_object()
@@ -210,8 +228,10 @@ mod tests {
             history[0]["text"].as_str().unwrap().chars().count(),
             MAX_MESSAGE
         );
-        assert!(request_body("", &[], &Settings::default()).is_err());
-        assert!(request_body(&"a".repeat(501), &[], &Settings::default()).is_err());
+        let refused = |question: &str| {
+            request_body(question, &[], ScreenLanguage::En, &Settings::default()).is_err()
+        };
+        assert!(refused("") && refused(&"a".repeat(501)));
     }
 
     #[test]
