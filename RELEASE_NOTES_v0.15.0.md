@@ -1,6 +1,6 @@
 # DeskPilot v0.15.0 — Developer Preview
 
-**Status:** not published yet. Unsigned developer preview for Windows x64.
+**Status:** published 2027-01-02. Unsigned developer preview for Windows x64.
 
 ## What's new
 
@@ -21,6 +21,7 @@ Everything is in English and French, and has its own switch in **Settings**.
 ## Fixed
 
 - The time you spend in File Explorer was counted for another app in some cases.
+- The opening animation was sometimes skipped when Windows was slow to show the window.
 
 ## Upgrading
 
