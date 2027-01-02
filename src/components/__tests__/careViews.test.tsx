@@ -87,8 +87,10 @@ describe('Security page', () => {
   });
 
   it('never says all is well when the check failed or was not complete', async () => {
-    const places = [{ kind: 'folder', name: 'Desktop', state: 'partly', harmful: 0 }] as const;
-    const check = { kind: 'quick', places: [...places], isRunning: false, wasStopped: false, error: null } as const;
+    const check: NonNullable<SecurityDto['check']> = {
+      kind: 'quick', isRunning: false, wasStopped: false, error: null,
+      places: [{ kind: 'folder', name: 'Desktop', state: 'partly', harmful: 0 }],
+    };
     await open({ ...nothing, check: { ...check, error: 'Defender is off.' }, isLiveProtectionOn: false });
     expect(screen.getByText('The check didn’t work')).toBeTruthy();
     expect(screen.getByText(/Live protection is off/)).toBeTruthy();
