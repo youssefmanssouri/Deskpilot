@@ -7,6 +7,7 @@ import {
   type ThemePreference,
 } from '../lib/ipc';
 import { applyAppearance } from '../lib/appearance';
+import { setWhenOpen, useWhenOpen, WHEN_OPEN, type WhenOpen } from '../lib/openApps';
 import { setSkyPreference, SKIES, useSkyPreference, type SkyPreference } from '../lib/sky';
 import { checkForUpdate, useUpdates } from '../lib/updates';
 import { openReleasePage, UpdateButton, updateSize } from './UpdateCard';
@@ -142,6 +143,8 @@ export interface SettingsViewProps {
   onHistoryCleared?: () => void;
 }
 
+const WHEN_OPEN_LABELS: Record<WhenOpen, string> = { ask: 'Ask me', switch: 'Switch to it', again: 'Open another' };
+
 /**
  * Settings: theme, sky, glass effect, Store apps, launcher shortcut, start with Windows, launch
  * history and updates.
@@ -151,6 +154,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
   const [settings, setSettings] = useState<SettingsDto | null>(null);
   const showPip = usePipEnabled();
   const sky = useSkyPreference();
+  const whenOpen = useWhenOpen();
   const updates = useUpdates();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Section, string>>>({});
@@ -523,6 +527,31 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
         <h2 id="settings-apps" className="settings-card-title">
           {t('Apps')}
         </h2>
+
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-when-open-label">
+              {t('When an app is already open')}
+            </span>
+            <span className="settings-row-help">
+              {t('Works for apps you open from DeskPilot. In the quick launcher, Enter switches to the app and Ctrl+Enter opens another window.')}
+            </span>
+          </div>
+          <div className="settings-segmented" role="radiogroup" aria-labelledby="settings-when-open-label">
+            {WHEN_OPEN.map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                role="radio"
+                aria-checked={whenOpen === choice}
+                className={whenOpen === choice ? 'active' : ''}
+                onClick={() => setWhenOpen(choice)}
+              >
+                {t(WHEN_OPEN_LABELS[choice])}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="settings-row">
           <div className="settings-row-text">

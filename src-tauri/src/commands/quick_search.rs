@@ -116,12 +116,13 @@ pub(super) fn describe_window(
     window: crate::platform::OpenWindow,
 ) -> OpenWindowDto {
     let program = window.program.as_deref();
+    // By the program that made the window, so Store apps are found too.
+    let application_id = crate::platform::app_of_process(window.process_id)
+        .and_then(|front| super::screen_time::find_app(apps, &front));
     OpenWindowDto {
         id: window_id(window.handle, window.process_id),
         app_name: program.and_then(|program| program_name(apps, program)),
-        application_id: program
-            .and_then(|program| find_app(apps, program))
-            .map(|a| a.id.clone()),
+        application_id,
         on_top: crate::platform::is_on_top(window.handle),
         title: window.title,
     }

@@ -18,6 +18,8 @@ import { SettingsView } from './SettingsView';
 import { ProcessMonitor, type ProcessFocus } from './ProcessMonitor';
 import { SystemMonitor } from './SystemMonitor';
 import { useApplicationLauncher } from './useApplicationLauncher';
+import { AlreadyOpenDialog } from './AlreadyOpen';
+import { getWhenOpen, useOpenApps } from '../lib/openApps';
 import { UpdateAppButton } from './AppFactsCards';
 import { useAppFacts } from './useAppFacts';
 import { useAppPreferences } from './useAppPreferences';
@@ -42,7 +44,7 @@ export const SOURCE_FILTERS: SourceFilterDef[] = [
   { id: 'hkcu', label: 'Registry, this user' },
 ];
 
-export type StatusFilterId = 'all' | 'ready' | 'listed' | 'attention' | 'updates' | 'hidden';
+export type StatusFilterId = 'all' | 'open' | 'ready' | 'listed' | 'attention' | 'updates' | 'hidden';
 
 export type SortColumn = 'size' | 'time';
 export interface SortOrder {
@@ -52,6 +54,7 @@ export interface SortOrder {
 
 export const STATUS_FILTERS: { id: StatusFilterId; label: string }[] = [
   { id: 'all', label: 'All' },
+  { id: 'open', label: 'Open now' },
   { id: 'ready', label: 'Ready' },
   { id: 'listed', label: 'Listed only' },
   { id: 'attention', label: 'Needs attention' },
@@ -68,12 +71,15 @@ export function matchesStatusFilter(
   app: ApplicationDto,
   filter: StatusFilterId,
   isHidden = false,
-  hasUpdate = false
+  hasUpdate = false,
+  isOpen = false
 ): boolean {
   if (isHidden || filter === 'hidden') return isHidden && filter === 'hidden';
   switch (filter) {
     case 'all':
       return true;
+    case 'open':
+      return isOpen;
     case 'ready':
       return canLaunch(app);
     case 'attention':
@@ -302,6 +308,40 @@ export function ApplicationCatalog({
     onError: onLaunchError,
   });
 
+  const { openApps, look: lookAtWindows } = useOpenApps(activeView === 'applications' || activeView === 'home');
+  /** The open app the user is asked about. */
+  const [askOpenId, setAskOpenId] = useState<string | null>(null);
+  const askOpenApp = applications.find((a) => a.id === askOpenId);
+  const askOpenWindows = openApps.get(askOpenId ?? '');
+
+  const openAgain = useCallback(
+    (applicationId: string) => {
+      setAskOpenId(null);
+      void launch(applicationId).then(() => setTimeout(lookAtWindows, 1500));
+    },
+    [launch, lookAtWindows]
+  );
+  /** Shows the app's window, or opens the app when that window was just closed. */
+  const switchTo = useCallback(
+    (applicationId: string) => {
+      setAskOpenId(null);
+      const window = openApps.get(applicationId)?.[0];
+      if (!window) return openAgain(applicationId);
+      deskpilotApi.switchToWindow(window.id).catch(() => openAgain(applicationId));
+    },
+    [openApps, openAgain]
+  );
+  /** Opens an app, unless it is open already and the user wants something else then. */
+  const openApp = useCallback(
+    (applicationId: string) => {
+      const choice = getWhenOpen();
+      if (choice === 'again' || !openApps.has(applicationId)) openAgain(applicationId);
+      else if (choice === 'switch') switchTo(applicationId);
+      else setAskOpenId(applicationId);
+    },
+    [openApps, openAgain, switchTo]
+  );
+
   useEffect(() => {
     if (activeView !== 'home' || historyRequestedRef.current) return;
     historyRequestedRef.current = true;
@@ -425,8 +465,9 @@ export function ApplicationCatalog({
   const hasHidden = visibleApps.length < applications.length;
   // So does the Updates chip.
   const hasUpdates = facts.updates.size + facts.otherUpdates.length > 0;
+  const hasOpen = visibleApps.some((a) => openApps.has(a.id));
   const isGone = (filter: StatusFilterId) =>
-    (filter === 'hidden' && !hasHidden) || (filter === 'updates' && !hasUpdates);
+    (filter === 'hidden' && !hasHidden) || (filter === 'updates' && !hasUpdates) || (filter === 'open' && !hasOpen);
   const statusFilter = isGone(activeStatusFilter) ? 'all' : activeStatusFilter;
   // Updates of apps that are not in the list, or hidden from it, are shown under it.
   const unlistedUpdates = useMemo(
@@ -437,9 +478,9 @@ export function ApplicationCatalog({
   // Step 2: status chip
   const statusFilteredApps = useMemo(() => {
     return sourceFilteredApps.filter((app) =>
-      matchesStatusFilter(app, statusFilter, isHidden(app.id), facts.updates.has(app.id))
+      matchesStatusFilter(app, statusFilter, isHidden(app.id), facts.updates.has(app.id), openApps.has(app.id))
     );
-  }, [sourceFilteredApps, statusFilter, isHidden, facts.updates]);
+  }, [sourceFilteredApps, statusFilter, isHidden, facts.updates, openApps]);
 
   // Step 3: Apply 4-tier search ranking over the filtered applications
   const filteredApps = useMemo(() => {
@@ -452,13 +493,15 @@ export function ApplicationCatalog({
   // Chip counts reflect the source filter, so the numbers match what each chip will show.
   const statusChips = useMemo(
     () =>
-      STATUS_FILTERS.filter((f) => (f.id !== 'hidden' || hasHidden) && (f.id !== 'updates' || hasUpdates)).map((f) => ({
+      STATUS_FILTERS.filter(
+        (f) => (f.id !== 'hidden' || hasHidden) && (f.id !== 'updates' || hasUpdates) && (f.id !== 'open' || hasOpen)
+      ).map((f) => ({
         ...f,
         count:
-          sourceFilteredApps.filter((a) => matchesStatusFilter(a, f.id, isHidden(a.id), facts.updates.has(a.id))).length +
+          sourceFilteredApps.filter((a) => matchesStatusFilter(a, f.id, isHidden(a.id), facts.updates.has(a.id), openApps.has(a.id))).length +
           (f.id === 'updates' ? unlistedUpdates.length : 0),
       })),
-    [sourceFilteredApps, isHidden, hasHidden, hasUpdates, facts.updates, unlistedUpdates]
+    [sourceFilteredApps, isHidden, hasHidden, hasUpdates, hasOpen, openApps, facts.updates, unlistedUpdates]
   );
 
   // Selection reconciliation: ensure valid selection whenever filtered list changes
@@ -522,7 +565,7 @@ export function ApplicationCatalog({
       // Enter launches exactly the selected application, and only when it can be opened.
       // It never falls back to a different application.
       if (selectedApp && canLaunch(selectedApp)) {
-        void launch(selectedApp.id);
+        openApp(selectedApp.id);
       }
     } else if (e.key === 'ArrowDown') {
       if (filteredApps.length > 0) {
@@ -571,7 +614,7 @@ export function ApplicationCatalog({
       if (app) {
         setSelectedAppId(app.id);
         if (canLaunch(app)) {
-          void launch(app.id);
+          openApp(app.id);
         }
       }
     }
@@ -579,6 +622,15 @@ export function ApplicationCatalog({
 
   return (
     <div className={`catalog-container ${className}`.trim()}>
+      {askOpenApp && askOpenWindows && (
+        <AlreadyOpenDialog
+          application={askOpenApp}
+          windows={askOpenWindows}
+          onSwitch={() => switchTo(askOpenApp.id)}
+          onOpenAgain={() => openAgain(askOpenApp.id)}
+          onClose={() => setAskOpenId(null)}
+        />
+      )}
       {activeView === 'settings' ? (
         <SettingsView onHistoryCleared={() => setHistory([])} />
       ) : activeView === 'files' ? (
@@ -594,7 +646,7 @@ export function ApplicationCatalog({
           historyLoaded={historyLoaded}
           historyError={historyError}
           activeLaunch={activeLaunch}
-          onOpenApp={(id) => void launch(id)}
+          onOpenApp={openApp}
           onShowApp={showApp}
           onShowApps={showApps}
           onShowSystem={() => onViewChange?.('system')}
@@ -816,6 +868,7 @@ export function ApplicationCatalog({
                           sizeBytes={facts.details.get(app.id)?.sizeBytes ?? null}
                           screenSeconds={facts.screenTime ? todayOf(app) : undefined}
                           hasUpdate={facts.updates.has(app.id)}
+                          openCount={openApps.get(app.id)?.length}
                         />
                       );
                     })}
@@ -882,7 +935,9 @@ export function ApplicationCatalog({
                   launchedPid={activeLaunch && selectedApp && activeLaunch.applicationId === selectedApp.id ? activeLaunch.launchedPid : undefined}
                   launchErrorMessage={activeLaunch && selectedApp && activeLaunch.applicationId === selectedApp.id ? activeLaunch.errorMessage : undefined}
                   launchErrorCode={activeLaunch && selectedApp && activeLaunch.applicationId === selectedApp.id ? activeLaunch.errorCode : undefined}
-                  onLaunchRequest={() => selectedApp && launch(selectedApp.id)}
+                  onLaunchRequest={() => selectedApp && openAgain(selectedApp.id)}
+                  openWindows={selectedApp ? openApps.get(selectedApp.id) : undefined}
+                  onSwitch={() => selectedApp && switchTo(selectedApp.id)}
                   onLaunchSuccess={onLaunchSuccess}
                   onLaunchError={onLaunchError}
                   preference={selectedApp ? preferenceById.get(selectedApp.id) : undefined}

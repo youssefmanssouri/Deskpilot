@@ -29,7 +29,7 @@ fn is_explorer(program: &str) -> bool {
 }
 
 /// The app in the list that is in front.
-fn find_app(apps: &[DiscoveredApplication], front: &FrontApp) -> Option<String> {
+pub(super) fn find_app(apps: &[DiscoveredApplication], front: &FrontApp) -> Option<String> {
     let packaged = front.aumid.as_deref().and_then(|aumid| {
         let family = aumid.split('!').next();
         let has = |test: &dyn Fn(&str) -> bool| {

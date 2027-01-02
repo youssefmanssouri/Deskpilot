@@ -2,6 +2,7 @@ import type { ApplicationDto, IpcError } from '../lib/ipc';
 import { LaunchButton, type LaunchStatus } from './LaunchButton';
 import { canLaunch } from './launchPolicy';
 import { AppIcon } from './AppIcon';
+import { openLabel } from './AlreadyOpen';
 import { formatScreenTime } from './screenTime';
 import { formatBytes } from './SystemMonitor';
 import { t } from '../lib/i18n';
@@ -28,6 +29,8 @@ export interface ApplicationCardProps {
   /** Seconds in front today. No column without it. */
   screenSeconds?: number | null;
   hasUpdate?: boolean;
+  /** How many windows it has open now. */
+  openCount?: number;
 }
 
 /**
@@ -91,6 +94,7 @@ export function ApplicationCard({
   sizeBytes = null,
   screenSeconds,
   hasUpdate = false,
+  openCount = 0,
 }: ApplicationCardProps) {
   const isLaunchDisabled = disabled || !canLaunch(application);
   const badgeClass = getAvailabilityBadgeClass(application.availability);
@@ -134,6 +138,7 @@ export function ApplicationCard({
               {application.displayName}
             </span>
             {hasUpdate && <span className="app-row-update">{t('Update')}</span>}
+            {openCount > 0 && <span className="open-tag">{openLabel(openCount)}</span>}
           </span>
           <span className="app-row-name">
             <span className="app-card-publisher">{application.publisher ?? t('Unknown Publisher')}</span>
