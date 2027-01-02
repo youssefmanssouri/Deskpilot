@@ -659,6 +659,9 @@ async function checkV15(main) {
     await part('unused', async () => {
       const notepad = appNamed(/^Notepad$/);
       const zip = appNamed(/^7-Zip/);
+      // Opened by earlier checks. Without this it gets a warning of its own.
+      const chrome = apps.find((a) => a.displayName === 'Google Chrome');
+      if (chrome) await call('set_app_kept_open', { applicationId: chrome.id, kept: true });
       await call('launch_application', { applicationId: zip.id });
       await windowNamed(/7-Zip|\\$/);
       await call('launch_application', { applicationId: notepad.id });
