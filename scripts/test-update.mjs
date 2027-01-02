@@ -64,9 +64,16 @@ try {
   await shot('update_ready.png');
 
   // The same news as a Windows notification, which is for when another app is in front.
-  spawn('notepad.exe', { stdio: 'ignore', detached: true }).unref();
-  const inFront = () => page.evaluate(() => document.hasFocus());
-  await until('Notepad to be in front', 20, async () => !(await inFront()));
+  // (The page can't tell: the debugger makes it believe that it always has the focus.)
+  const setWindow = (show) => powershell(`$api = Add-Type -Name Window -Namespace Pilot -PassThru -MemberDefinition '
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, string title);
+      [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int show);
+      [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+    $window = $api::FindWindow([NullString]::Value, 'DeskPilot')
+    [void]$api::ShowWindow($window, ${show})
+    Start-Sleep 1
+    "$($window -ne [IntPtr]::Zero -and $api::GetForegroundWindow() -ne $window)"`);
+  expect(setWindow(6) === 'True', 'DeskPilot is minimized');
   await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('check_for_update', { automatic: true }));
   const told = await until('the notification', 20, () =>
     powershell(`$m = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -75,6 +82,8 @@ try {
   powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $p.Save('${join(outDir, 'update_notification.png')}')`);
+
+  setWindow(9);
 
   await page.getByRole('button', { name: 'Update now' }).click();
   await page.getByRole('progressbar').waitFor({ timeout: 10_000 });
