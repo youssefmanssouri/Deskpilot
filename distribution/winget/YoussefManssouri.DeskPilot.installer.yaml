@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
 PackageIdentifier: YoussefManssouri.DeskPilot
-PackageVersion: 0.15.0
+PackageVersion: 0.16.0
 InstallerLocale: en-US
 Platform:
   - Windows.Desktop
@@ -16,16 +16,16 @@ InstallerSwitches:
   Silent: /qn /norestart
   SilentWithProgress: /qb /norestart
 UpgradeBehavior: install
-ProductCode: '{F55A39A5-D719-45C6-83D3-FFEAE377E45D}'
+ProductCode: '{C30F2ED9-CCC5-45E5-B158-B661F236DB2B}'
 ReleaseDate: 2027-01-02
 AppsAndFeaturesEntries:
   - DisplayName: deskpilot
     Publisher: deskpilot
-    DisplayVersion: 0.15.0
+    DisplayVersion: 0.16.0
     UpgradeCode: '{0592097C-9336-5C8B-8969-1384F1336E2F}'
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/youssefmanssouri/Deskpilot/releases/download/v0.15.0/deskpilot_0.15.0_x64_en-US.msi
-    InstallerSha256: 210F174DCD0679EC33F628D8EA7FBCFFFBF3F09CAD726E25816D9D0C65771D5F
+    InstallerUrl: https://github.com/youssefmanssouri/Deskpilot/releases/download/v0.16.0/deskpilot_0.16.0_x64_en-US.msi
+    InstallerSha256: 931504BC01B2BF8B9E1BAE1D6EE2146BB752D533B992424371E0EC8FA04CFDBD
 ManifestType: installer
 ManifestVersion: 1.28.0
