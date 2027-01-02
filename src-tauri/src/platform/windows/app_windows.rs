@@ -1,6 +1,6 @@
 //! Listing open application windows and switching to one of them.
 //!
-//! Reads window titles and program paths only. DeskPilot never closes other programs' windows or
+//! Reads window titles and program paths only. DeskPilot closes one only when the user asks, or turned that on (see `app_work`), and never
 //! reads their contents. It moves one only when the user asks (see `window_layout`).
 
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};

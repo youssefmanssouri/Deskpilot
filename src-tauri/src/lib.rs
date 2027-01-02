@@ -7,11 +7,15 @@ pub mod security;
 pub mod state;
 pub mod tray;
 
+use crate::commands::app_care::AutoCloseState;
 use crate::commands::launcher::activate_launcher_shortcut;
 use crate::core::app_preferences::{APP_PREFERENCES_FILE_NAME, AppPreferencesStore};
 use crate::core::app_updates::{UPDATE_NOTICES_FILE_NAME, UpdateNotices};
+use crate::core::battery_use::{BATTERY_USE_FILE_NAME, BatteryStore};
 use crate::core::launcher::{LAUNCHER_WINDOW_LABEL, LauncherShortcutState};
+use crate::core::reminders::{REMINDERS_FILE_NAME, ReminderDays};
 use crate::core::screen_time::{SCREEN_TIME_FILE_NAME, ScreenTimeStore};
+use crate::core::security_check::{SECURITY_FILE_NAME, SecurityStore};
 use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore};
 use crate::core::{
     ClipboardStore, FileSearchStore, HISTORY_FILE_NAME, LAUNCHER_ITEMS_FILE_NAME,
@@ -62,6 +66,10 @@ pub fn run() {
         .manage(crate::core::app_updates::AppUpdatesStore::default())
         .manage(UpdateNotices::default())
         .manage(ScreenTimeStore::in_memory())
+        .manage(BatteryStore::in_memory())
+        .manage(ReminderDays::default())
+        .manage(SecurityStore::default())
+        .manage(AutoCloseState::default())
         .manage(commands::app_details::AppDetailsStore::default())
         .manage(TimerStore::default())
         .manage(commands::timers::TimerClock::default())
@@ -128,6 +136,9 @@ pub fn run() {
             }
             app.state::<ScreenTimeStore>()
                 .set_enabled(settings.screen_time);
+            app.state::<BatteryStore>()
+                .0
+                .set_enabled(settings.battery_use);
             // Local, so texts, notes and screen time are never copied to another PC with the user profile.
             if let Ok(dir) = app.path().app_local_data_dir() {
                 let _ = app
@@ -137,6 +148,13 @@ pub fn run() {
                     .attach_file(dir.join(SCREEN_TIME_FILE_NAME));
                 app.state::<UpdateNotices>()
                     .attach_file(dir.join(UPDATE_NOTICES_FILE_NAME));
+                app.state::<BatteryStore>()
+                    .0
+                    .attach_file(dir.join(BATTERY_USE_FILE_NAME));
+                app.state::<ReminderDays>()
+                    .attach_file(dir.join(REMINDERS_FILE_NAME));
+                app.state::<SecurityStore>()
+                    .attach_file(dir.join(SECURITY_FILE_NAME));
             }
             history.set_enabled(settings.history_enabled);
             app.state::<FileSearchStore>()
@@ -174,6 +192,8 @@ pub fn run() {
             commands::timers::watch_reminders(app.handle().clone());
             commands::screen_time::watch_screen_time(app.handle().clone());
             commands::app_alerts::watch_app_updates(app.handle().clone());
+            commands::app_care::watch_apps(app.handle().clone());
+            commands::security::watch_downloads(app.handle().clone());
             let started_at_login = std::env::args().any(|a| a == AUTOSTART_ARG);
             if started_at_login && app.state::<AppState>().is_tray_available() {
                 let _ = tray::hide_main_window(app.handle());
@@ -218,6 +238,25 @@ pub fn run() {
             commands::app_alerts::get_app_updates,
             commands::app_alerts::set_update_alerts,
             commands::app_alerts::set_app_update_alerts,
+            commands::security::get_security,
+            commands::security::start_quick_check,
+            commands::security::start_whole_check,
+            commands::security::check_chosen,
+            commands::security::stop_check,
+            commands::security::show_harmful_file,
+            commands::security::remove_harmful_file,
+            commands::security::ignore_harmful_file,
+            commands::security::open_windows_security,
+            commands::security::set_check_downloads,
+            commands::app_care::get_battery_use,
+            commands::app_care::close_application,
+            commands::app_care::set_storage_alerts,
+            commands::app_care::set_storage_alert_percent,
+            commands::app_care::set_battery_alerts,
+            commands::app_care::set_battery_use,
+            commands::app_care::set_auto_close,
+            commands::app_care::set_auto_close_hours,
+            commands::app_care::set_app_kept_open,
             commands::launcher_tools::run_pc_command,
             commands::launcher_tools::search_web,
             commands::launcher_tools::set_pc_commands,

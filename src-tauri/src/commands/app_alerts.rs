@@ -30,7 +30,7 @@ const CHECK_EVERY_MS: u64 = 6 * 60 * 60 * 1000;
 /// After an error, for example without internet.
 const TRY_AGAIN_MS: u64 = 30 * 60 * 1000;
 
-fn is_french<R: Runtime>(app: &AppHandle<R>) -> bool {
+pub(super) fn is_french<R: Runtime>(app: &AppHandle<R>) -> bool {
     let language = app.state::<SettingsStore>().get().map(|s| s.language);
     match language.unwrap_or_default() {
         LanguagePreference::System => platform::windows_is_french(),
@@ -61,6 +61,7 @@ fn deskpilot_notification(version: &str, french: bool) -> Notification {
         text: text.to_string(),
         button: (button.to_string(), UPDATE_NOW),
         later: later.to_string(),
+        later_answer: None,
     }
 }
 
@@ -108,6 +109,7 @@ fn apps_notification(updates: &[WingetAppDto], french: bool) -> Notification {
         text,
         button: (button.to_string(), SEE_UPDATES),
         later: later.to_string(),
+        later_answer: None,
     }
 }
 
@@ -117,11 +119,11 @@ fn is_in_front<R: Runtime>(app: &AppHandle<R>) -> bool {
         .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
 }
 
-fn show<R: Runtime>(
+pub(super) fn show<R: Runtime>(
     app: &AppHandle<R>,
     notification: &Notification,
     view: &'static str,
-    event: &'static str,
+    event: Option<&'static str>,
 ) {
     let handle = app.clone();
     let answer = notification.button.1;
@@ -140,7 +142,9 @@ fn show<R: Runtime>(
                 application_id: None,
             };
             let _ = handle.emit_to(MAIN_WINDOW_LABEL, NAVIGATE_EVENT, request);
-            if choice == answer {
+            if choice == answer
+                && let Some(event) = event
+            {
                 let _ = handle.emit_to(MAIN_WINDOW_LABEL, event, ());
             }
         });
@@ -157,7 +161,7 @@ pub fn notify_about_deskpilot<R: Runtime>(app: &AppHandle<R>, version: &str) {
         .is_ok_and(|s| s.update_alerts);
     if is_wanted && !is_in_front(app) && app.state::<UpdateNotices>().is_new_version(version) {
         let notification = deskpilot_notification(version, is_french(app));
-        show(app, &notification, "home", UPDATE_NOW_EVENT);
+        show(app, &notification, "home", Some(UPDATE_NOW_EVENT));
     }
 }
 
@@ -213,7 +217,7 @@ fn tell_about_apps<R: Runtime>(app: &AppHandle<R>) {
         .has_news(&updates, platform::local_day())
     {
         let notification = apps_notification(&updates, is_french(app));
-        show(app, &notification, "applications", SHOW_APP_UPDATES_EVENT);
+        show(app, &notification, "applications", Some(SHOW_APP_UPDATES_EVENT));
     }
 }
 

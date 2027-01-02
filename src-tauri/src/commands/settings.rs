@@ -89,6 +89,18 @@ pub struct SettingsDto {
     /// Windows notifications about a newer DeskPilot, and about updates of other apps.
     pub update_alerts: bool,
     pub app_update_alerts: bool,
+    /// Windows notification when a drive has less than this left.
+    pub storage_alerts: bool,
+    pub storage_alert_percent: u8,
+    /// Battery use is counted per app, and a notification tells about one that drains it.
+    pub battery_use: bool,
+    pub battery_alerts: bool,
+    /// Finished downloads are checked for viruses.
+    pub check_downloads: bool,
+    /// Apps nobody uses are closed. Off until the user turns it on.
+    pub auto_close: bool,
+    pub auto_close_hours: u8,
+    pub kept_open: Vec<String>,
     pub tour_done: bool,
 }
 
@@ -281,6 +293,14 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         screen_time: settings.screen_time,
         update_alerts: settings.update_alerts,
         app_update_alerts: settings.app_update_alerts,
+        storage_alerts: settings.storage_alerts,
+        storage_alert_percent: settings.storage_alert_percent,
+        battery_use: settings.battery_use,
+        battery_alerts: settings.battery_alerts,
+        check_downloads: settings.check_downloads,
+        auto_close: settings.auto_close,
+        auto_close_hours: settings.auto_close_hours,
+        kept_open: settings.kept_open,
         tour_done: settings.tour_done,
     })
 }
@@ -583,6 +603,14 @@ mod tests {
             screen_time: true,
             update_alerts: true,
             app_update_alerts: true,
+            storage_alerts: true,
+            storage_alert_percent: 10,
+            battery_use: true,
+            battery_alerts: true,
+            check_downloads: true,
+            auto_close: false,
+            auto_close_hours: 4,
+            kept_open: Vec::new(),
         };
         serde_json::to_value(&dto).unwrap()
     }
