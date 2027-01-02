@@ -77,7 +77,7 @@ try {
   await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('check_for_update', { automatic: true }));
   const told = await until('the notification', 20, () =>
     powershell(`$m = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
-      foreach ($t in $m::History.GetHistory('com.deskpilot.app')) { $t.Content.GetXml().InnerText }`));
+      foreach ($t in $m::History.GetHistory('com.deskpilot.app')) { ([xml]$t.Content.GetXml()).toast.visual.InnerText }`));
   expect(told.includes(`DeskPilot v${latest} is ready`), 'Windows shows the notification', told);
   powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height

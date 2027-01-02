@@ -464,7 +464,7 @@ const pressButton = (windowName, buttons) => powershell(`
 /** Titles and texts of the notifications Windows keeps for DeskPilot. */
 const notifications = () => powershell(`[Console]::OutputEncoding = [Text.Encoding]::UTF8
   $manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
-  foreach ($toast in $manager::History.GetHistory('com.deskpilot.app')) { "$($toast.Tag): $($toast.Content.GetXml().InnerText)" }`).trim();
+  foreach ($toast in $manager::History.GetHistory('com.deskpilot.app')) { "$($toast.Tag): $(([xml]$toast.Content.GetXml()).toast.visual.InnerText)" }`).trim();
 
 /** Sizes, screen time, the notification about app updates, and really uninstalling an app. */
 async function checkV14(main) {
@@ -1129,8 +1129,14 @@ async function checkTakenShortcut(main) {
 const setAnimations = (on) => powershell(`
   $api = Add-Type -Name Motion -Namespace Win -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, IntPtr value, uint change);'
   [void]$api::SystemParametersInfo(0x1043, 0, [IntPtr]${on ? 1 : 0}, 2)`);
-// The first start runs with them off: the opening must play then too.
+// The first start runs with them off: the opening must play then too. Asked from Windows, because
+// Playwright tells the page that they are on.
 setAnimations(false);
+const animationsAtStart = powershell(`
+  $api = Add-Type -Name Motion -Namespace Win -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, out int value, uint change);'
+  $on = 1
+  [void]$api::SystemParametersInfo(0x1042, 0, [ref]$on, 0)
+  $on`).trim();
 // The installer's shortcut names DeskPilot to Windows; this copy is not installed, and without a
 // name Windows shows no notifications.
 powershell(`New-Item 'HKCU:\\Software\\Classes\\AppUserModelId\\com.deskpilot.app' -Force | New-ItemProperty -Name DisplayName -Value DeskPilot | Out-Null`);
@@ -1167,11 +1173,10 @@ try {
     // Asked before anything is reloaded, so this is about the normal first start.
     const first = await main.evaluate(() => ({
       played: performance.getEntriesByName('opening').length,
-      animationsOff: matchMedia('(prefers-reduced-motion: reduce)').matches,
       type: performance.getEntriesByType('navigation')[0]?.type,
     }));
     try {
-      expect(first.played === 1 && first.animationsOff && first.type !== 'reload', 'the opening plays on a first start with Windows animations off', first);
+      expect(first.played === 1 && animationsAtStart === '0' && first.type !== 'reload', 'the opening plays on a first start with Windows animations off', { ...first, animationsAtStart });
     } catch (err) {
       checksFailed = true;
       console.error(err.message);
