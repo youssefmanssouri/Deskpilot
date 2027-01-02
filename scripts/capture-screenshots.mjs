@@ -576,6 +576,18 @@ async function checkV15(main) {
   };
   const toast = (tag, seconds) => settle(`the notification "${tag}"`, seconds, () => notifications().split(/\r?\n/).find((n) => n.startsWith(`${tag}:`)));
   const pageIs = (title) => settle(`the page ${title}`, 15, async () => (await main.locator('h1').first().textContent()) === title);
+  /** Presses a notification's button. One of Windows Security can lie on top, so look and press again. */
+  const pressUntilPage = async (title) => {
+    for (let i = 0; i < 4; i++) {
+      clickFromCorner(283, 84);
+      for (let wait = 0; wait < 6; wait++) {
+        await sleep(500);
+        if ((await main.locator('h1').first().textContent()) === title) return;
+      }
+      console.log(`another notification was on top; pressing again for ${title}`);
+    }
+    await pageIs(title);
+  };
   await prepare(main, 'light');
   const { value: apps } = await call('list_applications');
   const appNamed = (pattern) => {
@@ -598,8 +610,7 @@ async function checkV15(main) {
     writeFileSync(bad, ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD', '-ANTIVIRUS-TEST-FILE!$H+H*'].join(''));
     console.log('harmful file:', await toast('harmful-file', 180));
     photographScreen('real_v15_harmful_notification.png');
-    clickFromCorner(283, 84); // "See the file"
-    await pageIs('Security');
+    await pressUntilPage('Security'); // "See the file"
     await main.getByText('free-game.exe').waitFor({ timeout: 10_000 });
     console.log('check passed: a harmful download is found and its notification opens Security');
     await main.getByRole('button', { name: 'Quick check' }).click();
@@ -650,8 +661,7 @@ async function checkV15(main) {
       const text = await toast('storage', 90);
       expect(/Drive T: is almost full/.test(text), 'the reminder names the full drive', text);
       photographScreen('real_v15_storage_notification.png');
-      clickFromCorner(283, 84); // "Free up space"
-      await pageIs('Files');
+      await pressUntilPage('Files'); // "Free up space"
       console.log('check passed: "Free up space" opens the Files page');
     } finally {
       diskpart([`select vdisk file="${disk}"`, 'detach vdisk']);
@@ -702,8 +712,7 @@ async function checkV15(main) {
       const text = await toast('battery', 240);
       expect(/PowerShell drains the battery/.test(text), 'the notification names the app that drains the battery', text);
       photographScreen('real_v15_battery_notification.png');
-      clickFromCorner(283, 84); // "See battery use"
-      await pageIs('Battery');
+      await pressUntilPage('Battery'); // "See battery use"
       await sleep(1200);
       await shot(main, 'real_v15_battery.png');
       const use = (await call('get_battery_use')).value;
@@ -728,6 +737,105 @@ async function checkV15(main) {
     if (existsSync(testLog)) console.log(`the app saw:\n${readFileSync(testLog, 'utf8')}`);
   }
   if (problems.length) throw new Error(`CHECK FAILED: v0.15: ${problems.join(' | ')}`);
+}
+
+/** Puts DeskPilot in front with a real click on an empty place, as a user has it. */
+const clickDeskPilot = () => powershell(`${FORMS}
+  $api = Add-Type -Name FrontClick -Namespace Win -PassThru -MemberDefinition '
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, int[] rect);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint what, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);'
+  $window = (Get-Process deskpilot | Where-Object { $_.MainWindowTitle -eq 'DeskPilot' } | Select-Object -First 1).MainWindowHandle
+  $api::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [void]$api::SetForegroundWindow($window); $api::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 400
+  $rect = New-Object int[] 4; [void]$api::GetWindowRect($window, $rect)
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int](($rect[0] + $rect[2]) / 2)), ($rect[1] + 60)
+  Start-Sleep -Milliseconds 200
+  $api::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); $api::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 400`);
+
+/** Apps that are already open, and questions to Pip, also to the real service. */
+async function checkV16(main) {
+  const { call, expect, windowNamed } = toolsFor(main);
+  await prepare(main, 'light');
+  const { value: apps } = await call('list_applications');
+  const zip = apps.find((a) => /^7-Zip/.test(a.displayName) && a.availability === 'Available');
+  expect(zip, 'this machine has 7-Zip to open', apps.map((a) => a.displayName));
+  const windows = async () => (await call('list_open_windows')).value.filter((w) => /7-Zip|\\$/.test(w.title));
+  if (!(await windows()).length) await call('launch_application', { applicationId: zip.id });
+  await windowNamed(/7-Zip|\\$/);
+  const count = (await windows()).length;
+  clickDeskPilot(); // Otherwise the other app may be in front already, and nothing is proved.
+  const atStart = frontWindow();
+  expect(atStart === 'DeskPilot', 'DeskPilot is in front before switching', atStart);
+
+  await main.getByRole('button', { name: /^Apps( \d+)?$/ }).click();
+  await main.getByRole('button', { name: /^Open now/ }).first().click();
+  const card = main.getByTestId(`app-card-${zip.id}`);
+  await card.waitFor({ timeout: 15_000 });
+  const shown = await main.locator('[data-testid^="app-card-"]').count();
+  expect(shown > 0 && shown < apps.length, '"Open now" shows only open apps', { shown, all: apps.length });
+  await card.click();
+  await sleep(800);
+  await shot(main, 'real_v16_open_apps.png');
+  await card.press('Enter');
+  const question = main.getByRole('dialog', { name: `${zip.displayName} is already open` });
+  await question.waitFor({ timeout: 10_000 });
+  await sleep(400);
+  await shot(main, 'real_v16_already_open.png');
+  await question.getByRole('button', { name: 'Switch to it' }).click();
+  await sleep(1500);
+  const front = frontWindow();
+  const tries = existsSync(testLog) ? readFileSync(testLog, 'utf8').split('\n').filter((l) => l.startsWith('switch')).slice(-6) : [];
+  expect(/7-Zip|\\$/.test(front), 'DeskPilot switches to the open window', { front, tries });
+  expect((await windows()).length === count, 'and opens no second one', await windows());
+
+  const ask = async (text) => {
+    await main.getByRole('textbox', { name: /DeskPilot/ }).fill(text);
+    await main.keyboard.press('Enter');
+    const answers = main.locator('.ask-message.ask-pip');
+    await main.getByText(/^(Pip is thinking|Pip réfléchit)/).waitFor({ state: 'detached', timeout: 45_000 });
+    return { text: await answers.last().innerText(), isGuide: (await answers.last().locator('.ask-note').count()) > 0 };
+  };
+  await main.getByRole('button', { name: 'Ask Pip', exact: true }).click();
+  await sleep(600);
+  await shot(main, 'real_v16_ask_start.png');
+  const local = await ask('How do I free up space?');
+  expect(/Recycle Bin/.test(local.text), 'Pip answers from the guide', local);
+  const refused = await call('ask_pip', { question: 'Hello?', history: [], language: 'en' });
+  expect(refused.error?.code === 'PERMISSION_DENIED', 'nothing goes online before the user turns it on', refused);
+  await main.getByRole('button', { name: 'Open Files' }).last().click();
+  await main.getByRole('heading', { level: 1, name: 'Files' }).waitFor({ timeout: 5000 });
+
+  await main.getByRole('button', { name: 'Settings', exact: true }).click();
+  await main.getByRole('switch', { name: 'Online answers' }).click();
+  await main.getByRole('switch', { name: 'Let Pip see my settings' }).waitFor({ timeout: 5000 });
+  await main.locator('#settings-ask-pip').evaluate((el) => el.closest('section').scrollIntoView({ block: 'start' }));
+  await sleep(600);
+  await shot(main, 'real_v16_ask_settings.png');
+  await main.getByRole('button', { name: 'Ask Pip', exact: true }).click();
+  const online = await ask('Is closing unused apps switched on for me?');
+  expect(!online.isGuide && /\b(off|not|no)\b/i.test(online.text), 'Pip answers online and knows which settings are off', online);
+  await sleep(500);
+  await shot(main, 'real_v16_ask_online.png');
+  await call('set_ask_pip', { part: 'online', enabled: false });
+
+  await prepare(main, 'dark');
+  await main.getByRole('button', { name: 'Settings', exact: true }).click();
+  await main.getByRole('radio', { name: 'Français' }).click();
+  await main.getByRole('button', { name: 'Demander à Pip', exact: true }).click();
+  const french = await ask('comment changer le raccourci ?');
+  const view = await main.evaluate(() => {
+    const bottom = (selector) => document.querySelector(selector).getBoundingClientRect().bottom;
+    return { window: innerHeight, box: bottom('.ask-box'), answer: bottom('.ask-chat > :last-child'), chat: bottom('.ask-chat') };
+  });
+  expect(view.box <= view.window && view.answer <= view.chat + 1, 'the newest answer and the question box stay in view', view);
+  expect(/Lanceur rapide/.test(french.text), 'Pip answers in French', french);
+  await sleep(500);
+  await shot(main, 'real_v16_ask_fr.png');
+  await main.getByRole('button', { name: 'Paramètres', exact: true }).click();
+  await main.getByRole('radio', { name: 'English' }).click();
 }
 
 /** Uses saved text, workspaces, notes, timers, window layouts and the other quick tools for real. */
@@ -1357,6 +1465,8 @@ run: try {
   {
     const { call, expect } = toolsFor(main);
     // Asked before anything is reloaded, so this is about the normal first start.
+    // Windows can take a moment to show the window, and it plays only then.
+    await main.waitForFunction(() => performance.getEntriesByName('opening').length > 0, null, { timeout: 10_000 }).catch(() => {});
     const first = await main.evaluate(() => ({
       played: performance.getEntriesByName('opening').length,
       type: performance.getEntriesByType('navigation')[0]?.type,
@@ -1394,10 +1504,11 @@ run: try {
     await shot(main, 'failed_start.png').catch(() => {});
     throw err;
   }
-  if (process.env.CAPTURE_ONLY === 'v15') {
+  const newest = { v15: checkV15, v16: checkV16 }[process.env.CAPTURE_ONLY];
+  if (newest) {
     await appsButton.click();
     await main.locator('[data-testid^="app-card-"]').first().waitFor({ timeout: 60_000 });
-    await checkV15(main).catch((err) => {
+    await newest(main).catch((err) => {
       checksFailed = true;
       console.error(err.message);
     });
@@ -1671,6 +1782,10 @@ run: try {
   });
 
   await checkV15(main).catch((err) => {
+    checksFailed = true;
+    console.error(err.message);
+  });
+  await checkV16(main).catch((err) => {
     checksFailed = true;
     console.error(err.message);
   });

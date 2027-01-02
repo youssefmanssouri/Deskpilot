@@ -59,6 +59,8 @@ function snippetIcon(text: string): string {
 export interface RowText {
   tile: React.ReactNode;
   name: string;
+  /** A mark after the name. */
+  tag?: string;
   meta?: string;
   hint: string;
   /** Shown instead of name and meta. */

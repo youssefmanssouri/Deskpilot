@@ -39,6 +39,8 @@ import { clipDetail, clipName, clipQuery, filterClips, groupClipsByDay } from '.
 import { matchPcCommands, PC_COMMANDS, type Confirmation, type PcCommand } from './pcCommands';
 import { GLOBE_ICON, parseShortcut, SEARCH_SITES, type SearchSite } from './webSearch';
 import { AskPanel } from './AskPanel';
+import { getWhenOpen, groupByApp } from '../lib/openApps';
+import { openLabel } from '../components/AlreadyOpen';
 import { ActionsMenu, type MenuAction } from './ActionsMenu';
 import { emojiQuery, loadEmoji, type EmojiList } from './emoji';
 import { GlyphTile } from './GlyphTile';
@@ -81,7 +83,10 @@ export const LAUNCHER_ACTIONS: LauncherAction[] = [
 ];
 
 export type LauncherItem =
-  | { kind: 'app'; app: ApplicationDto }
+  /** `windows` are those it has open now. */
+  | { kind: 'app'; app: ApplicationDto; windows?: OpenWindowDto[] }
+  /** Opens one more window of an app that is open. */
+  | { kind: 'app-again'; app: ApplicationDto }
   | { kind: 'window'; window: OpenWindowDto }
   | { kind: 'setting'; page: SettingsPage }
   /** `bytes` is shown where size is what matters. */
@@ -203,7 +208,17 @@ export function buildLauncherGroups(
     0,
     MAX_APP_RESULTS
   );
-  const appGroup: LauncherGroup = { label: t('Apps'), items: matches.map((app) => ({ kind: 'app', app })) };
+  const openApps = groupByApp(windows);
+  const appGroup: LauncherGroup = {
+    label: t('Apps'),
+    items: matches.flatMap((app, i): LauncherItem[] => {
+      const open = openApps.get(app.id);
+      if (!open) return [{ kind: 'app', app }];
+      const item: LauncherItem = { kind: 'app', app, windows: open };
+      // Only for the best match, so the list stays short.
+      return i === 0 ? [item, { kind: 'app-again', app }] : [item];
+    }),
+  };
   // Fuzzy matches are returned only when no app matches directly, so the first one tells.
   const folded = foldText(q).replace(/\s+/g, ' ');
   const tier = matches.length ? matchApplication(matches[0], folded, aliases.get(matches[0].id))?.tier : undefined;
@@ -273,6 +288,8 @@ function itemKey(item: LauncherItem): string {
   switch (item.kind) {
     case 'app':
       return item.app.id;
+    case 'app-again':
+      return `again-${item.app.id}`;
     case 'window':
       return item.window.id;
     case 'setting':
@@ -356,8 +373,16 @@ function describeItem(
       return {
         tile: <AppIcon applicationId={item.app.id} displayName={item.app.displayName} className="launcher-tile" />,
         name: item.app.displayName,
-        meta: item.app.publisher ?? t('Unknown publisher'),
-        hint: t('Open ⏎'),
+        tag: item.windows && t('Already open'),
+        meta: item.windows ? openLabel(item.windows.length) : (item.app.publisher ?? t('Unknown publisher')),
+        hint: item.windows && getWhenOpen() !== 'again' ? t('Switch ⏎') : t('Open ⏎'),
+      };
+    case 'app-again':
+      return {
+        tile: <AppIcon applicationId={item.app.id} displayName={item.app.displayName} className="launcher-tile" />,
+        name: t('Open another window'),
+        meta: item.app.displayName,
+        hint: t('Ctrl ⏎'),
       };
     case 'window':
       return {
@@ -1218,6 +1243,10 @@ export function LauncherApp() {
       return;
     }
     const { app } = item;
+    if (item.kind === 'app-again') {
+      void launch(app);
+      return;
+    }
     if (how === 'details') {
       showInDeskPilot('applications', app.id);
       return;
@@ -1230,7 +1259,22 @@ export function LauncherApp() {
       }
       return;
     }
-    void launch(app);
+    const window = getWhenOpen() === 'again' ? undefined : item.windows?.[0];
+    if (!window) {
+      void launch(app);
+      return;
+    }
+    setBusyId(app.id);
+    setNotice(null);
+    deskpilotApi
+      .switchToWindow(window.id)
+      .then(() => {
+        setBusyId(null);
+        hideLauncher();
+        reset();
+      })
+      // The window was just closed.
+      .catch(() => launch(app));
   };
 
   /** What the menu offers for a result; empty when Enter is all there is. */
@@ -1277,7 +1321,18 @@ export function LauncherApp() {
         };
         const hasFile = canRunAsAdmin(app);
         return [
-          open(t('Open')),
+          open(item.windows && getWhenOpen() !== 'again' ? t('Switch to it') : t('Open')),
+          ...(item.windows
+            ? [
+                {
+                  id: 'again',
+                  label: t('Open another window'),
+                  icon: TILE_ICONS.window,
+                  keys: ['Ctrl', enter],
+                  run: () => activate({ kind: 'app-again', app }, 'open'),
+                },
+              ]
+            : []),
           ...(hasFile
             ? [
                 {
@@ -1301,7 +1356,7 @@ export function LauncherApp() {
             id: 'details',
             label: t('Show in DeskPilot'),
             icon: TILE_ICONS.window,
-            keys: ['Ctrl', enter],
+            keys: item.windows ? undefined : ['Ctrl', enter],
             run: () => activate(item, 'details'),
           },
           {
@@ -1485,7 +1540,9 @@ export function LauncherApp() {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (!current && filesPending) enterWaitingRef.current = true;
-      activate(current, e.ctrlKey ? (e.shiftKey ? 'admin' : 'details') : 'open');
+      const wantsAgain = e.ctrlKey && !e.shiftKey && !notice && current?.kind === 'app' && current.windows;
+      if (wantsAgain) activate({ kind: 'app-again', app: current.app }, 'open');
+      else activate(current, e.ctrlKey ? (e.shiftKey ? 'admin' : 'details') : 'open');
     } else if (e.key === 'Escape') {
       e.preventDefault();
       if (query) {
@@ -1687,14 +1744,17 @@ export function LauncherApp() {
                       </li>
                     );
                   }
-                  const { tile, name, meta, hint, content } = describeItem(item, now, changeLevel);
+                  const { tile, name, tag, meta, hint, content } = describeItem(item, now, changeLevel);
                   return (
                     <li key={key} {...props}>
                       {tile}
                       {content ?? (
                         <>
                           <span className="launcher-item-text">
-                            <span className="launcher-item-name">{name}</span>
+                            <span className="launcher-item-name">
+                              {name}
+                              {tag && <span className="open-tag">{tag}</span>}
+                            </span>
                             {meta && <span className="launcher-item-meta">{meta}</span>}
                           </span>
                           <span className="launcher-item-hint">{busyId === key ? t('Opening…') : menu ? null : hint}</span>

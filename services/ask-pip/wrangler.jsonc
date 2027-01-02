@@ -1,0 +1,16 @@
+{
+  "name": "ask-pip",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Questions are never written to a log.
+  "observability": { "enabled": false },
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "DAY", "class_name": "DayCount" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DayCount"] }],
+  "ratelimits": [
+    { "name": "PER_PERSON", "namespace_id": "1601", "simple": { "limit": 8, "period": 60 } },
+    { "name": "EVERYONE", "namespace_id": "1602", "simple": { "limit": 60, "period": 60 } }
+  ]
+}

@@ -49,6 +49,9 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - **Storage is almost full** (on by default) compares the free space of your drives with the limit you chose. The day of the last storage and battery reminder is kept in `reminders.json` in `%LOCALAPPDATA%\com.deskpilot.app\`.
 - **Close unused apps** is off until you turn it on. While it is on, DeskPilot remembers, in memory only, when each open app was last in front, and looks at how much it works, whether it plays sound and whether it fills the screen. The apps you always keep open are stored in `settings.json` by their catalog identifier.
 
+### Apps That Are Already Open (since v0.16.0)
+- To mark open apps, DeskPilot reads which apps have a window, and the titles of those windows, while the Apps page is shown. They are kept only in memory. What you chose for apps that are already open is kept in the app's own local browser storage.
+
 ### App Sizes and Uninstalling (since v0.14.0)
 - To show how much space an app takes, DeskPilot reads the size its installer wrote in the Windows registry, or adds up the sizes of the files in its folder. File contents are not read and nothing is stored.
 - **Uninstall** opens the app's own uninstaller, or the list of installed apps in Windows, after you confirm. DeskPilot deletes no files itself.
@@ -100,6 +103,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - **Updates of your apps (since v0.14.0, on by default):** shortly after it opens and every few hours while it runs, DeskPilot asks winget, the package manager that comes with Windows, which of your apps have a newer version. winget downloads Microsoft's public list of apps and compares it with your apps on your PC; Microsoft sees your IP address, as with any download. DeskPilot shows at most one notification a day about it, and installs nothing until you press **Update**. Turn it off in **Settings → Updates → Tell me about updates of my apps**.
 - **Notifications (since v0.14.0):** are shown by Windows on your PC. The version and day of the last ones are kept in `update-notices.json` in `%LOCALAPPDATA%\com.deskpilot.app\`, so that you are not told twice.
 - **Installing apps (since v0.11.0):** when you type `install` and a name, or `update`, DeskPilot runs winget. winget sends the words to Microsoft's servers, and after you say yes it downloads the app from its maker. No search is made before you type one of these words. It can be turned off in **Settings → Launcher tools**, which also turns off the check for updates of your apps.
+- **Ask Pip (since v0.16.0):** answers come from a guide inside the app, and nothing is sent. **Online answers** are off until you turn them on in **Settings → Ask Pip**. While they are on, each question you send goes to Pip's service, which runs on Cloudflare, with up to six earlier messages of the same chat, the language of the app and, if **Let Pip see my settings** is on, which settings are on or off. File names, apps, history, copied texts and your PC's name are never sent. An open AI model that Cloudflare runs writes the answer. The service stores and logs neither questions nor answers; it counts the answers of the day, and uses your IP address for a moment only to limit questions per minute. Its source is in [`services/ask-pip`](services/ask-pip). Don't type passwords or private details. The chat is held in memory only and is gone when you quit.
 - **Bookmarks and websites** open in your default browser when you press Enter.
 - The application code contains no other outbound HTTP or WebSocket client, and no analytics, telemetry or crash reporting.
 - All communication between the React presentation layer and the Rust backend is strictly confined to local Tauri Inter-Process Communication (IPC) pipes within the local machine.
@@ -109,7 +113,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 
 ## 2. Platform Runtime & Operating System Boundaries
 
-While the application code contains no network clients other than the update check above, no analytics, and no persistent log files, the software operates atop host platforms with independent behaviors:
+While the application code contains no network clients other than the update check and the optional online answers above, no analytics, and no persistent log files, the software operates atop host platforms with independent behaviors:
 
 ### Microsoft Edge WebView2 Runtime
 - DeskPilot utilizes the Microsoft Edge WebView2 control to render its graphical interface.

@@ -8,6 +8,11 @@ import { describeLaunchError } from '../launchErrorDescription';
 import { shortenPathMiddle } from '../formatPath';
 import type { ApplicationDto } from '../../lib/ipc';
 
+// The answers below are in the order of the requests they are about. Open windows have their own test.
+vi.mock('../../lib/openApps', async (original) => ({
+  ...(await original<typeof import('../../lib/openApps')>()),
+  useOpenApps: () => ({ openApps: new Map(), look: () => {} }),
+}));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
 }));

@@ -95,6 +95,12 @@ pub struct Settings {
     pub pip_outfit: PipOutfit,
     /// Pip draws the logo when DeskPilot opens.
     pub opening_animation: bool,
+    /// The page where Pip answers questions.
+    pub ask_pip: bool,
+    /// Questions go to Pip's online service. Off until the user turns it on.
+    pub ask_pip_online: bool,
+    /// The service is also told which settings are on.
+    pub ask_pip_settings: bool,
     /// Count how long each app is in front.
     pub screen_time: bool,
     /// Windows notification when there is a newer DeskPilot.
@@ -177,6 +183,9 @@ impl Default for Settings {
             file_previews: true,
             pip_outfit: PipOutfit::default(),
             opening_animation: true,
+            ask_pip: true,
+            ask_pip_online: false,
+            ask_pip_settings: true,
             screen_time: true,
             update_alerts: true,
             app_update_alerts: true,
@@ -283,6 +292,15 @@ pub fn settings_from_json(value: &Value) -> Settings {
     }
     if let Some(b) = obj.get("openingAnimation").and_then(Value::as_bool) {
         s.opening_animation = b;
+    }
+    if let Some(b) = obj.get("askPip").and_then(Value::as_bool) {
+        s.ask_pip = b;
+    }
+    if let Some(b) = obj.get("askPipOnline").and_then(Value::as_bool) {
+        s.ask_pip_online = b;
+    }
+    if let Some(b) = obj.get("askPipSettings").and_then(Value::as_bool) {
+        s.ask_pip_settings = b;
     }
     if let Some(b) = obj.get("screenTime").and_then(Value::as_bool) {
         s.screen_time = b;

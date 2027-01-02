@@ -3,6 +3,7 @@ pub mod app_care;
 pub mod app_details;
 pub mod app_installs;
 pub mod applications;
+pub mod ask_pip;
 pub mod batch_files;
 pub mod bookmarks;
 pub mod clipboard;

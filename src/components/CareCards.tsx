@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { clearChat } from '../lib/askPip';
 import { t } from '../lib/i18n';
 import { deskpilotApi, IpcError, type ApplicationDto, type SettingsDto } from '../lib/ipc';
 import { AppIcon } from './AppIcon';
@@ -238,6 +239,49 @@ export function RemindersCard({ settings, onChange }: CardProps) {
           onClick={() => void save(() => deskpilotApi.setCheckDownloads(!settings.checkDownloads))}
         />
       </Row>
+      {error && (
+        <p className="settings-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Where Pip's answers come from and what may be sent for them. */
+export function AskPipCard({ settings, onChange }: CardProps) {
+  const { busy, error, save } = useSave(onChange);
+  const set = (part: 'page' | 'online' | 'settings', enabled: boolean) => void save(() => deskpilotApi.setAskPip(part, enabled));
+  const isOnline = settings.askPipOnline;
+  return (
+    <section className="settings-card" aria-labelledby="settings-ask-pip">
+      <h2 id="settings-ask-pip" className="settings-card-title">
+        {t('Ask Pip')}
+      </h2>
+      <Row id="settings-ask-page" label={t('Assistant')} help={t('Answers questions about DeskPilot. Turning it off removes it from the menu.')}>
+        <Switch id="settings-ask-page" on={settings.askPip} busy={busy} onClick={() => set('page', !settings.askPip)} />
+      </Row>
+      {settings.askPip && (
+        <>
+          <Row
+            id="settings-ask-online"
+            label={t('Online answers')}
+            help={t('Off: Pip uses the guide on this PC. On: your question and the last messages of the chat go to Pip’s service at Cloudflare, which understands any question.')}
+          >
+            <Switch id="settings-ask-online" on={isOnline} busy={busy} onClick={() => set('online', !isOnline)} />
+          </Row>
+          {isOnline && (
+            <Row id="settings-ask-settings" label={t('Let Pip see my settings')} help={t('So Pip can say what is on or off on your PC. Never file names, apps or history.')}>
+              <Switch id="settings-ask-settings" on={settings.askPipSettings} busy={busy} onClick={() => set('settings', !settings.askPipSettings)} />
+            </Row>
+          )}
+          <Row id="settings-ask-clear" label={t('Chat')} help={t('Gone when you close DeskPilot.')}>
+            <button type="button" className="settings-button" onClick={clearChat}>
+              {t('Clear now')}
+            </button>
+          </Row>
+        </>
+      )}
       {error && (
         <p className="settings-error" role="alert">
           {error}

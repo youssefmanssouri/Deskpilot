@@ -19,6 +19,8 @@ export interface LaunchButtonProps {
   className?: string;
   autoResetDelayMs?: number;
   ariaLabel?: string;
+  /** Shown instead of "Open". */
+  label?: string;
 }
 
 export interface ExecuteLaunchOptions {
@@ -79,6 +81,7 @@ export function LaunchButton({
   className = '',
   autoResetDelayMs = DEFAULT_LAUNCH_RESET_DELAY_MS,
   ariaLabel,
+  label,
 }: LaunchButtonProps) {
   const [internalStatus, setInternalStatus] = useState<LaunchStatus>('idle');
   const [internalLaunchedPid, setInternalLaunchedPid] = useState<number | null>(null);
@@ -177,7 +180,7 @@ export function LaunchButton({
         return t('Couldn\'t open');
       case 'idle':
       default:
-        return t('Open');
+        return label ?? t('Open');
     }
   };
 

@@ -10,11 +10,13 @@ use windows_sys::Win32::System::Threading::{
     AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetForegroundWindow, GetShellWindow, GetWindow,
-    GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST,
-    IsIconic, IsWindowVisible, SW_RESTORE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow,
-    SetWindowPos, ShowWindowAsync, SwitchToThisWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetForegroundWindow,
+    GetShellWindow, GetWindow, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId,
+    HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible, SW_RESTORE, SWP_ASYNCWINDOWPOS,
+    SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos, ShowWindowAsync, SwitchToThisWindow,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 use windows_sys::core::BOOL;
 
@@ -109,6 +111,10 @@ pub(super) fn program_path(process_id: u32) -> Option<String> {
 
 /// Brings a window to the front, restoring it first if it is minimized. Returns false when that
 /// window no longer exists; the handle and process ID are matched against the current list.
+///
+/// Windows can refuse the first request, for example after a click on a notification, so this looks
+/// whether the window arrived and asks again for about half a second. It stops as soon as the user
+/// goes to another window.
 pub fn switch_to_window(handle: usize, process_id: u32) -> bool {
     let exists = list_open_windows()
         .iter()
@@ -117,17 +123,91 @@ pub fn switch_to_window(handle: usize, process_id: u32) -> bool {
         return false;
     }
     let hwnd = handle as HWND;
-    // SAFETY: plain window-manager requests; an invalid handle only makes them fail. The
-    // asynchronous show cannot hang on a program that stopped responding.
+    // SAFETY: a plain query.
+    let before = unsafe { GetForegroundWindow() };
+    let mut was_in_front = false;
+    for attempt in 0..6 {
+        // SAFETY: plain window-manager requests; an invalid handle only makes them fail.
+        let front = unsafe { GetForegroundWindow() };
+        #[cfg(debug_assertions)]
+        super::notifications::test_log(&format!(
+            "switch {attempt}: want {handle} front {}",
+            front as usize
+        ));
+        if is_part_of(front, hwnd) {
+            if was_in_front {
+                break;
+            }
+            was_in_front = true;
+        } else {
+            let is_ours = front.is_null() || front == before || is_own_window(front);
+            if attempt > 0 && !is_ours {
+                break;
+            }
+            was_in_front = false;
+            request_front(hwnd, front, attempt > 0);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(80));
+    }
+    true
+}
+
+/// Asks Windows to show a window. With `is_retry`, also lifts it above the others, so it can be
+/// seen even if it does not get the focus. Cannot hang on a program that stopped responding.
+fn request_front(hwnd: HWND, front: HWND, is_retry: bool) {
+    // SAFETY: plain window-manager requests; an invalid handle only makes them fail. Input is shared
+    // only with DeskPilot's own window, and only for the request in between.
     unsafe {
         if IsIconic(hwnd) != 0 {
             ShowWindowAsync(hwnd, SW_RESTORE);
         }
+        if !is_retry {
+            if SetForegroundWindow(hwnd) == 0 {
+                SwitchToThisWindow(hwnd, 1);
+            }
+            return;
+        }
+        let own = GetCurrentThreadId();
+        let other = if is_own_window(front) {
+            GetWindowThreadProcessId(front, std::ptr::null_mut())
+        } else {
+            0
+        };
+        let is_shared = other != 0 && other != own && AttachThreadInput(own, other, 1) != 0;
+        // A window the user keeps on top is above the others already and must stay that way.
+        if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST == 0 {
+            for place in [HWND_TOPMOST, HWND_NOTOPMOST] {
+                let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS;
+                SetWindowPos(hwnd, place, 0, 0, 0, 0, flags);
+            }
+        }
+        // Windows only lets the program with the newest input choose the window in front. An empty
+        // mouse event counts as that; nothing moves and nothing is clicked.
+        let nothing = INPUT {
+            r#type: INPUT_MOUSE,
+            ..Default::default()
+        };
+        SendInput(1, &nothing, size_of::<INPUT>() as i32);
         if SetForegroundWindow(hwnd) == 0 {
             SwitchToThisWindow(hwnd, 1);
         }
+        if is_shared {
+            AttachThreadInput(own, other, 0);
+        }
     }
-    true
+}
+
+/// Whether `front` is the window itself or a dialog that belongs to it.
+fn is_part_of(front: HWND, hwnd: HWND) -> bool {
+    // SAFETY: a plain query; an invalid handle only answers null.
+    !front.is_null() && (front == hwnd || unsafe { GetAncestor(front, GA_ROOTOWNER) } == hwnd)
+}
+
+fn is_own_window(hwnd: HWND) -> bool {
+    let mut process_id = 0;
+    // SAFETY: a plain query; `process_id` outlives the call.
+    unsafe { GetWindowThreadProcessId(hwnd, &mut process_id) };
+    process_id == std::process::id()
 }
 
 /// Brings DeskPilot's own window in front after a click on its notification. Windows counts that

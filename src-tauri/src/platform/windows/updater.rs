@@ -47,18 +47,28 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
-/// Downloads `https://github.com{path}`, passing each chunk to `on_chunk`. Fails if the answer is
-/// not 200, is longer than `max_bytes`, or `on_chunk` fails.
-fn get(
-    path: &str,
-    max_bytes: u64,
-    mut on_chunk: impl FnMut(&[u8]) -> Result<(), DomainError>,
-) -> Result<(), DomainError> {
-    let (agent, host, verb, object) =
-        (wide(USER_AGENT), wide(UPDATE_HOST), wide("GET"), wide(path));
+/// An answered request. Fields drop in order: the request closes first, then the connection and
+/// the session.
+struct Answer {
+    request: Handle,
+    _connection: Handle,
+    _session: Handle,
+    status: u32,
+}
+
+/// Sends a GET, or a POST when there is a JSON body, to `https://{host}{path}`.
+fn send(host: &str, path: &str, json: Option<&str>) -> Result<Answer, DomainError> {
+    let verb = if json.is_some() { "POST" } else { "GET" };
+    let (agent, host, verb, object) = (wide(USER_AGENT), wide(host), wide(verb), wide(path));
+    let headers: Vec<u16> = json.map_or(Vec::new(), |_| {
+        "Content-Type: application/json\r\n"
+            .encode_utf16()
+            .collect()
+    });
+    let body = json.unwrap_or_default().as_bytes();
     // SAFETY: every string is NUL-terminated and outlives the call it is passed to; every handle is
     // checked for null, and closed by `Handle` in reverse order of creation.
-    let request = unsafe {
+    let (request, connection, session) = unsafe {
         let session = Handle::new(WinHttpOpen(
             agent.as_ptr(),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
@@ -85,16 +95,32 @@ fn get(
             WINHTTP_FLAG_SECURE,
         ))
         .ok_or_else(download_failed)?;
-        // Fields drop in order: the request closes first, then the connection and the session.
         (request, connection, session)
     };
-    let handle = request.0.0;
+    let handle = request.0;
 
     let mut status = 0u32;
     let mut status_size = size_of::<u32>() as u32;
-    // SAFETY: `handle` is an open request; the buffer is a u32 with its exact size.
+    // SAFETY: `handle` is an open request; headers and body are passed with their exact lengths and
+    // outlive the calls; the buffer is a u32 with its exact size.
     let answered = unsafe {
-        WinHttpSendRequest(handle, null(), 0, null(), 0, 0, 0) != 0
+        WinHttpSendRequest(
+            handle,
+            if headers.is_empty() {
+                null()
+            } else {
+                headers.as_ptr()
+            },
+            headers.len() as u32,
+            if body.is_empty() {
+                null()
+            } else {
+                body.as_ptr().cast()
+            },
+            body.len() as u32,
+            body.len() as u32,
+            0,
+        ) != 0
             && WinHttpReceiveResponse(handle, null_mut()) != 0
             && WinHttpQueryHeaders(
                 handle,
@@ -105,10 +131,25 @@ fn get(
                 null_mut(),
             ) != 0
     };
-    if !answered || status != 200 {
+    if !answered {
         return Err(download_failed());
     }
+    Ok(Answer {
+        request,
+        _connection: connection,
+        _session: session,
+        status,
+    })
+}
 
+/// Passes each chunk of the answer to `on_chunk`. Fails if it is longer than `max_bytes`, or
+/// `on_chunk` fails.
+fn read(
+    answer: &Answer,
+    max_bytes: u64,
+    mut on_chunk: impl FnMut(&[u8]) -> Result<(), DomainError>,
+) -> Result<(), DomainError> {
+    let handle = answer.request.0;
     let mut buffer = vec![0u8; 64 * 1024];
     let mut total = 0u64;
     loop {
@@ -134,6 +175,35 @@ fn get(
         }
         on_chunk(&buffer[..read as usize])?;
     }
+}
+
+/// Downloads `https://github.com{path}`. Fails if the answer is not 200.
+fn get(
+    path: &str,
+    max_bytes: u64,
+    on_chunk: impl FnMut(&[u8]) -> Result<(), DomainError>,
+) -> Result<(), DomainError> {
+    let answer = send(UPDATE_HOST, path, None)?;
+    if answer.status != 200 {
+        return Err(download_failed());
+    }
+    read(&answer, max_bytes, on_chunk)
+}
+
+/// Sends JSON and returns the status and the answer.
+pub fn post_json(
+    host: &str,
+    path: &str,
+    json: &str,
+    max_bytes: u64,
+) -> Result<(u32, Vec<u8>), DomainError> {
+    let answer = send(host, path, Some(json))?;
+    let mut body = Vec::new();
+    read(&answer, max_bytes, |chunk| {
+        body.extend_from_slice(chunk);
+        Ok(())
+    })?;
+    Ok((answer.status, body))
 }
 
 /// Downloads a small text file.

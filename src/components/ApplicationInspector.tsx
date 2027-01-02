@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
-import { deskpilotApi, IpcError, type AppPreferenceDto, type ApplicationDto } from '../lib/ipc';
+import { deskpilotApi, IpcError, type AppPreferenceDto, type ApplicationDto, type OpenWindowDto } from '../lib/ipc';
 import { LaunchButton, type LaunchStatus } from './LaunchButton';
 import { AppIcon } from './AppIcon';
+import { openLabel, OpenWindowList } from './AlreadyOpen';
 import { getAvailabilityBadgeClass, getAvailabilityLabel } from './ApplicationCard';
 import { canLaunch, canRunAsAdmin } from './launchPolicy';
 import type { PreferenceEdit } from './useAppPreferences';
@@ -28,6 +29,9 @@ export interface ApplicationInspectorProps {
   isSavingPreference?: boolean;
   /** Size, screen time, updates and uninstalling. These parts are hidden without it. */
   facts?: AppFacts;
+  /** Its windows, when it is open now. */
+  openWindows?: OpenWindowDto[];
+  onSwitch?: () => void;
   className?: string;
 }
 
@@ -125,6 +129,8 @@ export function ApplicationInspector({
   preferenceError,
   isSavingPreference = false,
   facts,
+  openWindows,
+  onSwitch,
   className = '',
 }: ApplicationInspectorProps) {
   if (!application) {
@@ -178,7 +184,7 @@ export function ApplicationInspector({
       <div className="app-inspector-header">
         <h3 className="app-inspector-title">{t('Details')}</h3>
         <span className={`badge ${badgeClass}`} role="status">
-          {getAvailabilityLabel(application.availability)}
+          {openWindows ? openLabel(openWindows.length) : getAvailabilityLabel(application.availability)}
         </span>
       </div>
 
@@ -200,13 +206,20 @@ export function ApplicationInspector({
 
         {/* Primary action: Open, with the inline launch error under it */}
         <div className="app-inspector-actions">
+          {openWindows && (
+            <button type="button" className="launch-button idle" onClick={onSwitch}>
+              {t('Switch to {0}', application.displayName)}
+            </button>
+          )}
           <LaunchButton
             applicationId={application.id}
+            label={openWindows ? t('Open another window') : undefined}
+            className={openWindows ? 'launch-button--again' : undefined}
             disabled={isLaunchDisabled}
             status={launchStatus}
             launchedPid={launchedPid}
             errorMessage={launchErrorMessage}
-            ariaLabel={t('Open {0}', application.displayName)}
+            ariaLabel={openWindows ? t('Open another window of {0}', application.displayName) : t('Open {0}', application.displayName)}
             onLaunch={onLaunchRequest}
             onSuccess={(pid) => onLaunchSuccess?.(application.id, pid)}
             onError={(err) => onLaunchError?.(application.id, err)}
@@ -263,6 +276,8 @@ export function ApplicationInspector({
             )}
           </p>
         </div>
+
+        {openWindows && <OpenWindowList key={`open-${application.id}`} windows={openWindows} />}
 
         {facts && (
           <AppNumbers

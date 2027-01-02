@@ -270,6 +270,7 @@ export type NavigableView =
   | 'system'
   | 'security'
   | 'battery'
+  | 'ask-pip'
   | 'settings';
 
 /** Payload of the "deskpilot://navigate" event sent to the main window. */
@@ -344,6 +345,10 @@ export interface SettingsDto {
   pipOutfit: PipOutfit;
   /** Pip draws the logo when DeskPilot opens. */
   openingAnimation: boolean;
+  /** The page where Pip answers, whether online, and whether the service learns which settings are on. */
+  askPip: boolean;
+  askPipOnline: boolean;
+  askPipSettings: boolean;
   /** Time in front is counted per app. */
   screenTime: boolean;
   /** Windows notifications about a newer DeskPilot, and about updates of other apps. */
