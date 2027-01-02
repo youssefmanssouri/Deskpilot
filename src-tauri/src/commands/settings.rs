@@ -84,6 +84,10 @@ pub struct SettingsDto {
     pub pip_outfit: PipOutfit,
     /// Pip draws the logo when DeskPilot opens.
     pub opening_animation: bool,
+    /// Pip answers questions, online if chosen, and may say which settings are on.
+    pub ask_pip: bool,
+    pub ask_pip_online: bool,
+    pub ask_pip_settings: bool,
     /// Time in front is counted per app.
     pub screen_time: bool,
     /// Windows notifications about a newer DeskPilot, and about updates of other apps.
@@ -290,6 +294,9 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         file_previews: settings.file_previews,
         pip_outfit: settings.pip_outfit,
         opening_animation: settings.opening_animation,
+        ask_pip: settings.ask_pip,
+        ask_pip_online: settings.ask_pip_online,
+        ask_pip_settings: settings.ask_pip_settings,
         screen_time: settings.screen_time,
         update_alerts: settings.update_alerts,
         app_update_alerts: settings.app_update_alerts,
@@ -600,6 +607,9 @@ mod tests {
             pip_outfit: PipOutfit::Aviator,
             tour_done: false,
             opening_animation: true,
+            ask_pip: true,
+            ask_pip_online: false,
+            ask_pip_settings: true,
             screen_time: true,
             update_alerts: true,
             app_update_alerts: true,

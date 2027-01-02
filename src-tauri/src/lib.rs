@@ -230,6 +230,8 @@ pub fn run() {
             commands::settings::set_file_search,
             commands::settings::set_check_updates,
             commands::settings::set_opening_animation,
+            commands::ask_pip::ask_pip,
+            commands::ask_pip::set_ask_pip,
             commands::app_details::get_app_details,
             commands::app_details::uninstall_application,
             commands::app_details::get_open_uninstaller,

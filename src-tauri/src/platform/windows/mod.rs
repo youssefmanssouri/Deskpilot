@@ -73,7 +73,8 @@ pub use shell_open::{
 };
 pub use system_provider::WindowsSystemProvider;
 pub use updater::{
-    clear_downloads, download_installer, fetch_small, is_installed_copy, start_installer,
+    clear_downloads, download_installer, fetch_small, is_installed_copy, post_json,
+    start_installer,
 };
 pub use window_layout::{is_on_top, move_window, set_on_top};
 pub use winget::{winget_install, winget_list};
