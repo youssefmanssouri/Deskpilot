@@ -18,7 +18,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 
 ### In-Memory Application State
 - In the audited application codebase (including application discovery, search indexing, launcher execution, process management, system monitoring, and system tray lifecycle), all application runtime state (indexed application catalog entries, active process cache, and system metrics) is held exclusively in volatile host memory (`AppState` guarded by standard concurrency primitives).
-- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices, the settings file, the screen time of the last 7 days, a note of the last update notifications and, only if you use them, the kept clipboard items and the saved texts, workspaces and notes described below.
+- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices, the settings file, the screen time and battery use of the last 7 days, notes of the last notifications and the last virus check and, only if you use them, the kept clipboard items and the saved texts, workspaces and notes described below.
 - Session indices and in-memory caches are discarded when the application process terminates.
 
 ### Local Launch History ("Recent apps")
@@ -33,6 +33,21 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - While DeskPilot runs, also in the tray, it looks every few seconds at which app is in front and adds up the seconds per app and per day. It pauses while the PC is locked and when you have been away for a few minutes.
 - Only the app's catalog identifier (`app_` and 32 characters), the day and the number of seconds are stored, for the last 7 days, in `screen-time.json` in `%LOCALAPPDATA%\com.deskpilot.app\`. Window titles, websites, documents and what you type are not recorded, and programs that are not in your Apps list are not counted. Nothing is sent anywhere.
 - Turn it off in **Settings → Privacy → Screen time**. That stops counting and deletes what was counted.
+
+### Battery Use per App (since v0.15.0, on by default)
+- While DeskPilot runs and the PC is on battery, it looks once a minute at how much processor time each program used and how much charge the battery lost, and estimates each app's share.
+- Only the app's catalog identifier, the day and that share are stored, for the last 7 days, in `battery-use.json` in `%LOCALAPPDATA%\com.deskpilot.app\`. Programs that are not in your Apps list are added up as one number. Nothing is sent anywhere.
+- Turn it off in **Settings → Privacy → Battery use per app**. That stops counting and deletes what was counted.
+
+### Virus Check (since v0.15.0)
+- DeskPilot has no virus scanner of its own. It starts Microsoft Defender, which comes with Windows, on the files and folders of the check you started, and reads its answer. DeskPilot does not read or send what is in your files. Microsoft Defender may send information about suspicious files to Microsoft, as you chose in Windows Security.
+- With **Check new downloads** (on by default) DeskPilot looks every few seconds at the names, sizes and dates in your Downloads folder and has Microsoft Defender check each new finished file. Turn it off in **Settings → Reminders**.
+- `security-check.json` in `%LOCALAPPDATA%\com.deskpilot.app\` holds the time and kind of the last check and, for each harmful file that is still there, its location and what Microsoft Defender calls it. A file is taken out when it is removed or when you say it is fine. Nothing is stored about harmless files.
+- A file is removed only after you confirm it: Microsoft Defender puts it in quarantine, and if it leaves the file where it is, DeskPilot checks it once more and deletes it.
+
+### Reminders and Closing Unused Apps (since v0.15.0)
+- **Storage is almost full** (on by default) compares the free space of your drives with the limit you chose. The day of the last storage and battery reminder is kept in `reminders.json` in `%LOCALAPPDATA%\com.deskpilot.app\`.
+- **Close unused apps** is off until you turn it on. While it is on, DeskPilot remembers, in memory only, when each open app was last in front, and looks at how much it works, whether it plays sound and whether it fills the screen. The apps you always keep open are stored in `settings.json` by their catalog identifier.
 
 ### App Sizes and Uninstalling (since v0.14.0)
 - To show how much space an app takes, DeskPilot reads the size its installer wrote in the Windows registry, or adds up the sizes of the files in its folder. File contents are not read and nothing is stored.
@@ -70,7 +85,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - To open Start menu shortcuts the way Windows does, DeskPilot reads the arguments and working folder stored in them. They are kept in memory only, and are never saved, shown or sent to the user interface.
 
 ### Settings File
-- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, launcher tools and apps left out of the clipboard history, whether recent apps are remembered, whether the opening animation plays, whether screen time is counted, and whether to check for and tell you about updates) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames. The chosen sky, whether Pip is shown, and the time and answer of the last update check are kept in the app's own local browser storage on this PC.
+- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, launcher tools and apps left out of the clipboard history, whether recent apps are remembered, whether the opening animation plays, whether screen time and battery use are counted, reminders, closing unused apps, and whether to check for and tell you about updates) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames. The chosen sky, whether Pip is shown, and the time and answer of the last update check are kept in the app's own local browser storage on this PC.
 - A missing or damaged settings file is treated as the default settings. Deleting the file resets DeskPilot's preferences.
 
 ### Start with Windows (optional, off by default)
@@ -115,7 +130,7 @@ While the application code contains no network clients other than the update che
 
 ## 3. Third-Party Applications
 
-- DeskPilot functions as an application launcher and process manager.
+- DeskPilot functions as an application launcher and process monitor.
 - Applications launched by the user through DeskPilot execute in independent process trees and retain their own independent network connectivity, data storage, and telemetry behaviors.
 - DeskPilot does not inspect, proxy, filter, or control the network traffic or local file storage of third-party applications launched by the user.
 

@@ -188,7 +188,9 @@ mod tests {
                         panic!("not found: {answer:?}");
                     };
                     assert_eq!(found.len(), 1);
-                    assert_eq!(found[0].path, bad);
+                    // The same file: the temporary folder may be given by its short name.
+                    let full = |path: &Path| std::fs::canonicalize(path).unwrap();
+                    assert_eq!(full(&found[0].path), full(&bad));
                 }
             }
         }

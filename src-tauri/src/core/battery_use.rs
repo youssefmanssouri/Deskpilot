@@ -147,7 +147,7 @@ mod tests {
         assert!(meter.look(60, charge(40_000), &work(&[]), 0).is_empty());
         let used = meter.look(60, charge(39_500), &work(&[("a", 60), ("b", 20)]), 100);
         // 500 of 50,000 is one percent.
-        let expected = [(OTHER_ID, 20), ("a", 60), ("b", 20)];
+        let expected = [("a", 60), (OTHER_ID, 20), ("b", 20)];
         assert_eq!(used, expected.map(|(id, n)| (id.to_string(), n)));
     }
 

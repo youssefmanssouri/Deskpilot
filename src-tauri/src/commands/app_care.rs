@@ -6,7 +6,7 @@ use crate::commands::screen_time::AppFinder;
 use crate::commands::settings::{SettingsDto, notify};
 use crate::core::app_work::{ProcessWork, Work, is_busy, work_between};
 use crate::core::auto_close::{AppName, AutoClose, HOURS, OpenApp, Step};
-use crate::core::battery_use::{BatteryMeter, BatteryStore, OTHER_ID};
+use crate::core::battery_use::{BatteryMeter, BatteryStore, Charge, OTHER_ID};
 use crate::core::reminders::{
     Reminder, ReminderDays, STORAGE_PERCENTS, format_space, fullest_drive,
 };
@@ -40,6 +40,53 @@ impl AutoCloseState {
     fn lock(&self) -> MutexGuard<'_, AutoClose> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Only in test builds: a number the real-app checks set, because "4 hours" and a battery can't be
+/// had there. A release has none of this.
+#[cfg(debug_assertions)]
+fn test_number(name: &str) -> Option<u64> {
+    std::env::var(name).ok()?.parse().ok()
+}
+
+/// How much faster the time passes in which an app is not used.
+fn test_speed() -> u64 {
+    #[cfg(debug_assertions)]
+    if let Some(speed) = test_number("DESKPILOT_TEST_SPEED") {
+        return speed;
+    }
+    1
+}
+
+/// The battery while the PC runs on it. In a test, one that loses so many percent an hour.
+fn battery_charge() -> Option<Charge> {
+    #[cfg(debug_assertions)]
+    if let Some(percent) = test_number("DESKPILOT_TEST_BATTERY") {
+        static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        let seconds = START.get_or_init(Instant::now).elapsed().as_secs();
+        let gone = u32::try_from(seconds * percent / 36).unwrap_or(u32::MAX);
+        return Some(Charge {
+            left: 9_500_u32.saturating_sub(gone),
+            full: 10_000,
+        });
+    }
+    platform::battery_charge()
+}
+
+fn battery() -> Option<BatteryDto> {
+    #[cfg(debug_assertions)]
+    if test_number("DESKPILOT_TEST_BATTERY").is_some() {
+        return battery_charge().map(|c| BatteryDto {
+            percent: u8::try_from(c.left / 100).unwrap_or(100),
+            plugged_in: false,
+            minutes_left: None,
+        });
+    }
+    platform::battery().map(|b| BatteryDto {
+        percent: b.percent,
+        plugged_in: b.plugged_in,
+        minutes_left: b.minutes_left,
+    })
 }
 
 /// Open windows by the app in the list they belong to.
@@ -223,7 +270,7 @@ fn close_unused<R: Runtime>(
     let step = app
         .state::<AutoCloseState>()
         .lock()
-        .look(seconds, &open, hours, can_warn);
+        .look(seconds * test_speed(), &open, hours, can_warn);
     match step {
         Step::Nothing => {}
         Step::Warn(number, apps) => warn(app, number, &apps, hours),
@@ -240,7 +287,7 @@ fn count_battery<R: Runtime>(
     work: &HashMap<u32, Work>,
     total: u64,
 ) {
-    let Some(charge) = platform::battery_charge() else {
+    let Some(charge) = battery_charge() else {
         meter.reset();
         return;
     };
@@ -309,6 +356,7 @@ pub fn watch_apps<R: Runtime>(app: AppHandle<R>) {
         let mut last_look = Instant::now();
         let mut seconds = 0;
         let mut minutes: u32 = 0;
+        let mut looked_below = None;
         loop {
             std::thread::sleep(LOOK_EVERY);
             let step = last_look.elapsed();
@@ -331,14 +379,21 @@ pub fn watch_apps<R: Runtime>(app: AppHandle<R>) {
             if seconds < COUNT_EVERY_SECONDS {
                 continue;
             }
-            if settings.storage_alerts && minutes.is_multiple_of(LOOK_AT_DRIVES_EVERY) {
-                remind_about_storage(&app, settings.storage_alert_percent);
+            let below = settings
+                .storage_alerts
+                .then_some(settings.storage_alert_percent);
+            // A new choice counts at once, not at the next round.
+            if let Some(percent) = below
+                && (below != looked_below || minutes.is_multiple_of(LOOK_AT_DRIVES_EVERY))
+            {
+                remind_about_storage(&app, percent);
             }
+            looked_below = below;
             minutes = minutes.wrapping_add(1);
             if !settings.auto_close {
                 *app.state::<AutoCloseState>().lock() = AutoClose::default();
             }
-            let counts_battery = settings.battery_use && platform::battery_charge().is_some();
+            let counts_battery = settings.battery_use && battery_charge().is_some();
             if !counts_battery {
                 meter.reset();
             }
@@ -397,11 +452,6 @@ pub struct BatteryUseDto {
 
 #[tauri::command(async)]
 pub fn get_battery_use<R: Runtime>(app: AppHandle<R>) -> Result<BatteryUseDto, IpcErrorDto> {
-    let battery = platform::battery().map(|b| BatteryDto {
-        percent: b.percent,
-        plugged_in: b.plugged_in,
-        minutes_left: b.minutes_left,
-    });
     let used = app.state::<BatteryStore>().0.week(platform::local_day());
     let open = if used.is_empty() {
         BTreeMap::new()
@@ -425,7 +475,7 @@ pub fn get_battery_use<R: Runtime>(app: AppHandle<R>) -> Result<BatteryUseDto, I
         .collect();
     Ok(BatteryUseDto {
         is_enabled: app.state::<SettingsStore>().get()?.battery_use,
-        battery,
+        battery: battery(),
         apps,
     })
 }

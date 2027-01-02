@@ -36,7 +36,7 @@
 ## Why DeskPilot
 
 - **Small and quick.** A ~5.5 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
-- **Private by design.** No accounts and no telemetry. The only automatic network use is a regular check for new versions of DeskPilot and, through winget, of your apps. You can turn both off. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
+- **Private by design.** No accounts and no telemetry. The only automatic network use is a regular check for new versions of DeskPilot and, through winget, of your apps. You can turn both off. DeskPilot never ends a program by force: it can only ask an app to close, like its own X button, when you want that. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
 - **Auditable.** MIT licensed. 1,026 automated tests (476 Rust + 550 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
@@ -142,11 +142,25 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 ### Files: many at once
 - Renames a group of files, or converts and resizes pictures as new files next to the originals. Shows every new name first, never overwrites a file, and can undo the last change.
 
-### Processes: strictly read-only monitor
+### Processes: read-only monitor
 - Enumerates running processes with a Toolhelp32 snapshot on a dedicated background worker pool.
 - Shows PID, parent PID, name, executable path, start time, working-set memory, session ID, current CPU % (measured between refreshes from the same `GetProcessTimes` data, no extra access rights), and cumulative CPU time. Sorted by memory at first; click a column to sort by it.
 - Queries each process with `PROCESS_QUERY_LIMITED_INFORMATION` only.
-- **Strictly read-only:** DeskPilot cannot end, suspend, or modify processes; zero process termination or modification code exists in the application.
+- **Read-only:** this page only shows processes. DeskPilot contains no code that ends, suspends or changes a process.
+
+### Security: virus check (v0.15.0)
+- **Quick check** of running apps, Desktop, Downloads, Documents and USB drives, a check of the **whole PC**, or files and folders you choose. The check is done by Microsoft Defender, the antivirus of Windows; DeskPilot starts it and shows the result.
+- A harmful file can be shown in its folder or removed after you confirm. Microsoft Defender puts it in quarantine; if it can't, DeskPilot checks the file once more and deletes it.
+- **Check new downloads** (on by default) has each finished download checked and only tells you about harmful ones.
+- It does not replace live protection, and it needs Microsoft Defender: with another antivirus, Defender may be off and the check says so.
+
+### Battery: which apps use it most (v0.15.0)
+- Ranks apps by what they used today and over 7 days, and can ask the thirstiest one to close. The numbers are estimates from processor time, counted while DeskPilot runs and the PC is on battery. The screen and Wi-Fi are not counted separately.
+
+### Reminders and unused apps (v0.15.0)
+- **Storage is almost full:** a Windows notification when a drive has less than 5, 10, 15 or 20 % left, at most once a day.
+- **An app drains the battery:** a notification when one app uses a lot of the battery in half an hour, at most once a day.
+- **Close unused apps (off until you turn it on):** closes apps you have not used for 2, 4 or 8 hours. Windows tells you 10 minutes before, with *Keep it open* and *Close now*. Apps that download, play sound, are in a call or run full screen stay open, and so do the apps you choose. Apps are asked to close normally, never forced.
 
 ### System Intelligence
 - **CPU:** System-wide utilization calculated from successive `GetSystemTimes` samples.
@@ -181,8 +195,9 @@ GitHub Actions Windows runner (see .github/workflows/screenshots.yml).
 
 To set accurate expectations for this preview:
 
-- **No process termination**, suspension, or priority changes. DeskPilot is strictly a monitor, not a task killer.
-- **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`), clipboard items you keep, saved texts, websites, workspaces, notes and reminders in `%LOCALAPPDATA%\com.deskpilot.app` (`clipboard` and `launcher-items.json`), screen time and the last update notifications there too (`screen-time.json` and `update-notices.json`), and all can be deleted anytime.
+- **No process termination**, suspension, or priority changes. DeskPilot can ask an app to close, like its own X button, but never forces it.
+- **No virus scanner of its own.** The virus check is done by Microsoft Defender.
+- **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`), clipboard items you keep, saved texts, websites, workspaces, notes and reminders in `%LOCALAPPDATA%\com.deskpilot.app` (`clipboard` and `launcher-items.json`), screen time, battery use, the last notifications and the last virus check there too (`screen-time.json`, `battery-use.json`, `update-notices.json`, `reminders.json` and `security-check.json`), and all can be deleted anytime.
 - **No Microsoft Store manifest parsing** — the optional Store-app source reads names and icons from the Windows shell, not from Appx manifests.
 - **No custom launch arguments** (only those stored in a Start menu shortcut), no launching from Downloads or temp folders.
 - **No silent updates.** DeskPilot tells you when a new version is out and installs it when you press Update now.
@@ -383,7 +398,7 @@ We encourage testers to exercise and report findings on these core capabilities:
 **Source-code inspection** (inspected DeskPilot Rust backend and React frontend code):
 
 - identified no telemetry or crash reporting. The only HTTP client is the updater added in v0.8.0: a regular check of the latest GitHub release, which can be turned off in Settings (see [PRIVACY.md](PRIVACY.md));
-- writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to three schema-bounded local JSON files (`settings.json`, `launch-history.json` and `app-preferences.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`), the clipboard items the user chose to keep (`%LOCALAPPDATA%\com.deskpilot.app\clipboard\`), `screen-time.json` and `update-notices.json` in `%LOCALAPPDATA%\com.deskpilot.app\` and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
+- writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to three schema-bounded local JSON files (`settings.json`, `launch-history.json` and `app-preferences.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`), the clipboard items the user chose to keep (`%LOCALAPPDATA%\com.deskpilot.app\clipboard\`), `screen-time.json`, `battery-use.json`, `update-notices.json`, `reminders.json` and `security-check.json` in `%LOCALAPPDATA%\com.deskpilot.app\` and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
 - serves its UI from assets embedded in the executable, under a Content Security Policy that only allows same-origin resources and Tauri's local IPC protocol (`ipc.localhost` never leaves the app).
 
 This is a source-inspection finding, not proof of runtime behavior across all execution conditions or platform dependencies.
