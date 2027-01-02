@@ -36,7 +36,7 @@
 ## Why DeskPilot
 
 - **Small and quick.** A ~5.4 MB installer. The quick launcher opens with `Ctrl+Alt+Space`: type a few letters, press Enter. In a 31-minute run on the Windows 11 test PC (v0.1.1), memory stayed around 23–26 MB.
-- **Private by design.** No accounts and no telemetry. The only automatic network use is a regular check for a new version, which you can turn off; `install` and `update` use winget. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
+- **Private by design.** No accounts and no telemetry. The only automatic network use is a regular check for new versions of DeskPilot and, through winget, of your apps. You can turn both off. The process monitor is strictly read-only: DeskPilot cannot end, suspend or change other programs. Web searches are opened in your own browser. Settings, launch history, app choices and anything you keep from the clipboard are local files you can delete.
 - **Auditable.** MIT licensed. 970 automated tests (446 Rust + 524 frontend), plus CodeQL, Semgrep, OSV-Scanner and Gitleaks on every change. Release builds publish SHA-256 checksums and a build manifest.
 
 ## Contents
@@ -99,6 +99,9 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - **Search & Filter:** Instant keyboard-first filtering. Ranking: your own alias → exact name → prefix → start of a later word (including camelCase, `shell` → PowerShell) → acronym (`vsc` → Visual Studio Code) → substring → publisher. Accents are ignored. Typo-tolerant matching (3+ letters) is used only when nothing matches directly. Ties go to apps you launch more often (local history only). `Ctrl+K` focuses search, arrow keys move selection, `Enter` launches, `Esc` clears.
 - **Pins, Aliases, Hidden Apps:** Pin an app to Home and the quick launcher, give it a short search alias (`ps` → Photoshop), or hide it from every list. Hidden apps stay available under the *Hidden* filter.
 - **Safe Launching:** Target must be an existing local `.exe` (UNC, device, and temp/Downloads paths rejected); started directly with Rust's `std::process::Command` without shell interpretation. Start menu shortcuts open with their own arguments and working folder, as in Windows; these stay in the backend and the UI can neither see nor supply them. Packaged (Store) apps are started with Windows' `IApplicationActivationManager`, using only the identifier DeskPilot itself discovered.
+- **Size and Screen Time (v0.14.0):** how much space each app takes, and how long it was in front today and over the last 7 days while DeskPilot was running. Click a column to sort by it. Screen time stays on this PC and has a switch in Settings.
+- **Updates (v0.14.0):** apps with a newer version are marked and can be updated one by one through winget. A Windows notification tells you at most once a day. Nothing is updated by itself.
+- **Uninstall (v0.14.0):** opens the app's own uninstaller after you confirm, or the Windows list of installed apps for Microsoft Store apps. DeskPilot deletes no files itself.
 
 ### Quick Launcher (`Ctrl+Alt+Space`)
 - Borderless, centered floating palette accessible globally from any Windows application via customizable hotkey (`Ctrl+Alt+Space`).

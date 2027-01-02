@@ -74,6 +74,7 @@ export function OpeningScene() {
     if (!isPlaying) return;
     const root = document.documentElement;
     root.dataset.opening = 'waiting';
+    performance.mark('opening'); // Lets a test see that it played before the test could look.
 
     // Everything is placed from the real sidebar logo, so the two match when they meet.
     const place = () => {

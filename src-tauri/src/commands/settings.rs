@@ -579,6 +579,10 @@ mod tests {
             file_previews: true,
             pip_outfit: PipOutfit::Aviator,
             tour_done: false,
+            opening_animation: true,
+            screen_time: true,
+            update_alerts: true,
+            app_update_alerts: true,
         };
         serde_json::to_value(&dto).unwrap()
     }

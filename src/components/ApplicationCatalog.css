@@ -323,6 +323,7 @@
 /* Responsive Master-Detail Behavior */
 @media (max-width: 959px) {
   .catalog-master-detail {
+    align-items: stretch;
     flex-direction: column;
   }
 
@@ -601,6 +602,11 @@
 
 .catalog-columns.no-time { grid-template-columns: minmax(0, 1fr) 76px; }
 .catalog-list.no-time .app-card.app-card--row { grid-template-columns: 28px minmax(0, 1fr) 76px; }
+
+@container (max-width: 420px) {
+  .catalog-columns { grid-template-columns: minmax(0, 1fr) 66px 84px; gap: var(--dp-space-2); }
+  .app-card.app-card--row { grid-template-columns: 28px minmax(0, 1fr) 66px 84px; gap: var(--dp-space-2); }
+}
 
 .catalog-columns button {
   padding: 2px 0;

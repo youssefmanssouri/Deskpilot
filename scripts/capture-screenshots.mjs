@@ -191,11 +191,12 @@ const notepadState = () => powershell(`[Console]::OutputEncoding = [Text.Encodin
 async function checkOpening(page) {
   const { expect } = toolsFor(page);
   const cdp = sessions.get(page);
+  // The light ones run with Windows' animations off: the opening must play then too.
   const reload = async (scheme) => {
     await cdp.send('Emulation.setEmulatedMedia', {
       features: [
         { name: 'prefers-color-scheme', value: scheme },
-        { name: 'prefers-reduced-motion', value: 'no-preference' },
+        { name: 'prefers-reduced-motion', value: scheme === 'light' ? 'reduce' : 'no-preference' },
       ],
     });
     await page.reload({ waitUntil: 'commit' });
@@ -210,11 +211,13 @@ async function checkOpening(page) {
     throw new Error('CHECK FAILED: the opening did not end');
   };
 
-  await reload('dark');
-  const start = Date.now();
-  await gone();
-  const took = Date.now() - start;
-  expect(took > 1500 && took < 4200, 'the opening plays and then leaves the app', { took });
+  for (const scheme of ['light', 'dark']) {
+    await reload(scheme);
+    const start = Date.now();
+    await gone();
+    const took = Date.now() - start;
+    expect(took > 1500 && took < 4200, `the ${scheme} opening plays and then leaves the app`, { took });
+  }
   const logo = await page.locator('.app-brand-icon').evaluate((el) => getComputedStyle(el).visibility);
   expect(logo === 'visible', 'the sidebar logo is shown after the opening', { logo });
   const lowest = await page.evaluate(() => new Promise((done) => {
@@ -437,6 +440,119 @@ const photographScreen = (name) => powershell(`${FORMS}
   $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
   [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
   $picture.Save('${resolve(outDir, name)}')`);
+
+/** Presses a button in a window of another program, found by the names of both. */
+const pressButton = (windowName, buttons) => powershell(`
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $ui = [System.Windows.Automation.AutomationElement]
+  $all = [System.Windows.Automation.Condition]::TrueCondition
+  foreach ($window in $ui::RootElement.FindAll('Children', $all)) {
+    if ($window.Current.Name -notmatch '${windowName}') { continue }
+    $parts = @($window.FindAll('Descendants', $all))
+    $text = ($parts | ForEach-Object { $_.Current.Name }) -join ' | '
+    # Never restart the machine that runs this test.
+    $wanted = if ($text -match 'restart|reboot') { 'No|Later|Close' } else { '${buttons}' }
+    $button = $parts | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.ClassName -ne '' -and $_.Current.IsEnabled -and $_.Current.Name -match "^&?($wanted)$" } | Select-Object -First 1
+    if ($button) {
+      $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+      "pressed $($button.Current.Name) in $($window.Current.Name)"
+      break
+    }
+    "no button to press in $($window.Current.Name): $text"
+  }`).trim();
+
+/** Titles and texts of the notifications Windows keeps for DeskPilot. */
+const notifications = () => powershell(`[Console]::OutputEncoding = [Text.Encoding]::UTF8
+  $manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+  foreach ($toast in $manager::History.GetHistory('com.deskpilot.app')) { "$($toast.Tag): $($toast.Content.GetXml().InnerText)" }`).trim();
+
+/** Sizes, screen time, the notification about app updates, and really uninstalling an app. */
+async function checkV14(main) {
+  const { call, expect, windowNamed } = toolsFor(main);
+  const row = (name) => main.locator('[data-testid^="app-card-"]').filter({ has: main.locator('.app-card-title', { hasText: name }) }).first();
+  const settle = async (what, seconds, test) => {
+    for (let i = 0; i < seconds; i++) {
+      const found = await test();
+      if (found) return found;
+      await sleep(1000);
+    }
+    throw new Error(`CHECK FAILED: timed out waiting for ${what}`);
+  };
+  await prepare(main, 'light');
+
+  // Another app in front, as a user has it. Its time must be counted, and a notification is only
+  // shown while DeskPilot is not in front.
+  const { value: apps } = await call('list_applications');
+  const zip = apps.find((a) => /^7-Zip/.test(a.displayName) && a.availability === 'Available');
+  expect(zip, 'this machine has 7-Zip to test with', apps.map((a) => a.displayName));
+  const secondsOf = async () => (await call('get_screen_time')).value.apps.find((a) => a.applicationId === zip.id)?.seconds.at(-1) ?? 0;
+  const before = await secondsOf();
+  await call('launch_application', { applicationId: zip.id });
+  const window = await windowNamed(/7-Zip|\\$/);
+  await call('switch_to_window', { windowId: window.id });
+  pressShortcut('0x10'); // Shift: someone is at the PC.
+  await call('set_app_update_alerts', { enabled: true });
+  const asked = Date.now();
+  let shown = '';
+  try {
+    await settle('the notification about app updates', 170, () => (shown = notifications()).includes('app-updates:'));
+  } finally {
+    photographScreen('real_v14_notification.png');
+    const found = (await call('get_app_updates')).value;
+    console.log(`updates found: ${found.updates.length}; notifications: ${shown || '(none)'}; after ${Math.round((Date.now() - asked) / 1000)} s`);
+  }
+  const { updates } = (await call('get_app_updates')).value;
+  expect(updates.length > 0 && (updates.length === 1 || shown.includes(`${updates.length} apps have updates`)), 'the notification names the number of apps', shown);
+  console.log('the button:', pressButton('notification', 'See updates') || 'not on screen any more');
+  const counted = (await secondsOf()) - before;
+  expect(counted >= 10, 'the time an app is in front is counted', { before, counted });
+
+  await main.getByRole('button', { name: /^Apps\b/ }).first().click();
+  await main.getByRole('button', { name: /^Updates/ }).click();
+  await sleep(800);
+  await shot(main, 'real_v14_updates.png');
+  await main.getByRole('button', { name: /^All\b/ }).first().click();
+  await main.getByRole('button', { name: 'Size', exact: true }).click();
+  await sleep(800);
+  const sizes = await main.locator('.app-row-number').allTextContents();
+  expect(sizes.filter((s) => /[MG]B$/.test(s)).length >= 5, 'the list shows sizes', sizes.slice(0, 30));
+  await shot(main, 'real_v14_apps.png');
+
+  // Uninstall 7-Zip with its own uninstaller, as a user would.
+  powershell('Get-Process 7zFM -ErrorAction SilentlyContinue | Stop-Process');
+  await row(zip.displayName).click();
+  const details = main.getByTestId('application-inspector');
+  await details.getByRole('button', { name: /^Uninstall/ }).waitFor({ timeout: 10_000 });
+  await sleep(500);
+  await shot(main, 'real_v14_details.png');
+  await details.getByRole('button', { name: /^Uninstall/ }).click();
+  const question = main.getByRole('dialog', { name: `Uninstall ${zip.displayName}?` });
+  await sleep(400);
+  await shot(main, 'real_v14_question.png');
+  const program = join(process.env.ProgramFiles, '7-Zip', '7zFM.exe');
+  expect(existsSync(program), '7-Zip is installed before', program);
+  await question.getByRole('button', { name: 'Uninstall', exact: true }).click();
+  await main.getByText(/uninstaller is open/).waitFor({ timeout: 10_000 });
+  await sleep(1500);
+  photographScreen('real_v14_uninstaller.png');
+  expect(existsSync(program), 'nothing is removed before the user says so in the uninstaller', program);
+  const gone = main.getByText(`${zip.displayName} was uninstalled.`);
+  const pressed = [];
+  try {
+    await settle('7-Zip to be uninstalled', 40, async () => {
+      if (await gone.count()) return true;
+      const answer = pressButton('7-Zip|Windows Installer', 'Uninstall|Yes|OK|Close|Finish');
+      if (answer) pressed.push(answer);
+      return false;
+    });
+  } finally {
+    console.log('uninstaller:', pressed.join('; '));
+    photographScreen('real_v14_uninstalled_screen.png');
+  }
+  expect(!existsSync(program), '7-Zip is really gone', program);
+  expect((await row(zip.displayName).count()) === 0, 'the list has no 7-Zip any more', zip.displayName);
+  await shot(main, 'real_v14_uninstalled.png');
+}
 
 /** Uses saved text, workspaces, notes, timers, window layouts and the other quick tools for real. */
 async function checkQuickTools(browser, launcher) {
@@ -1009,6 +1125,16 @@ async function checkTakenShortcut(main) {
   expect(!launcherInFront(), 'pressing it again closes the launcher', now);
 }
 
+/** The Windows setting "Animation effects". */
+const setAnimations = (on) => powershell(`
+  $api = Add-Type -Name Motion -Namespace Win -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, IntPtr value, uint change);'
+  [void]$api::SystemParametersInfo(0x1043, 0, [IntPtr]${on ? 1 : 0}, 2)`);
+// The first start runs with them off: the opening must play then too.
+setAnimations(false);
+// The installer's shortcut names DeskPilot to Windows; this copy is not installed, and without a
+// name Windows shows no notifications.
+powershell(`New-Item 'HKCU:\\Software\\Classes\\AppUserModelId\\com.deskpilot.app' -Force | New-ItemProperty -Name DisplayName -Value DeskPilot | Out-Null`);
+
 // Start DeskPilot as a standard user, like a normal double-click, so the administrator
 // banner does not appear just because the CI runner is elevated. `runas /trustlevel`
 // keeps the caller's environment, which carries the WebView2 debugging flag.
@@ -1036,6 +1162,24 @@ try {
     // Without the IPC protocol, pictures don't reach the backend.
     if (m.text().includes('Content Security Policy')) checksFailed = true;
   });
+  {
+    const { call, expect } = toolsFor(main);
+    // Asked before anything is reloaded, so this is about the normal first start.
+    const first = await main.evaluate(() => ({
+      played: performance.getEntriesByName('opening').length,
+      animationsOff: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      type: performance.getEntriesByType('navigation')[0]?.type,
+    }));
+    try {
+      expect(first.played === 1 && first.animationsOff && first.type !== 'reload', 'the opening plays on a first start with Windows animations off', first);
+    } catch (err) {
+      checksFailed = true;
+      console.error(err.message);
+    }
+    setAnimations(true);
+    // Its notification is tested later, in checkV14.
+    await call('set_app_update_alerts', { enabled: false });
+  }
   await prepare(main, 'light');
   // GitHub's Windows runners have UAC turned off, so every process is elevated even when
   // started with runas /trustlevel, and DeskPilot correctly shows its administrator warning.
@@ -1044,7 +1188,7 @@ try {
   await hideBanner();
 
   // Apps: wait for discovery and for real icons to be drawn.
-  const appsButton = main.getByRole('button', { name: 'Apps', exact: true });
+  const appsButton = main.getByRole('button', { name: /^Apps( \d+)?$/ });
   try {
     await appsButton.waitFor({ timeout: 30_000 });
   } catch (err) {
@@ -1085,7 +1229,8 @@ try {
     if (opened.length === 3) break;
     const row = rows.filter({ has: main.locator('.app-card-title', { hasText: new RegExp(`^${name}$`) }) });
     if ((await row.count()) === 0) continue;
-    if (!(await row.first().textContent())?.includes('Ready')) continue;
+    // Only apps that can't be opened say so in the list.
+    if (await row.first().locator('.app-row-status').count()) continue;
     await row.first().click();
     const open = main.getByRole('button', { name: `Open ${name}`, exact: true });
     if (!(await open.isEnabled().catch(() => false))) continue;
@@ -1316,6 +1461,11 @@ try {
     checksFailed = true;
     console.error('launcher screenshots stopped:', err.message);
   }
+
+  await checkV14(main).catch((err) => {
+    checksFailed = true;
+    console.error(err.message);
+  });
 
   // Last, because nothing can be seen on a locked screen.
   const locked = await toolsFor(main).call('run_pc_command', { commandId: 'lock', confirmed: false });

@@ -18,7 +18,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 
 ### In-Memory Application State
 - In the audited application codebase (including application discovery, search indexing, launcher execution, process management, system monitoring, and system tray lifecycle), all application runtime state (indexed application catalog entries, active process cache, and system metrics) is held exclusively in volatile host memory (`AppState` guarded by standard concurrency primitives).
-- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices, the settings file and, only if you use them, the kept clipboard items and the saved texts, workspaces and notes described below.
+- Source inspection of the application codebase confirms that these application subsystems implement no database persistence (such as SQLite) and no disk-based log files. The only files DeskPilot writes are the local launch history, the app choices, the settings file, the screen time of the last 7 days, a note of the last update notifications and, only if you use them, the kept clipboard items and the saved texts, workspaces and notes described below.
 - Session indices and in-memory caches are discarded when the application process terminates.
 
 ### Local Launch History ("Recent apps")
@@ -28,6 +28,15 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - The history is stored in a single file, `launch-history.json`, in DeskPilot's application data folder (on Windows: `%APPDATA%\com.deskpilot.app\`). It never leaves the machine.
 - The **Clear** button in the Recent apps section deletes all entries from memory and from the file. Deleting the file manually has the same effect; a missing or damaged file is treated as an empty history.
 - History can be turned off in **Settings → Privacy → Remember recent apps**. Turning it off stops recording and deletes the existing list.
+
+### Screen Time (since v0.14.0, on by default)
+- While DeskPilot runs, also in the tray, it looks every few seconds at which app is in front and adds up the seconds per app and per day. It pauses while the PC is locked and when you have been away for a few minutes.
+- Only the app's catalog identifier (`app_` and 32 characters), the day and the number of seconds are stored, for the last 7 days, in `screen-time.json` in `%LOCALAPPDATA%\com.deskpilot.app\`. Window titles, websites, documents and what you type are not recorded, and programs that are not in your Apps list are not counted. Nothing is sent anywhere.
+- Turn it off in **Settings → Privacy → Screen time**. That stops counting and deletes what was counted.
+
+### App Sizes and Uninstalling (since v0.14.0)
+- To show how much space an app takes, DeskPilot reads the size its installer wrote in the Windows registry, or adds up the sizes of the files in its folder. File contents are not read and nothing is stored.
+- **Uninstall** opens the app's own uninstaller, or the list of installed apps in Windows, after you confirm. DeskPilot deletes no files itself.
 
 ### Pinned Apps, Aliases and Hidden Apps
 - Apps you pin, hide or give a search alias are stored in `app-preferences.json` in the same folder: the catalog identifier, the display name, and those choices. No paths or arguments are stored. Nothing is written until you use one of these features.
@@ -61,7 +70,7 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - To open Start menu shortcuts the way Windows does, DeskPilot reads the arguments and working folder stored in them. They are kept in memory only, and are never saved, shown or sent to the user interface.
 
 ### Settings File
-- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, launcher tools and apps left out of the clipboard history, whether recent apps are remembered, and whether to check for updates) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames. The chosen sky, whether Pip is shown, and the time and answer of the last update check are kept in the app's own local browser storage on this PC.
+- Preferences chosen in **Settings** (theme, language, Microsoft Store apps, glass effect, quick launcher shortcut, launcher tools and apps left out of the clipboard history, whether recent apps are remembered, whether the opening animation plays, whether screen time is counted, and whether to check for and tell you about updates) are stored in `settings.json` in the same application data folder. It contains no personal data, paths, or usernames. The chosen sky, whether Pip is shown, and the time and answer of the last update check are kept in the app's own local browser storage on this PC.
 - A missing or damaged settings file is treated as the default settings. Deleting the file resets DeskPilot's preferences.
 
 ### Start with Windows (optional, off by default)
@@ -73,7 +82,9 @@ DeskPilot is engineered as a local-first Windows command center and desktop util
 - **Update checks (since v0.8.0, on by default):** when it opens and every few hours while it runs (in v0.8.0 and v0.9.0, once a day), DeskPilot downloads one small public file, `build-manifest.json`, from its latest release on GitHub to see whether there is a newer version. The request contains the app name `DeskPilot` and nothing about you, your PC, your apps or your installed version. As with any download, GitHub sees your IP address. Turn it off in **Settings → Updates**; DeskPilot then contacts nobody unless you press **Check now**.
 - **Updating:** only when you press **Update now**, DeskPilot downloads the installer from the same GitHub release, checks its size and SHA-256 against that file, and starts Windows Installer. The installer is kept in `%LOCALAPPDATA%\com.deskpilot.app\updates` and deleted the next time DeskPilot starts.
 - **Web search (on by default):** when nothing on the PC matches, the quick launcher offers to search the web. Nothing is sent while you type. When you press Enter, DeskPilot opens the search in your default browser, which sends the words to the site you chose (Google, Bing, DuckDuckGo, YouTube, Google Maps, Wikipedia or GitHub). It can be turned off in **Settings → Launcher tools**.
-- **Installing apps (since v0.11.0):** when you type `install` and a name, or `update`, DeskPilot runs winget, the package manager that comes with Windows. winget sends the words to Microsoft's servers, and after you say yes it downloads the app from its maker. Nothing is asked before you type one of these words, and it can be turned off in **Settings → Launcher tools**.
+- **Updates of your apps (since v0.14.0, on by default):** shortly after it opens and every few hours while it runs, DeskPilot asks winget, the package manager that comes with Windows, which of your apps have a newer version. winget downloads Microsoft's public list of apps and compares it with your apps on your PC; Microsoft sees your IP address, as with any download. DeskPilot shows at most one notification a day about it, and installs nothing until you press **Update**. Turn it off in **Settings → Updates → Tell me about updates of my apps**.
+- **Notifications (since v0.14.0):** are shown by Windows on your PC. The version and day of the last ones are kept in `update-notices.json` in `%LOCALAPPDATA%\com.deskpilot.app\`, so that you are not told twice.
+- **Installing apps (since v0.11.0):** when you type `install` and a name, or `update`, DeskPilot runs winget. winget sends the words to Microsoft's servers, and after you say yes it downloads the app from its maker. No search is made before you type one of these words. It can be turned off in **Settings → Launcher tools**, which also turns off the check for updates of your apps.
 - **Bookmarks and websites** open in your default browser when you press Enter.
 - The application code contains no other outbound HTTP or WebSocket client, and no analytics, telemetry or crash reporting.
 - All communication between the React presentation layer and the Rust backend is strictly confined to local Tauri Inter-Process Communication (IPC) pipes within the local machine.

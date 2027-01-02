@@ -63,6 +63,19 @@ try {
   const shot = async (name) => writeFileSync(join(outDir, name), await page.screenshot());
   await shot('update_ready.png');
 
+  // The same news as a Windows notification, which is for when another app is in front.
+  spawn('notepad.exe', { stdio: 'ignore', detached: true }).unref();
+  const inFront = () => page.evaluate(() => document.hasFocus());
+  await until('Notepad to be in front', 20, async () => !(await inFront()));
+  await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('check_for_update', { automatic: true }));
+  const told = await until('the notification', 20, () =>
+    powershell(`$m = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+      foreach ($t in $m::History.GetHistory('com.deskpilot.app')) { $t.Content.GetXml().InnerText }`));
+  expect(told.includes(`DeskPilot v${latest} is ready`), 'Windows shows the notification', told);
+  powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $p.Save('${join(outDir, 'update_notification.png')}')`);
+
   await page.getByRole('button', { name: 'Update now' }).click();
   await page.getByRole('progressbar').waitFor({ timeout: 10_000 });
   await shot('update_progress.png').catch(() => console.log('the update was faster than the picture'));
