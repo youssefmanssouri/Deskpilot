@@ -464,6 +464,10 @@ const notifications = () => powershell(`[Console]::OutputEncoding = [Text.Encodi
   $manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
   foreach ($toast in $manager::History.GetHistory('com.deskpilot.app')) { "$($toast.Tag): $(([xml]$toast.Content.GetXml()).toast.visual.InnerText)" }`).trim();
 
+/** Takes them off the screen too. Windows shows one at a time, so an old one hides the next. */
+const clearNotifications = () => powershell(`$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+  $manager::History.Clear('com.deskpilot.app')`);
+
 /** Sizes, screen time, the notification about app updates, and the Uninstall button. */
 async function checkV14(main) {
   const { call, expect, windowNamed } = toolsFor(main);
@@ -626,6 +630,8 @@ async function checkV15(main) {
     await shot(main, 'real_v15_security_clean.png');
     // The other file it reports here would put its own notification over the next one.
     await call('set_check_downloads', { enabled: false });
+    clearNotifications();
+    await sleep(3000);
   });
 
   await part('storage', async () => {
