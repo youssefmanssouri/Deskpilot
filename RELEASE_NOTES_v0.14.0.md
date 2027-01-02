@@ -1,10 +1,10 @@
 # DeskPilot v0.14.0 — Developer Preview
 
-**Status:** unsigned developer preview for Windows x64.
+**Status:** published 2027-01-02. Unsigned developer preview for Windows x64.
 
 ## What's new
 
-- **Uninstall apps.** Every app's details have an **Uninstall** button. It asks first, then opens the app's own uninstaller. For Microsoft Store apps it opens the list of installed apps in Windows.
+- **Uninstall apps.** App details now have an **Uninstall** button, except for DeskPilot itself, parts of Windows and apps without an uninstaller. It asks first, then opens the app's own uninstaller. For Microsoft Store apps it opens the list of installed apps in Windows.
 - **How big each app is.** The Apps page shows sizes in MB or GB. Click **Size** to see the biggest first.
 - **Screen time.** See how long each app was in front today and over the last 7 days, with a word from Pip.
 - **Update notifications.** Windows tells you when there is a new DeskPilot, and at most once a day when your other apps have updates. Apps with an update are marked, and you update them one by one.
@@ -22,6 +22,7 @@ Everything is in English and French, and each part has its own switch in **Setti
 ## Fixed
 
 - In a narrow window, the list on the Apps page collapsed.
+- A saved text or emoji pasted from the quick launcher could get lost.
 
 ## Upgrading
 
