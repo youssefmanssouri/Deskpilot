@@ -184,14 +184,50 @@ pub fn pick_files(window: usize) -> Result<Option<Vec<PathBuf>>, DomainError> {
 
 /// Starts a validated program as administrator. Windows itself asks the user for permission.
 pub fn run_as_administrator(target: &ValidatedLaunchTarget) -> Result<LaunchResult, DomainError> {
-    let program = HSTRING::from(target.executable_path.as_os_str());
-    let arguments = target.arguments.as_deref().map(HSTRING::from);
-    let folder = target
-        .working_directory
-        .as_ref()
-        .map(|d| HSTRING::from(d.as_os_str()));
-    let process_id = on_com_thread("deskpilot-run-as-admin", move || {
-        let mut info = execute_info(w!("runas"), &program);
+    let process_id = execute(
+        "runas",
+        &target.executable_path,
+        target.arguments.as_deref(),
+        target.working_directory.as_deref(),
+    )?
+    .map_err(|code| {
+        DomainError::OperationFailed(if code == HRESULT::from_win32(ERROR_CANCELLED.0) {
+            "Administrator permission was not given, so the app was not started.".to_string()
+        } else {
+            "Windows couldn't start this app as administrator.".to_string()
+        })
+    })?;
+    Ok(LaunchResult {
+        application_id: target.application_id.clone(),
+        process_id,
+    })
+}
+
+/// Starts an uninstaller (see `core::installed_apps`). Windows asks for permission if it needs
+/// administrator rights. Its folder is not used as the working folder: it couldn't be removed.
+pub(super) fn start_program(program: &Path, arguments: Option<&str>) -> Result<u32, DomainError> {
+    execute("open", program, arguments, None)?.map_err(|code| {
+        DomainError::OperationFailed(if code == HRESULT::from_win32(ERROR_CANCELLED.0) {
+            "Permission was not given, so nothing was uninstalled.".to_string()
+        } else {
+            "Windows couldn't open this app's uninstaller.".to_string()
+        })
+    })
+}
+
+/// Starts a program and returns its process ID, or 0 when Windows doesn't tell.
+fn execute(
+    verb: &'static str,
+    program: &Path,
+    arguments: Option<&str>,
+    folder: Option<&Path>,
+) -> Result<Result<u32, HRESULT>, DomainError> {
+    let verb = HSTRING::from(verb);
+    let program = HSTRING::from(program.as_os_str());
+    let arguments = arguments.map(HSTRING::from);
+    let folder = folder.map(|d| HSTRING::from(d.as_os_str()));
+    on_com_thread("deskpilot-start-program", move || {
+        let mut info = execute_info(PCWSTR(verb.as_ptr()), &program);
         info.fMask |= SEE_MASK_NOCLOSEPROCESS;
         info.lpParameters = arguments
             .as_ref()
@@ -213,18 +249,7 @@ pub fn run_as_administrator(target: &ValidatedLaunchTarget) -> Result<LaunchResu
             Ok(Ok(id))
         }
     })
-    .map_err(DomainError::OperationFailed)?
-    .map_err(|code| {
-        DomainError::OperationFailed(if code == HRESULT::from_win32(ERROR_CANCELLED.0) {
-            "Administrator permission was not given, so the app was not started.".to_string()
-        } else {
-            "Windows couldn't start this app as administrator.".to_string()
-        })
-    })?;
-    Ok(LaunchResult {
-        application_id: target.application_id.clone(),
-        process_id,
-    })
+    .map_err(DomainError::OperationFailed)
 }
 
 fn execute_info(verb: PCWSTR, file: &HSTRING) -> SHELLEXECUTEINFOW {

@@ -46,7 +46,8 @@ fn latest_update() -> Result<Option<crate::core::updates::AvailableUpdate>, Doma
 /// Asks GitHub for the latest version. An `automatic` check does nothing, and contacts nobody,
 /// when the user switched update checks off.
 #[tauri::command(async)]
-pub fn check_for_update(
+pub fn check_for_update<R: Runtime>(
+    app: AppHandle<R>,
     settings: State<'_, SettingsStore>,
     automatic: bool,
 ) -> Result<UpdateCheckDto, IpcErrorDto> {
@@ -54,12 +55,22 @@ pub fn check_for_update(
         return Err(DomainError::PermissionDenied("Update checks are off.".to_string()).into());
     }
     #[cfg(target_os = "windows")]
-    return Ok(UpdateCheckDto {
-        update: latest_update()?.as_ref().map(UpdateDto::from),
-        can_install: crate::platform::is_installed_copy(),
-    });
+    {
+        let update = latest_update()?.as_ref().map(UpdateDto::from);
+        let can_install = crate::platform::is_installed_copy();
+        if let Some(update) = update.as_ref().filter(|_| automatic && can_install) {
+            crate::commands::app_alerts::notify_about_deskpilot(&app, &update.version);
+        }
+        Ok(UpdateCheckDto {
+            update,
+            can_install,
+        })
+    }
     #[cfg(not(target_os = "windows"))]
-    Err(DomainError::Unavailable("Updates need Windows.".to_string()).into())
+    {
+        let _ = app;
+        Err(DomainError::Unavailable("Updates need Windows.".to_string()).into())
+    }
 }
 
 /// Downloads the latest version, checks it, starts its installer and quits DeskPilot. Returns

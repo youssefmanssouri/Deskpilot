@@ -9,7 +9,9 @@ pub mod tray;
 
 use crate::commands::launcher::activate_launcher_shortcut;
 use crate::core::app_preferences::{APP_PREFERENCES_FILE_NAME, AppPreferencesStore};
+use crate::core::app_updates::{UPDATE_NOTICES_FILE_NAME, UpdateNotices};
 use crate::core::launcher::{LAUNCHER_WINDOW_LABEL, LauncherShortcutState};
+use crate::core::screen_time::{SCREEN_TIME_FILE_NAME, ScreenTimeStore};
 use crate::core::settings::{SETTINGS_FILE_NAME, Settings, SettingsStore};
 use crate::core::{
     ClipboardStore, FileSearchStore, HISTORY_FILE_NAME, LAUNCHER_ITEMS_FILE_NAME,
@@ -57,6 +59,10 @@ pub fn run() {
         .manage(commands::batch_files::BatchStore::default())
         .manage(commands::app_installs::InstallStore::default())
         .manage(core::winget::WingetStore::default())
+        .manage(crate::core::app_updates::AppUpdatesStore::default())
+        .manage(UpdateNotices::default())
+        .manage(ScreenTimeStore::in_memory())
+        .manage(commands::app_details::AppDetailsStore::default())
         .manage(TimerStore::default())
         .manage(commands::timers::TimerClock::default())
         .manage(commands::clipboard::ClipboardWatch::default())
@@ -120,11 +126,17 @@ pub fn run() {
                     .state::<AppPreferencesStore>()
                     .attach_file(dir.join(APP_PREFERENCES_FILE_NAME));
             }
-            // Local, so texts and notes are never copied to another PC with the user profile.
+            app.state::<ScreenTimeStore>()
+                .set_enabled(settings.screen_time);
+            // Local, so texts, notes and screen time are never copied to another PC with the user profile.
             if let Ok(dir) = app.path().app_local_data_dir() {
                 let _ = app
                     .state::<LauncherItemsStore>()
                     .attach_file(dir.join(LAUNCHER_ITEMS_FILE_NAME));
+                app.state::<ScreenTimeStore>()
+                    .attach_file(dir.join(SCREEN_TIME_FILE_NAME));
+                app.state::<UpdateNotices>()
+                    .attach_file(dir.join(UPDATE_NOTICES_FILE_NAME));
             }
             history.set_enabled(settings.history_enabled);
             app.state::<FileSearchStore>()
@@ -160,6 +172,8 @@ pub fn run() {
             //    when the tray exists, so the app is never left without a visible window.
             tray::init_tray_lifecycle(app, settings.language)?;
             commands::timers::watch_reminders(app.handle().clone());
+            commands::screen_time::watch_screen_time(app.handle().clone());
+            commands::app_alerts::watch_app_updates(app.handle().clone());
             let started_at_login = std::env::args().any(|a| a == AUTOSTART_ARG);
             if started_at_login && app.state::<AppState>().is_tray_available() {
                 let _ = tray::hide_main_window(app.handle());
@@ -195,6 +209,15 @@ pub fn run() {
             commands::settings::set_store_apps,
             commands::settings::set_file_search,
             commands::settings::set_check_updates,
+            commands::settings::set_opening_animation,
+            commands::app_details::get_app_details,
+            commands::app_details::uninstall_application,
+            commands::app_details::get_open_uninstaller,
+            commands::screen_time::get_screen_time,
+            commands::screen_time::set_screen_time,
+            commands::app_alerts::get_app_updates,
+            commands::app_alerts::set_update_alerts,
+            commands::app_alerts::set_app_update_alerts,
             commands::launcher_tools::run_pc_command,
             commands::launcher_tools::search_web,
             commands::launcher_tools::set_pc_commands,

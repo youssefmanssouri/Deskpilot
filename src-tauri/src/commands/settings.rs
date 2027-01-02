@@ -82,6 +82,13 @@ pub struct SettingsDto {
     pub app_installs: bool,
     pub file_previews: bool,
     pub pip_outfit: PipOutfit,
+    /// Pip draws the logo when DeskPilot opens.
+    pub opening_animation: bool,
+    /// Time in front is counted per app.
+    pub screen_time: bool,
+    /// Windows notifications about a newer DeskPilot, and about updates of other apps.
+    pub update_alerts: bool,
+    pub app_update_alerts: bool,
     pub tour_done: bool,
 }
 
@@ -270,6 +277,10 @@ fn build_dto<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsDto, IpcErrorDto>
         app_installs: settings.app_installs,
         file_previews: settings.file_previews,
         pip_outfit: settings.pip_outfit,
+        opening_animation: settings.opening_animation,
+        screen_time: settings.screen_time,
+        update_alerts: settings.update_alerts,
+        app_update_alerts: settings.app_update_alerts,
         tour_done: settings.tour_done,
     })
 }
@@ -306,6 +317,18 @@ pub fn set_language<R: Runtime>(
         .update(|s| s.language = language)
         .map_err(IpcErrorDto::from)?;
     crate::tray::apply_language(&app, language);
+    notify(&app)
+}
+
+/// The scene when DeskPilot opens. The page also keeps this, to know it before settings load.
+#[tauri::command]
+pub fn set_opening_animation<R: Runtime>(
+    app: AppHandle<R>,
+    enabled: bool,
+) -> Result<SettingsDto, IpcErrorDto> {
+    app.state::<SettingsStore>()
+        .update(|s| s.opening_animation = enabled)
+        .map_err(IpcErrorDto::from)?;
     notify(&app)
 }
 

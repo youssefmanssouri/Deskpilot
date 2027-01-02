@@ -1,6 +1,7 @@
 //! Clock times that keep their hour when the clocks change.
 
 use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Time::{
     FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
     TzSpecificLocalTimeToSystemTime,
@@ -53,6 +54,16 @@ pub fn add_local_days(unix_ms: u64, days: u16) -> u64 {
     add().unwrap_or(unix_ms + step / TICKS_PER_MS)
 }
 
+/// Days since 1970 on the user's clock, so a day changes at midnight here.
+pub fn local_day() -> u32 {
+    let mut now = SYSTEMTIME::default();
+    // SAFETY: the pointer is to an initialized value that lives through the call.
+    unsafe { GetLocalTime(&mut now) };
+    system_to_ticks(&now)
+        .and_then(|ticks| ticks.checked_sub(EPOCH_TICKS))
+        .map_or(0, |ticks| (ticks / TICKS_PER_DAY) as u32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,5 +78,11 @@ mod tests {
             assert!((7 * 24 * HOUR).abs_diff(step) <= HOUR, "{step}");
         }
         assert_eq!(add_local_days(u64::MAX / 2, 0), u64::MAX / 2);
+    }
+
+    #[test]
+    fn today_is_within_a_day_of_the_world_clock() {
+        let utc = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() / (24 * 60 * 60);
+        assert!(u64::from(local_day()).abs_diff(utc) <= 1);
     }
 }
