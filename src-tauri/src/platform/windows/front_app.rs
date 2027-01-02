@@ -128,7 +128,9 @@ mod tests {
     #[test]
     fn answers_without_a_user_too() {
         if let Some(front) = app_in_front() {
-            assert!(front.program.to_lowercase().ends_with(".exe"));
+            // Not always an .exe: a screen saver, for example, is an .scr.
+            let path = std::path::Path::new(&front.program);
+            assert!(path.is_absolute(), "{front:?}");
         }
         let _ = is_user_away();
         assert_eq!(app_id_of(std::process::id()), None);
