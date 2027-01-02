@@ -217,10 +217,23 @@ async function checkOpening(page) {
   expect(took > 1500 && took < 4200, 'the opening plays and then leaves the app', { took });
   const logo = await page.locator('.app-brand-icon').evaluate((el) => getComputedStyle(el).visibility);
   expect(logo === 'visible', 'the sidebar logo is shown after the opening', { logo });
+  const lowest = await page.evaluate(() => new Promise((done) => {
+    const parts = ['.app-sidebar', '.app-header', '.app-workspace'].map((c) => document.querySelector(c));
+    const until = performance.now() + 3000;
+    let min = 1;
+    const look = (now) => {
+      for (const part of parts) min = Math.min(min, Number(getComputedStyle(part).opacity));
+      if (now < until) requestAnimationFrame(look);
+      else done(min);
+    };
+    requestAnimationFrame(look);
+  }));
+  expect(lowest === 1, 'the app does not flicker after the opening', { lowest });
 
   for (const scheme of ['dark', 'light']) {
-    await reload(scheme);
+    // Started again for every picture: held still for too long, the opening ends by itself.
     for (const ms of [600, 750, 950, 1200, 1500, 1850, 2100, 2450]) {
+      await reload(scheme);
       await page.evaluate((time) => {
         for (const a of document.getAnimations()) {
           if (!a.animationName?.startsWith('opening-')) continue;
@@ -229,6 +242,12 @@ async function checkOpening(page) {
         }
       }, ms);
       await shot(page, `opening_${scheme}_${String(ms).padStart(4, '0')}.png`, { atOnce: true });
+      const state = await page.evaluate(() => ({
+        stage: document.documentElement.dataset.opening,
+        sidebar: getComputedStyle(document.querySelector('.app-sidebar')).opacity,
+        logo: getComputedStyle(document.querySelector('.app-brand-icon')).visibility,
+      }));
+      expect(state.stage === 'playing' && state.logo === 'hidden', `the ${scheme} picture at ${ms} ms shows the opening`, state);
     }
   }
 
