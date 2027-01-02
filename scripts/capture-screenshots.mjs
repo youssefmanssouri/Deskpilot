@@ -730,6 +730,80 @@ async function checkV15(main) {
   if (problems.length) throw new Error(`CHECK FAILED: v0.15: ${problems.join(' | ')}`);
 }
 
+/** Apps that are already open, and questions to Pip, also to the real service. */
+async function checkV16(main) {
+  const { call, expect, windowNamed } = toolsFor(main);
+  await prepare(main, 'light');
+  const { value: apps } = await call('list_applications');
+  const zip = apps.find((a) => /^7-Zip/.test(a.displayName) && a.availability === 'Available');
+  expect(zip, 'this machine has 7-Zip to open', apps.map((a) => a.displayName));
+  const windows = async () => (await call('list_open_windows')).value.filter((w) => /7-Zip|\\$/.test(w.title));
+  if (!(await windows()).length) await call('launch_application', { applicationId: zip.id });
+  await windowNamed(/7-Zip|\\$/);
+  const count = (await windows()).length;
+
+  await main.getByRole('button', { name: /^Apps( \d+)?$/ }).click();
+  await main.getByRole('button', { name: /^Open now/ }).first().click();
+  const card = main.getByTestId(`app-card-${zip.id}`);
+  await card.waitFor({ timeout: 15_000 });
+  const shown = await main.locator('[data-testid^="app-card-"]').count();
+  expect(shown > 0 && shown < apps.length, '"Open now" shows only open apps', { shown, all: apps.length });
+  await card.click();
+  await sleep(800);
+  await shot(main, 'real_v16_open_apps.png');
+  await card.press('Enter');
+  const question = main.getByRole('dialog', { name: `${zip.displayName} is already open` });
+  await question.waitFor({ timeout: 10_000 });
+  await sleep(400);
+  await shot(main, 'real_v16_already_open.png');
+  await question.getByRole('button', { name: 'Switch to it' }).click();
+  await sleep(1500);
+  const front = frontWindow();
+  expect(/7-Zip|\\$/.test(front), 'DeskPilot switches to the open window', front);
+  expect((await windows()).length === count, 'and opens no second one', await windows());
+
+  const ask = async (text) => {
+    await main.getByRole('textbox', { name: /DeskPilot/ }).fill(text);
+    await main.keyboard.press('Enter');
+    const answers = main.locator('.ask-message.ask-pip');
+    await main.getByText(/^(Pip is thinking|Pip réfléchit)/).waitFor({ state: 'detached', timeout: 45_000 });
+    return { text: await answers.last().innerText(), isGuide: (await answers.last().locator('.ask-note').count()) > 0 };
+  };
+  await main.getByRole('button', { name: 'Ask Pip', exact: true }).click();
+  await sleep(600);
+  await shot(main, 'real_v16_ask_start.png');
+  const local = await ask('How do I free up space?');
+  expect(/Recycle Bin/.test(local.text), 'Pip answers from the guide', local);
+  const refused = await call('ask_pip', { question: 'Hello?', history: [], language: 'en' });
+  expect(refused.error?.code === 'PERMISSION_DENIED', 'nothing goes online before the user turns it on', refused);
+  await main.getByRole('button', { name: 'Open Files' }).last().click();
+  await main.getByRole('heading', { level: 1, name: 'Files' }).waitFor({ timeout: 5000 });
+
+  await main.getByRole('button', { name: 'Settings', exact: true }).click();
+  await main.getByRole('switch', { name: 'Online answers' }).click();
+  await main.getByRole('switch', { name: 'Let Pip see my settings' }).waitFor({ timeout: 5000 });
+  await main.locator('#settings-ask-pip').evaluate((el) => el.closest('section').scrollIntoView({ block: 'start' }));
+  await sleep(600);
+  await shot(main, 'real_v16_ask_settings.png');
+  await main.getByRole('button', { name: 'Ask Pip', exact: true }).click();
+  const online = await ask('Is closing unused apps switched on for me?');
+  expect(!online.isGuide && /\b(off|not|no)\b/i.test(online.text), 'Pip answers online and knows which settings are off', online);
+  await sleep(500);
+  await shot(main, 'real_v16_ask_online.png');
+  await call('set_ask_pip', { part: 'online', enabled: false });
+
+  await prepare(main, 'dark');
+  await main.getByRole('button', { name: 'Settings', exact: true }).click();
+  await main.getByRole('radio', { name: 'Français' }).click();
+  await main.getByRole('button', { name: 'Demander à Pip', exact: true }).click();
+  const french = await ask('comment changer le raccourci ?');
+  expect(/Lanceur rapide/.test(french.text), 'Pip answers in French', french);
+  await sleep(500);
+  await shot(main, 'real_v16_ask_fr.png');
+  await main.getByRole('button', { name: 'Paramètres', exact: true }).click();
+  await main.getByRole('radio', { name: 'English' }).click();
+}
+
 /** Uses saved text, workspaces, notes, timers, window layouts and the other quick tools for real. */
 async function checkQuickTools(browser, launcher) {
   const { call, expect, windowNamed } = toolsFor(launcher);
@@ -1394,10 +1468,11 @@ run: try {
     await shot(main, 'failed_start.png').catch(() => {});
     throw err;
   }
-  if (process.env.CAPTURE_ONLY === 'v15') {
+  const newest = { v15: checkV15, v16: checkV16 }[process.env.CAPTURE_ONLY];
+  if (newest) {
     await appsButton.click();
     await main.locator('[data-testid^="app-card-"]').first().waitFor({ timeout: 60_000 });
-    await checkV15(main).catch((err) => {
+    await newest(main).catch((err) => {
       checksFailed = true;
       console.error(err.message);
     });
@@ -1671,6 +1746,10 @@ run: try {
   });
 
   await checkV15(main).catch((err) => {
+    checksFailed = true;
+    console.error(err.message);
+  });
+  await checkV16(main).catch((err) => {
     checksFailed = true;
     console.error(err.message);
   });

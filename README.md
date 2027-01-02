@@ -98,6 +98,7 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - **Real Application Icons:** Reads native 64×64 32bpp RGBA icons directly from `.exe` resources via Win32 Shell APIs (`SHDefExtractIconW`), rendered via HTML5 canvas. When a program has no icon, the one Windows lists for the app (`DisplayIcon` or the Windows Installer product icon) is used. Packaged (Store) apps get their icons from the Windows shell (`IShellItemImageFactory`). Entries without a usable icon show a two-letter monogram.
 - **Search & Filter:** Instant keyboard-first filtering. Ranking: your own alias → exact name → prefix → start of a later word (including camelCase, `shell` → PowerShell) → acronym (`vsc` → Visual Studio Code) → substring → publisher. Accents are ignored. Typo-tolerant matching (3+ letters) is used only when nothing matches directly. Ties go to apps you launch more often (local history only). `Ctrl+K` focuses search, arrow keys move selection, `Enter` launches, `Esc` clears.
 - **Pins, Aliases, Hidden Apps:** Pin an app to Home and the quick launcher, give it a short search alias (`ps` → Photoshop), or hide it from every list. Hidden apps stay available under the *Hidden* filter.
+- **Already Open (v0.16.0):** open apps are marked and have their own filter. Opening one again asks whether to switch to it or open another window; Settings can remember the answer.
 - **Safe Launching:** Target must be an existing local `.exe` (UNC, device, and temp/Downloads paths rejected); started directly with Rust's `std::process::Command` without shell interpretation. Start menu shortcuts open with their own arguments and working folder, as in Windows; these stay in the backend and the UI can neither see nor supply them. Packaged (Store) apps are started with Windows' `IApplicationActivationManager`, using only the identifier DeskPilot itself discovered.
 - **Size and Screen Time (v0.14.0):** how much space each app takes, and how long it was in front today and over the last 7 days while DeskPilot was running. Click a column to sort by it. Screen time stays on this PC and has a switch in Settings.
 - **Updates (v0.14.0):** apps with a newer version are marked and can be updated one by one through winget. A Windows notification tells you at most once a day. Nothing is updated by itself.
@@ -148,6 +149,10 @@ DeskPilot combines a modern, monochrome command center with low-level Windows in
 - Queries each process with `PROCESS_QUERY_LIMITED_INFORMATION` only.
 - **Read-only:** this page only shows processes. DeskPilot contains no code that ends, suspends or changes a process.
 
+### Ask Pip (v0.16.0)
+- Answers questions about DeskPilot in English and French from a guide on your PC, and opens the page it is about.
+- **Online answers** are off until you turn them on. They understand any question, in any language. Your question, the last messages and, if you allow it, which settings are on go to [Pip's own service](services/ask-pip) on Cloudflare, which stores nothing and has a limit of answers a day. See [PRIVACY.md](PRIVACY.md).
+
 ### Security: virus check (v0.15.0)
 - **Quick check** of running apps, Desktop, Downloads, Documents and USB drives, a check of the **whole PC**, or files and folders you choose. The check is done by Microsoft Defender, the antivirus of Windows; DeskPilot starts it and shows the result.
 - A harmful file can be shown in its folder or removed after you confirm. Microsoft Defender puts it in quarantine; if it can't, DeskPilot checks the file once more and deletes it.
@@ -197,7 +202,7 @@ To set accurate expectations for this preview:
 
 - **No process termination**, suspension, or priority changes. DeskPilot can ask an app to close, like its own X button, but never forces it.
 - **No virus scanner of its own.** The virus check is done by Microsoft Defender.
-- **No cloud accounts, sync, or telemetry** — all state is local; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`), clipboard items you keep, saved texts, websites, workspaces, notes and reminders in `%LOCALAPPDATA%\com.deskpilot.app` (`clipboard` and `launcher-items.json`), screen time, battery use, the last notifications and the last virus check there too (`screen-time.json`, `battery-use.json`, `update-notices.json`, `reminders.json` and `security-check.json`), and all can be deleted anytime.
+- **No cloud accounts, sync, or telemetry** — all state is local, and only Ask Pip's optional online answers send what you type there; settings, launch history and app choices live in `%APPDATA%\com.deskpilot.app` (`settings.json`, `launch-history.json` and `app-preferences.json`), clipboard items you keep, saved texts, websites, workspaces, notes and reminders in `%LOCALAPPDATA%\com.deskpilot.app` (`clipboard` and `launcher-items.json`), screen time, battery use, the last notifications and the last virus check there too (`screen-time.json`, `battery-use.json`, `update-notices.json`, `reminders.json` and `security-check.json`), and all can be deleted anytime.
 - **No Microsoft Store manifest parsing** — the optional Store-app source reads names and icons from the Windows shell, not from Appx manifests.
 - **No custom launch arguments** (only those stored in a Start menu shortcut), no launching from Downloads or temp folders.
 - **No silent updates.** DeskPilot tells you when a new version is out and installs it when you press Update now.
@@ -397,7 +402,7 @@ We encourage testers to exercise and report findings on these core capabilities:
 
 **Source-code inspection** (inspected DeskPilot Rust backend and React frontend code):
 
-- identified no telemetry or crash reporting. The only HTTP client is the updater added in v0.8.0: a regular check of the latest GitHub release, which can be turned off in Settings (see [PRIVACY.md](PRIVACY.md));
+- identified no telemetry or crash reporting. It goes online itself for two things: a regular check of the latest GitHub release, which can be turned off, and the online answers of Ask Pip, which are off until you turn them on (see [PRIVACY.md](PRIVACY.md));
 - writes no external database, remote telemetry, or disk-based event logs. Local state is confined strictly to three schema-bounded local JSON files (`settings.json`, `launch-history.json` and `app-preferences.json`) in the active user profile (`%APPDATA%\com.deskpilot.app\`), the clipboard items the user chose to keep (`%LOCALAPPDATA%\com.deskpilot.app\clipboard\`), `screen-time.json`, `battery-use.json`, `update-notices.json`, `reminders.json` and `security-check.json` in `%LOCALAPPDATA%\com.deskpilot.app\` and, only if explicitly enabled by the user, one per-user startup value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (see [PRIVACY.md](PRIVACY.md));
 - serves its UI from assets embedded in the executable, under a Content Security Policy that only allows same-origin resources and Tauri's local IPC protocol (`ipc.localhost` never leaves the app).
 

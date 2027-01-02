@@ -152,9 +152,8 @@ pub fn ask_pip(
     let body = request_body(&question, &history, language, &settings)?;
     #[cfg(target_os = "windows")]
     {
-        let (status, reply) =
-            crate::platform::post_json(HOST, "/ask", &body, MAX_ANSWER_BYTES)
-                .map_err(|_| DomainError::Unavailable("Pip couldn't go online.".to_string()))?;
+        let (status, reply) = crate::platform::post_json(HOST, "/ask", &body, MAX_ANSWER_BYTES)
+            .map_err(|_| DomainError::Unavailable("Pip couldn't go online.".to_string()))?;
         Ok(read_reply(status, &reply)?)
     }
     #[cfg(not(target_os = "windows"))]

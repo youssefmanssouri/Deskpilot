@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Only the newest checks: v15'
+        description: 'Only these checks: v15 or v16'
         default: ''
   pull_request:
     paths:
