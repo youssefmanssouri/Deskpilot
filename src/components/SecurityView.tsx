@@ -81,6 +81,9 @@ function headline(security: SecurityDto | null): { title: string; text: string }
   if (check?.places.some((p) => p.state === 'partly')) {
     return { title: t('Nothing harmful found'), text: t('Not everything could be checked.') };
   }
+  if (check?.places.some((p) => p.state === 'harmful')) {
+    return { title: t('Ready for take-off'), text: t('Everything that was found is dealt with.') };
+  }
   if (check) return { title: t('Ready for take-off'), text: t('Nothing harmful was found.') };
   if (security?.lastCheck) {
     const when = new Intl.DateTimeFormat(getLanguage(), { dateStyle: 'medium', timeStyle: 'short' });
@@ -123,6 +126,9 @@ export function SecurityView() {
   const places = check?.places ?? [];
   const finished = places.filter((p) => p.state !== 'waiting' && p.state !== 'checking').length;
   const { title, text } = headline(security);
+  // What the last check found is removed, or the user chose to keep it.
+  const isDealtWith = (place: CheckPlaceDto) =>
+    place.state === 'harmful' && !isRunning && security?.findings.length === 0;
 
   return (
     <div className="settings-view care-view">
@@ -226,9 +232,9 @@ export function SecurityView() {
           </h2>
           <ul className="care-places">
             {places.map((place, i) => (
-              <li key={i} className={place.state}>
+              <li key={i} className={isDealtWith(place) ? 'clean' : place.state}>
                 <span aria-hidden="true">
-                  {place.state === 'clean' ? (
+                  {place.state === 'clean' || isDealtWith(place) ? (
                     <svg viewBox="0 0 24 24" {...line} strokeWidth="2.6">
                       <path d="m5 12 5 5 9-10" />
                     </svg>
@@ -238,7 +244,7 @@ export function SecurityView() {
                 </span>
                 <div>
                   <strong title={placeName(place)}>{placeName(place)}</strong>
-                  <small>{placeState(place, isRunning)}</small>
+                  <small>{isDealtWith(place) ? t('Dealt with') : placeState(place, isRunning)}</small>
                 </div>
               </li>
             ))}

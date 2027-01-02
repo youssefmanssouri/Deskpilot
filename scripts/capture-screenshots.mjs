@@ -624,6 +624,8 @@ async function checkV15(main) {
     expect(!existsSync(bad), 'the harmful file is gone', bad);
     await sleep(400);
     await shot(main, 'real_v15_security_clean.png');
+    // The other file it reports here would put its own notification over the next one.
+    await call('set_check_downloads', { enabled: false });
   });
 
   await part('storage', async () => {

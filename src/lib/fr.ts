@@ -1112,6 +1112,8 @@ export const FR: Readonly<Record<string, string>> = {
   'Nothing harmful found': 'Rien de dangereux trouvé',
   'Not everything could be checked.': 'Tout n’a pas pu être vérifié.',
   'Ready for take-off': 'Prêt au décollage',
+  'Everything that was found is dealt with.': 'Tout ce qui a été trouvé est réglé.',
+  'Dealt with': 'Réglé',
   'Nothing harmful was found.': 'Rien de dangereux n’a été trouvé.',
   'Last check: {0}.': 'Dernière vérification : {0}.',
   'Ready for a first check?': 'Prêt pour une première vérification ?',

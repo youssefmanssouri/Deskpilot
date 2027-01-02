@@ -100,6 +100,20 @@ describe('Security page', () => {
     expect(screen.queryByText('Ready for take-off')).toBeNull();
   });
 
+  it('stops warning about a place once its harmful files are dealt with', async () => {
+    const check: NonNullable<SecurityDto['check']> = {
+      kind: 'quick', isRunning: false, wasStopped: false, error: null,
+      places: [{ kind: 'folder', name: 'Downloads', state: 'harmful', harmful: 1 }],
+    };
+    await open({ ...nothing, check, findings: [bad] });
+    expect(screen.getByText('1 harmful file')).toBeTruthy();
+    cleanup();
+    await open({ ...nothing, check });
+    expect(screen.queryByText('1 harmful file')).toBeNull();
+    expect(screen.getByText('Dealt with')).toBeTruthy();
+    expect(screen.getByText('Everything that was found is dealt with.')).toBeTruthy();
+  });
+
   it('names threats in plain words', () => {
     expect(threatKind('Ransom:Win32/Foo')).toBe('Ransomware');
     expect(threatKind('PUADlManager:Win32/Foo')).toBe('Unwanted app');
