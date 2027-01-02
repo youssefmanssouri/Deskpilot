@@ -17,6 +17,16 @@ const LOOK_EVERY: Duration = Duration::from_secs(5);
 /// After sleep the clock jumps ahead. Nobody used the app in between.
 const LONGEST_STEP: Duration = Duration::from_secs(10);
 const SAVE_EVERY: Duration = Duration::from_secs(60);
+/// Programs that are remembered before starting over; a bound for a PC that runs for months.
+const MAX_KNOWN: usize = 2000;
+
+/// Explorer is the desktop, the taskbar and every folder. Shortcuts that open something through it
+/// have other names, so its time belongs to none of them.
+fn is_explorer(program: &str) -> bool {
+    Path::new(program)
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe"))
+}
 
 /// The app in the list that is in front.
 fn find_app(apps: &[DiscoveredApplication], front: &FrontApp) -> Option<String> {
@@ -29,15 +39,42 @@ fn find_app(apps: &[DiscoveredApplication], front: &FrontApp) -> Option<String> 
         has(&|a| a.eq_ignore_ascii_case(aumid)).or_else(|| has(&|a| a.split('!').next() == family))
     });
     packaged
-        .or_else(|| app_of_program(apps, Path::new(&front.program)))
+        .or_else(|| {
+            let is_app = !is_explorer(&front.program);
+            is_app
+                .then(|| app_of_program(apps, Path::new(&front.program)))
+                .flatten()
+        })
         .map(|app| app.id.clone())
+}
+
+/// Finds the app in the list behind a program, and remembers it until the list changes.
+#[derive(Default)]
+pub(super) struct AppFinder {
+    known: HashMap<FrontApp, Option<String>>,
+    generation: u64,
+}
+
+impl AppFinder {
+    pub(super) fn find(&mut self, state: &AppState, program: FrontApp) -> Option<String> {
+        if state.catalog_generation() != self.generation || self.known.len() > MAX_KNOWN {
+            self.generation = state.catalog_generation();
+            self.known.clear();
+        }
+        self.known
+            .entry(program)
+            .or_insert_with_key(|program| {
+                let (_, apps) = state.catalog_snapshot().ok()?;
+                find_app(&apps, program)
+            })
+            .clone()
+    }
 }
 
 /// Runs as long as DeskPilot does, also in the tray.
 pub fn watch_screen_time<R: Runtime>(app: AppHandle<R>) {
     std::thread::spawn(move || {
-        let mut known: HashMap<FrontApp, Option<String>> = HashMap::new();
-        let mut generation = 0;
+        let mut finder = AppFinder::default();
         let mut last_look = Instant::now();
         let mut last_save = Instant::now();
         loop {
@@ -58,17 +95,12 @@ pub fn watch_screen_time<R: Runtime>(app: AppHandle<R>) {
             let Some(front) = platform::app_in_front() else {
                 continue;
             };
-            let state = app.state::<AppState>();
-            if state.catalog_generation() != generation {
-                generation = state.catalog_generation();
-                known.clear();
-            }
-            let id = known.entry(front).or_insert_with_key(|front| {
-                let (_, apps) = state.catalog_snapshot().ok()?;
-                find_app(&apps, front)
-            });
-            if let Some(id) = id {
-                store.add(platform::local_day(), id, step.as_secs_f64().round() as u32);
+            if let Some(id) = finder.find(&app.state::<AppState>(), front) {
+                store.add(
+                    platform::local_day(),
+                    &id,
+                    step.as_secs_f64().round() as u32,
+                );
             }
         }
     });
@@ -119,6 +151,12 @@ mod tests {
             shortcut: None,
             icon_path: None,
         }
+    }
+
+    #[test]
+    fn explorer_is_no_app_in_the_list() {
+        assert!(is_explorer(r"C:\Windows\Explorer.EXE"));
+        assert!(!is_explorer(r"C:\Program Files\7-Zip\7zFM.exe"));
     }
 
     #[test]

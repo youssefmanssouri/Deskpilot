@@ -4,9 +4,12 @@ use std::sync::{Mutex, PoisonError};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{
-    ToastActivatedEventArgs, ToastNotification, ToastNotificationManager,
+    NotificationSetting, ToastActivatedEventArgs, ToastNotification, ToastNotificationManager,
 };
 use windows::core::{HSTRING, IInspectable, Interface};
+#[cfg(debug_assertions)]
+use windows_sys::Win32::UI::Shell::QUNS_QUIET_TIME;
+use windows_sys::Win32::UI::Shell::{QUNS_ACCEPTS_NOTIFICATIONS, SHQueryUserNotificationState};
 
 /// What a click anywhere but on a button answers.
 pub const OPENED: &str = "open";
@@ -22,8 +25,9 @@ pub struct Notification {
     pub text: String,
     /// Text of the button, and what it answers when it is pressed.
     pub button: (String, &'static str),
-    /// Text of the button that only closes the notification.
+    /// Text of the second button. It only closes the notification, unless it has an answer.
     pub later: String,
+    pub later_answer: Option<&'static str>,
 }
 
 fn escape(text: &str) -> String {
@@ -41,12 +45,16 @@ fn escape(text: &str) -> String {
 }
 
 fn to_xml(notification: &Notification) -> String {
+    let (later_answer, later_type) = match notification.later_answer {
+        Some(answer) => (answer, "foreground"),
+        None => ("dismiss", "system"),
+    };
     format!(
         concat!(
             r#"<toast launch="{}"><visual><binding template="ToastGeneric">"#,
             "<text>{}</text><text>{}</text></binding></visual><actions>",
             r#"<action content="{}" arguments="{}" activationType="foreground"/>"#,
-            r#"<action content="{}" arguments="dismiss" activationType="system"/>"#,
+            r#"<action content="{}" arguments="{}" activationType="{}"/>"#,
             r#"</actions><audio silent="true"/></toast>"#
         ),
         OPENED,
@@ -55,6 +63,8 @@ fn to_xml(notification: &Notification) -> String {
         escape(&notification.button.0),
         escape(notification.button.1),
         escape(&notification.later),
+        escape(later_answer),
+        later_type,
     )
 }
 
@@ -89,7 +99,57 @@ pub fn show_notification(
         shown.push((notification.tag.to_string(), toast));
         Ok(())
     };
-    show().map_err(|e| format!("{:#010x}", e.code().0))
+    let shown = show().map_err(|e| format!("{:#010x}", e.code().0));
+    #[cfg(debug_assertions)]
+    test_log(&format!("notification {}: {shown:?}", notification.tag));
+    shown
+}
+
+/// Takes a notification of DeskPilot off the screen when what it says is no longer true.
+pub fn hide_notification(app_id: &str, tag: &str) {
+    let toasts: Vec<_> = {
+        let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        shown.extract_if(.., |(shown, _)| shown == tag).collect()
+    };
+    for (_, toast) in toasts {
+        // An error means it is already gone.
+        let _ = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))
+            .and_then(|notifier| notifier.Hide(&toast));
+    }
+}
+
+/// Writes down what the test of the real app needs to know. Not in a released version.
+#[cfg(debug_assertions)]
+pub fn test_log(line: &str) {
+    use std::io::Write;
+    let Ok(path) = std::env::var("DESKPILOT_TEST_LOG") else {
+        return;
+    };
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path);
+    let _ = file.and_then(|mut file| writeln!(file, "{line}"));
+}
+
+/// True when a notification would appear on the screen now: the user allows DeskPilot's, and no
+/// game, presentation or quiet time holds them back. False when Windows doesn't say.
+pub fn can_notify_now(app_id: &str) -> bool {
+    let is_allowed = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))
+        .and_then(|notifier| notifier.Setting())
+        .is_ok_and(|setting| setting == NotificationSetting::Enabled);
+    let mut state = 0;
+    // SAFETY: a read-only question with a valid output.
+    let is_known = unsafe { SHQueryUserNotificationState(&mut state) } >= 0;
+    #[cfg(debug_assertions)]
+    {
+        test_log(&format!("may notify: {is_allowed}; state: {state}"));
+        // A new Windows user, as on the test machine, has a quiet first hour.
+        if state == QUNS_QUIET_TIME && std::env::var("DESKPILOT_TEST_SPEED").is_ok() {
+            return is_allowed;
+        }
+    }
+    is_allowed && is_known && state == QUNS_ACCEPTS_NOTIFICATIONS
 }
 
 #[cfg(test)]
@@ -103,6 +163,7 @@ mod tests {
             text: "One \"two\"\nthree".to_string(),
             button: ("See updates".to_string(), "see"),
             later: "Later".to_string(),
+            later_answer: None,
         }
     }
 
@@ -111,6 +172,16 @@ mod tests {
         let xml = to_xml(&example());
         assert!(xml.contains("<text>Tom &amp; Jerry&apos;s &lt;app&gt;</text>"));
         assert!(xml.contains("<text>One &quot;two&quot;three</text>"));
+    }
+
+    #[test]
+    fn the_second_button_can_answer_too() {
+        assert!(to_xml(&example()).contains(r#"arguments="dismiss" activationType="system""#));
+        let asks = Notification {
+            later_answer: Some("keep"),
+            ..example()
+        };
+        assert!(to_xml(&asks).contains(r#"arguments="keep" activationType="foreground""#));
     }
 
     #[test]

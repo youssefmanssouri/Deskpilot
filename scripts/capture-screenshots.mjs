@@ -464,6 +464,10 @@ const notifications = () => powershell(`[Console]::OutputEncoding = [Text.Encodi
   $manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
   foreach ($toast in $manager::History.GetHistory('com.deskpilot.app')) { "$($toast.Tag): $(([xml]$toast.Content.GetXml()).toast.visual.InnerText)" }`).trim();
 
+/** Takes them off the screen too. Windows shows one at a time, so an old one hides the next. */
+const clearNotifications = () => powershell(`$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+  $manager::History.Clear('com.deskpilot.app')`);
+
 /** Sizes, screen time, the notification about app updates, and the Uninstall button. */
 async function checkV14(main) {
   const { call, expect, windowNamed } = toolsFor(main);
@@ -545,6 +549,185 @@ async function checkV14(main) {
   const pressed = pressButton('7-Zip .*Uninstall', 'Cancel');
   await main.getByText(`${zip.displayName} is still installed.`).waitFor({ state: 'attached', timeout: 20_000 });
   expect(existsSync(program) && (await row(zip.displayName).count()) === 1, 'cancelling the uninstaller changes nothing, and DeskPilot says so', pressed);
+}
+
+/** The virus check, the storage reminder, closing unused apps and battery use. */
+async function checkV15(main) {
+  const { call, expect, windowNamed } = toolsFor(main);
+  const problems = [];
+  const part = async (name, run) => {
+    try {
+      await run();
+    } catch (err) {
+      problems.push(`${name}: ${err.message}`);
+      console.error(`${name}: ${err.message}`);
+      photographScreen(`failed_v15_${name}.png`);
+    }
+  };
+  // Someone is at the PC: nobody is warned about closing apps while the user is away.
+  const settle = async (what, seconds, test) => {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
+      pressShortcut('0x10');
+      const found = await test();
+      if (found) return found;
+      await sleep(1000);
+    }
+    throw new Error(`CHECK FAILED: timed out waiting for ${what}; notifications: ${notifications() || '(none)'}`);
+  };
+  const toast = (tag, seconds) => settle(`the notification "${tag}"`, seconds, () => notifications().split(/\r?\n/).find((n) => n.startsWith(`${tag}:`)));
+  const pageIs = (title) => settle(`the page ${title}`, 15, async () => (await main.locator('h1').first().textContent()) === title);
+  await prepare(main, 'light');
+  const { value: apps } = await call('list_applications');
+  const appNamed = (pattern) => {
+    const app = apps.find((a) => pattern.test(a.displayName) && a.availability === 'Available');
+    expect(app, `this machine has ${pattern}`, apps.map((a) => a.displayName));
+    return app;
+  };
+  // Another app in front, as a user has it.
+  const inFront = async () => {
+    await call('launch_application', { applicationId: appNamed(/^7-Zip/).id });
+    await call('switch_to_window', { windowId: (await windowNamed(/7-Zip|\\$/)).id });
+  };
+  await inFront();
+  // What is counted from here on is about the busy app below.
+  await call('set_battery_use', { enabled: false });
+
+  await part('security', async () => {
+    const bad = join(downloads, 'free-game.exe');
+    // The harmless file every virus scanner reports, in parts, so this script is not reported.
+    writeFileSync(bad, ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD', '-ANTIVIRUS-TEST-FILE!$H+H*'].join(''));
+    console.log('harmful file:', await toast('harmful-file', 180));
+    photographScreen('real_v15_harmful_notification.png');
+    clickFromCorner(283, 84); // "See the file"
+    await pageIs('Security');
+    await main.getByText('free-game.exe').waitFor({ timeout: 10_000 });
+    console.log('check passed: a harmful download is found and its notification opens Security');
+    await main.getByRole('button', { name: 'Quick check' }).click();
+    await main.getByText(/places checked/).waitFor({ timeout: 10_000 });
+    await sleep(1500);
+    await shot(main, 'real_v15_security_running.png');
+    await settle('the quick check to finish', 240, async () => !(await call('get_security')).value.check.isRunning);
+    const { check, findings } = (await call('get_security')).value;
+    expect(!check.error && check.places.every((p) => p.state !== 'waiting'), 'the quick check looks at every place', check);
+    // Microsoft Defender also reports a program of GitHub's own runner.
+    for (const other of findings.filter((f) => f.name !== 'free-game.exe')) {
+      console.log('also reported on this machine:', other.name, other.threat);
+      await call('ignore_harmful_file', { id: other.id });
+    }
+    const mine = findings.filter((f) => f.name === 'free-game.exe');
+    expect(check.places.find((p) => p.name === 'Downloads')?.harmful === 1 && mine.length === 1, 'and finds the harmful file once', { check, findings });
+    await sleep(700);
+    await shot(main, 'real_v15_security.png');
+    await main.getByRole('button', { name: 'Remove', exact: true }).click();
+    const question = main.getByRole('dialog', { name: 'Remove free-game.exe?' });
+    await sleep(400);
+    await shot(main, 'real_v15_remove.png');
+    expect(existsSync(bad), 'nothing is removed before the user says so', bad);
+    await question.getByRole('button', { name: 'Remove', exact: true }).click();
+    await main.getByText('free-game.exe is removed.').waitFor({ timeout: 30_000 });
+    expect(!existsSync(bad), 'the harmful file is gone', bad);
+    await sleep(400);
+    await shot(main, 'real_v15_security_clean.png');
+    // The other file it reports here would put its own notification over the next one.
+    await call('set_check_downloads', { enabled: false });
+    clearNotifications();
+    await sleep(3000);
+  });
+
+  await part('storage', async () => {
+    // A 20 GB drive that is almost full. Neither takes space on the real drive.
+    const disk = join(process.env.RUNNER_TEMP ?? process.env.TEMP, 'deskpilot-test.vhd');
+    const script = join(process.env.TEMP, 'deskpilot-disk.txt');
+    const diskpart = (lines) => {
+      writeFileSync(script, lines.join('\r\n'));
+      execFileSync('diskpart', ['/s', script], { stdio: 'ignore' });
+    };
+    diskpart([`create vdisk file="${disk}" maximum=20480 type=expandable`, 'attach vdisk', 'create partition primary', 'format fs=ntfs quick label=Games', 'assign letter=T']);
+    try {
+      execFileSync('fsutil', ['file', 'createnew', 'T:\\big.bin', String(19 * 1024 ** 3)], { stdio: 'ignore' });
+      await call('set_storage_alert_percent', { percent: 10 });
+      await call('set_storage_alerts', { enabled: true });
+      const text = await toast('storage', 90);
+      expect(/Drive T: is almost full/.test(text), 'the reminder names the full drive', text);
+      photographScreen('real_v15_storage_notification.png');
+      clickFromCorner(283, 84); // "Free up space"
+      await pageIs('Files');
+      console.log('check passed: "Free up space" opens the Files page');
+    } finally {
+      diskpart([`select vdisk file="${disk}"`, 'detach vdisk']);
+    }
+  });
+
+  // One app works hard while the others are left alone.
+  const busy = spawn('powershell', ['-NoProfile', '-Command', 'while ($true) {}'], { stdio: 'ignore' });
+  try {
+    await call('set_battery_use', { enabled: true });
+    await part('unused', async () => {
+      const notepad = appNamed(/^Notepad$/);
+      const zip = appNamed(/^7-Zip/);
+      // Opened by earlier checks. Without this it gets a warning of its own.
+      const chrome = apps.find((a) => a.displayName === 'Google Chrome');
+      if (chrome) await call('set_app_kept_open', { applicationId: chrome.id, kept: true });
+      await call('launch_application', { applicationId: zip.id });
+      await windowNamed(/7-Zip|\\$/);
+      await call('launch_application', { applicationId: notepad.id });
+      await windowNamed(/Notepad/);
+      const titles = async () => (await call('list_open_windows')).value.map((w) => `${w.title} (${w.appName})`);
+      const isOpen = async (pattern) => (await titles()).some((t) => pattern.test(t));
+      await call('set_app_kept_open', { applicationId: zip.id, kept: true });
+      await call('set_auto_close_hours', { hours: 2 });
+      await call('set_auto_close', { enabled: true });
+      await main.getByRole('button', { name: 'Settings', exact: true }).click();
+      await main.locator('#settings-auto-close').evaluate((el) => el.closest('section').scrollIntoView({ block: 'start' }));
+      await sleep(800);
+      await shot(main, 'real_v15_settings.png');
+      await inFront(); // Notepad is the one nobody uses.
+      const first = await toast('close-apps', 240);
+      expect(/Notepad/.test(first) && !/7-Zip/.test(first), 'it says which app it closes, and leaves out the one to keep', first);
+      photographScreen('real_v15_close_notification.png');
+      clickFromCorner(115, 84); // "Keep it open"
+      await settle('the notification to go', 15, () => !notifications().includes('close-apps:'));
+      await sleep(70_000); // Longer than the 10 minutes, which pass in 10 seconds here.
+      expect(await isOpen(/Notepad/), '"Keep it open" keeps it open', await titles());
+      console.log('asked again:', await toast('close-apps', 240));
+      await settle('Notepad to be closed', 100, async () => !(await isOpen(/Notepad/)));
+      expect(await isOpen(/7-Zip|\\ \(/), 'an unused app is closed, and the one to keep stays open', await titles());
+      await settle('the message about a closed app to go', 30, () => !notifications().includes('close-apps:'));
+      console.log('check passed: the message about a closed app goes by itself');
+      await call('set_auto_close', { enabled: false });
+    });
+    await call('set_auto_close', { enabled: false });
+    await part('battery', async () => {
+      await call('set_battery_alerts', { enabled: true });
+      const text = await toast('battery', 240);
+      expect(/PowerShell drains the battery/.test(text), 'the notification names the app that drains the battery', text);
+      photographScreen('real_v15_battery_notification.png');
+      clickFromCorner(283, 84); // "See battery use"
+      await pageIs('Battery');
+      await sleep(1200);
+      await shot(main, 'real_v15_battery.png');
+      const use = (await call('get_battery_use')).value;
+      const sum = use.apps.reduce((all, a) => all + a.used[6], 0);
+      const shell = use.apps.find((a) => /PowerShell/.test(a.name ?? ''))?.used[6] ?? 0;
+      expect(shell > sum / 2, 'the busy app is first', use.apps);
+      await prepare(main, 'dark');
+      await main.getByRole('button', { name: 'Settings', exact: true }).click();
+      await main.getByRole('radio', { name: 'Français' }).click();
+      await main.getByRole('button', { name: 'Batterie', exact: true }).click();
+      await main.getByText('Qui consomme le plus').waitFor({ timeout: 10_000 });
+      await sleep(800);
+      await shot(main, 'real_v15_battery_fr.png');
+      await main.getByRole('button', { name: 'Sécurité', exact: true }).click();
+      await sleep(800);
+      await shot(main, 'real_v15_security_fr.png');
+      await main.getByRole('button', { name: 'Paramètres', exact: true }).click();
+      await main.getByRole('radio', { name: 'English' }).click();
+    });
+  } finally {
+    busy.kill();
+    if (existsSync(testLog)) console.log(`the app saw:\n${readFileSync(testLog, 'utf8')}`);
+  }
+  if (problems.length) throw new Error(`CHECK FAILED: v0.15: ${problems.join(' | ')}`);
 }
 
 /** Uses saved text, workspaces, notes, timers, window layouts and the other quick tools for real. */
@@ -1137,11 +1320,21 @@ powershell(`New-Item 'HKCU:\\Software\\Classes\\AppUserModelId\\com.deskpilot.ap
 // Start DeskPilot as a standard user, like a normal double-click, so the administrator
 // banner does not appear just because the CI runner is elevated. `runas /trustlevel`
 // keeps the caller's environment, which carries the WebView2 debugging flag.
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` };
+const testLog = join(process.env.RUNNER_TEMP ?? process.env.TEMP, 'deskpilot-test.log');
+// Off on a server. Without it nobody knows which app plays sound, so none is closed.
+powershell('Start-Service AudioEndpointBuilder, Audiosrv');
+const env = {
+  ...process.env,
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+  // For checkV15: a minute counts as an hour without use, and a battery that loses 150 % an hour.
+  DESKPILOT_TEST_SPEED: '60',
+  DESKPILOT_TEST_BATTERY: '150',
+  DESKPILOT_TEST_LOG: testLog,
+};
 let child = spawn('runas', ['/trustlevel:0x20000', exe], { env, stdio: 'inherit' });
 
 let browser;
-try {
+run: try {
   try {
     await waitForDebugger();
     console.log('started with standard-user rights (runas /trustlevel:0x20000)');
@@ -1177,6 +1370,9 @@ try {
     setAnimations(true);
     // Its notification is tested later, in checkV14.
     await call('set_app_update_alerts', { enabled: false });
+    // These are tested in checkV15.
+    await call('set_battery_alerts', { enabled: false });
+    await call('set_storage_alerts', { enabled: false });
   }
   await prepare(main, 'light');
   // GitHub's Windows runners have UAC turned off, so every process is elevated even when
@@ -1197,6 +1393,15 @@ try {
     }
     await shot(main, 'failed_start.png').catch(() => {});
     throw err;
+  }
+  if (process.env.CAPTURE_ONLY === 'v15') {
+    await appsButton.click();
+    await main.locator('[data-testid^="app-card-"]').first().waitFor({ timeout: 60_000 });
+    await checkV15(main).catch((err) => {
+      checksFailed = true;
+      console.error(err.message);
+    });
+    break run;
   }
   try {
     await checkTakenShortcut(main);
@@ -1461,6 +1666,11 @@ try {
   }
 
   await checkV14(main).catch((err) => {
+    checksFailed = true;
+    console.error(err.message);
+  });
+
+  await checkV15(main).catch((err) => {
     checksFailed = true;
     console.error(err.message);
   });

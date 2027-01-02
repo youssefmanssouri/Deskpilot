@@ -43,6 +43,14 @@ const base: SettingsDto = {
   screenTime: true,
   updateAlerts: true,
   appUpdateAlerts: true,
+  storageAlerts: true,
+  storageAlertPercent: 10,
+  batteryUse: true,
+  batteryAlerts: true,
+  checkDownloads: true,
+  autoClose: false,
+  autoCloseHours: 4,
+  keptOpen: [],
   tourDone: true,
 };
 

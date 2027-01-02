@@ -1,8 +1,10 @@
 pub mod app_windows;
+pub mod app_work;
 pub mod application_discovery;
 pub mod autostart;
 pub mod clipboard;
 mod com;
+pub mod defender;
 pub mod elevation;
 pub mod file_preview;
 pub mod front_app;
@@ -25,6 +27,9 @@ pub mod window_layout;
 pub mod winget;
 
 pub use app_windows::{OpenWindow, bring_to_front, list_open_windows, switch_to_window};
+pub use app_work::{
+    ask_to_close, battery_charge, is_full_screen, process_work, processes_with_sound,
+};
 pub use application_discovery::{RawDiscoveredEntry, WindowsApplicationScanner};
 pub use autostart::{
     WindowsRunKeyStore, disable_start_with_windows, enable_start_with_windows,
@@ -34,9 +39,10 @@ pub use clipboard::{
     ClipboardWatcher, CopiedItem, foreground_window, paste_into, read_clipboard_text,
     write_clipboard, write_file, write_picture, write_private_text,
 };
+pub use defender::{ScanAnswer, is_live_protection_on, quarantine, removable_drives, scan};
 pub use elevation::is_process_elevated;
 pub use file_preview::{is_online_only, pdf_first_page, pdf_pages, thumbnail};
-pub use front_app::{FrontApp, app_in_front, is_user_away};
+pub use front_app::{FrontApp, app_in_front, app_of_process, is_user_away};
 pub use icon_extractor::extract_icon_rgba;
 pub use installed_apps::{
     OpenUninstaller, folder_size, is_in_windows_folder, package_folder, read_installed_entries,
@@ -44,7 +50,9 @@ pub use installed_apps::{
 };
 pub use local_time::{add_local_days, local_day};
 pub use music::{Music, MusicAction, control_music, current_music, music_picture};
-pub use notifications::{Notification, show_notification};
+#[cfg(debug_assertions)]
+pub use notifications::test_log;
+pub use notifications::{Notification, can_notify_now, hide_notification, show_notification};
 pub use os_version::windows_is_french;
 pub use packaged_apps::{
     activate_packaged_app, enumerate_packaged_apps, extract_packaged_icon_rgba,

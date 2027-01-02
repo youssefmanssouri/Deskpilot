@@ -15,6 +15,7 @@ import {
 } from './lib/tauriEnv';
 import { applyAppearance } from './lib/appearance';
 import { useAppUpdates, watchAppUpdates } from './lib/appUpdates';
+import { useSecurity, watchSecurity } from './lib/security';
 import { installUpdate, startUpdateChecks } from './lib/updates';
 import { ShortcutNotice } from './components/ShortcutNotice';
 import { UpdateCard } from './components/UpdateCard';
@@ -76,6 +77,16 @@ export function getHeaderInfo(
         title: t('System'),
         subtitle: t('Processor, memory, drives and uptime.'),
       };
+    case 'security':
+      return {
+        title: t('Security'),
+        subtitle: t('Checks your files for viruses with Microsoft Defender.'),
+      };
+    case 'battery':
+      return {
+        title: t('Battery'),
+        subtitle: t('Which apps use your battery the most.'),
+      };
     case 'applications':
     default:
       return {
@@ -125,7 +136,7 @@ function AppContent() {
   // The quick launcher asks the main window to show a view or a specific app.
   useEffect(() => {
     return onTauriEvent<NavigateRequestDto>(NAVIGATE_EVENT, (req) => {
-      const views: CatalogView[] = ['home', 'applications', 'files', 'processes', 'system', 'settings'];
+      const views: CatalogView[] = ['home', 'applications', 'files', 'processes', 'system', 'security', 'battery', 'settings'];
       if (!views.includes(req.view)) return;
       setActiveView(req.view);
       if (req.applicationId) {
@@ -136,11 +147,21 @@ function AppContent() {
 
   // Newer versions of other apps, for the number in the sidebar.
   const appUpdateCount = useAppUpdates().updates.length;
+  const harmfulCount = useSecurity()?.findings.length ?? 0;
+  // Only on a PC with a battery.
+  const [hasBattery, setHasBattery] = useState(false);
+  useEffect(() => {
+    deskpilotApi
+      .getBatteryUse()
+      .then((use) => setHasBattery(Boolean(use?.battery)))
+      .catch(() => {});
+  }, []);
   const [updatesRequest, setUpdatesRequest] = useState(0);
   useEffect(() => {
     if (!isTauriRuntime()) return;
     const stops = [
       watchAppUpdates(),
+      watchSecurity(),
       // The buttons of the Windows notifications.
       onTauriEvent(SHOW_APP_UPDATES_EVENT, () => setUpdatesRequest((n) => n + 1)),
       onTauriEvent(UPDATE_NOW_EVENT, () => void installUpdate()),
@@ -405,6 +426,62 @@ function AppContent() {
               </svg>
               <span className="app-nav-label">{t('System')}</span>
             </button>
+
+            <button
+              type="button"
+              className={`app-nav-button ${activeView === 'security' ? 'active' : ''}`}
+              onClick={() => setActiveView('security')}
+              aria-current={activeView === 'security' ? 'page' : undefined}
+              aria-label={t('Security')}
+            >
+              <svg
+                className="app-nav-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+              <span className="app-nav-label">{t('Security')}</span>
+              {harmfulCount > 0 && (
+                <span
+                  className="app-nav-count app-nav-alert"
+                  title={harmfulCount === 1 ? t('1 harmful file') : t('{0} harmful files', harmfulCount)}
+                >
+                  {harmfulCount}
+                </span>
+              )}
+            </button>
+
+            {hasBattery && (
+              <button
+                type="button"
+                className={`app-nav-button ${activeView === 'battery' ? 'active' : ''}`}
+                onClick={() => setActiveView('battery')}
+                aria-current={activeView === 'battery' ? 'page' : undefined}
+                aria-label={t('Battery')}
+              >
+                <svg
+                  className="app-nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="7" width="17" height="10" rx="2.5" />
+                  <path d="M22 11v2M6 10v4M10 10v4" />
+                </svg>
+                <span className="app-nav-label">{t('Battery')}</span>
+              </button>
+            )}
           </nav>
         </div>
 

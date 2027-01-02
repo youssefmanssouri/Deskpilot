@@ -11,6 +11,7 @@ import { setSkyPreference, SKIES, useSkyPreference, type SkyPreference } from '.
 import { checkForUpdate, useUpdates } from '../lib/updates';
 import { openReleasePage, UpdateButton, updateSize } from './UpdateCard';
 import { LauncherToolsCard } from './LauncherToolsCard';
+import { AutoCloseCard, RemindersCard } from './CareCards';
 import { SavedTextCard, WebsitesCard, WorkspacesCard } from './LauncherItemCards';
 import { setPipEnabled, usePipEnabled } from './pipRules';
 import './SettingsView.css';
@@ -369,6 +370,9 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
           </p>
         )}
       </section>
+
+      <AutoCloseCard settings={settings} onChange={setSettings} />
+      <RemindersCard settings={settings} onChange={setSettings} />
 
       {/* Appearance */}
       <section className="settings-card" aria-labelledby="settings-appearance">
@@ -766,6 +770,29 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
                 'privacy',
                 () => deskpilotApi.setScreenTime(!settings.screenTime),
                 settings.screenTime ? t('Screen time is off and what was counted is deleted.') : undefined
+              )}
+          />
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-label" id="settings-battery-use-label">
+              {t('Battery use per app')}
+            </span>
+            <span className="settings-row-help">
+              {t('Counts how much each app uses while the PC runs on battery, for the last 7 days. It stays on this PC. Turning this off also deletes it.')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="settings-switch"
+            aria-checked={settings.batteryUse}
+            aria-labelledby="settings-battery-use-label"
+            disabled={busy === 'privacy'}
+            onClick={() => void run(
+                'privacy',
+                () => deskpilotApi.setBatteryUse(!settings.batteryUse),
+                settings.batteryUse ? t('Battery use is off and what was counted is deleted.') : undefined
               )}
           />
         </div>

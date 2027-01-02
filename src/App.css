@@ -538,6 +538,13 @@ h1, h2, h3, h4,
   color: var(--dp-accent-primary);
 }
 
+/* A harmful file is there. */
+.app-nav-count.app-nav-alert,
+.app-nav-button.active .app-nav-count.app-nav-alert {
+  background-color: #dc2626;
+  color: #fff;
+}
+
 /* Sidebar Bottom Section */
 .app-sidebar-bottom {
   padding: var(--dp-space-3);

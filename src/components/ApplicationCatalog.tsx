@@ -5,12 +5,15 @@ import {
   type ApplicationDto,
   type DiscoveryResultDto,
   type LaunchHistoryEntryDto,
+  type NavigableView,
   IpcError,
 } from '../lib/ipc';
 import { ApplicationCard } from './ApplicationCard';
 import { ApplicationInspector } from './ApplicationInspector';
 import { HomeView, pushRecentEntry } from './HomeView';
+import { BatteryView } from './BatteryView';
 import { FilesView } from './FilesView';
+import { SecurityView } from './SecurityView';
 import { SettingsView } from './SettingsView';
 import { ProcessMonitor, type ProcessFocus } from './ProcessMonitor';
 import { SystemMonitor } from './SystemMonitor';
@@ -22,7 +25,7 @@ import { canLaunch } from './launchPolicy';
 import './ApplicationCatalog.css';
 import { t, translateMessage } from '../lib/i18n';
 
-export type CatalogView = 'home' | 'applications' | 'files' | 'processes' | 'system' | 'settings';
+export type CatalogView = NavigableView;
 
 export type SourceFilterId = 'all' | 'hklm-64' | 'hklm-32' | 'hkcu' | 'start-menu';
 
@@ -602,6 +605,10 @@ export function ApplicationCatalog({
           }}
           onClearHistory={clearHistory}
         />
+      ) : activeView === 'security' ? (
+        <SecurityView />
+      ) : activeView === 'battery' ? (
+        <BatteryView />
       ) : activeView === 'system' ? (
         <div id="panel-system" role="region" aria-label={t('System')}>
           <SystemMonitor />

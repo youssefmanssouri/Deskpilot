@@ -95,6 +95,24 @@ describe('OpeningScene', () => {
     expect(stage()).toBeUndefined();
   });
 
+  it('plays when Windows shows the window a moment late, but not when it comes from the tray later', () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const show = () => {
+      hidden.mockReturnValue(false);
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    };
+    open();
+    act(() => void vi.advanceTimersByTime(2000));
+    show();
+    expect(scene()).not.toBeNull();
+    cleanup();
+    hidden.mockReturnValue(true);
+    open();
+    act(() => void vi.advanceTimersByTime(60_000));
+    show();
+    expect(scene()).toBeNull();
+  });
+
   it('shows the logo without Pip when Pip is turned off', () => {
     setPipEnabled(false);
     open();

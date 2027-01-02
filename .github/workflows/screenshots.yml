@@ -7,6 +7,10 @@ name: Real screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only the newest checks: v15'
+        default: ''
   pull_request:
     paths:
       - '.github/workflows/screenshots.yml'
@@ -79,6 +83,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Capture screenshots
+        env:
+          CAPTURE_ONLY: ${{ inputs.only }}
         run: node scripts/capture-screenshots.mjs "${{ github.workspace }}/target/debug/deskpilot.exe" "${{ github.workspace }}/real-screenshots"
 
       # The artifact store is not reachable from every place that reads these results,

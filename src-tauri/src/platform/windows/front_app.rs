@@ -51,6 +51,14 @@ pub fn app_in_front() -> Option<FrontApp> {
     })
 }
 
+/// The app behind a process, when Windows allows reading it.
+pub fn app_of_process(process_id: u32) -> Option<FrontApp> {
+    Some(FrontApp {
+        program: program_path(process_id)?,
+        aumid: app_id_of(process_id),
+    })
+}
+
 /// Process of the first window inside `window` that belongs to another program.
 fn process_inside(window: HWND, frame: u32) -> Option<u32> {
     unsafe extern "system" fn look(hwnd: HWND, found: LPARAM) -> BOOL {

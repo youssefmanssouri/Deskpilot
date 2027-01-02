@@ -8,6 +8,8 @@ import type {
   AppPreferenceDto,
   AppRemoval,
   AppUpdatesDto,
+  BatteryUseDto,
+  SecurityDto,
   ScreenTimeDto,
   AppStatusDto,
   ApplicationDto,
@@ -163,6 +165,83 @@ export const deskpilotApi = {
 
   setAppUpdateAlerts(enabled: boolean): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_app_update_alerts', { enabled });
+  },
+
+  getSecurity(): Promise<SecurityDto> {
+    return invokeSafe<SecurityDto>('get_security');
+  },
+
+  /** Starts a virus check in the background. SECURITY_CHANGED_EVENT tells how it goes. */
+  startCheck(kind: 'quick' | 'whole'): Promise<SecurityDto> {
+    return invokeSafe<SecurityDto>(kind === 'quick' ? 'start_quick_check' : 'start_whole_check');
+  },
+
+  /** Shows Windows' own dialog and checks what the user chose there. */
+  checkChosen(folder: boolean): Promise<SecurityDto> {
+    return invokeSafe<SecurityDto>('check_chosen', { folder });
+  },
+
+  stopCheck(): Promise<SecurityDto> {
+    return invokeSafe<SecurityDto>('stop_check');
+  },
+
+  showHarmfulFile(id: number): Promise<void> {
+    return invokeSafe<void>('show_harmful_file', { id });
+  },
+
+  /** `confirmed` must be true only after the user confirmed it. */
+  removeHarmfulFile(id: number, confirmed: boolean): Promise<SecurityDto> {
+    return invokeSafe<SecurityDto>('remove_harmful_file', { id, confirmed });
+  },
+
+  ignoreHarmfulFile(id: number): Promise<SecurityDto> {
+    return invokeSafe<SecurityDto>('ignore_harmful_file', { id });
+  },
+
+  openWindowsSecurity(): Promise<void> {
+    return invokeSafe<void>('open_windows_security');
+  },
+
+  setCheckDownloads(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_check_downloads', { enabled });
+  },
+
+  getBatteryUse(): Promise<BatteryUseDto> {
+    return invokeSafe<BatteryUseDto>('get_battery_use');
+  },
+
+  /** Asks an app to close, like its own X button. */
+  closeApplication(applicationId: string): Promise<void> {
+    return invokeSafe<void>('close_application', { applicationId });
+  },
+
+  setStorageAlerts(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_storage_alerts', { enabled });
+  },
+
+  setStorageAlertPercent(percent: number): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_storage_alert_percent', { percent });
+  },
+
+  /** Turning it off also deletes what was counted. */
+  setBatteryUse(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_battery_use', { enabled });
+  },
+
+  setBatteryAlerts(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_battery_alerts', { enabled });
+  },
+
+  setAutoClose(enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_auto_close', { enabled });
+  },
+
+  setAutoCloseHours(hours: number): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_auto_close_hours', { hours });
+  },
+
+  setAppKeptOpen(applicationId: string, kept: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_app_kept_open', { applicationId, kept });
   },
 
   setOpeningAnimation(enabled: boolean): Promise<SettingsDto> {

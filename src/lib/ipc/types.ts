@@ -262,7 +262,15 @@ export interface ShortcutStatusDto {
 }
 
 /** Views the main window can be asked to show. Mirrors CatalogView. */
-export type NavigableView = 'home' | 'applications' | 'files' | 'processes' | 'system' | 'settings';
+export type NavigableView =
+  | 'home'
+  | 'applications'
+  | 'files'
+  | 'processes'
+  | 'system'
+  | 'security'
+  | 'battery'
+  | 'settings';
 
 /** Payload of the "deskpilot://navigate" event sent to the main window. */
 export interface NavigateRequestDto {
@@ -341,6 +349,19 @@ export interface SettingsDto {
   /** Windows notifications about a newer DeskPilot, and about updates of other apps. */
   updateAlerts: boolean;
   appUpdateAlerts: boolean;
+  /** Windows notification when a drive has less than this left. */
+  storageAlerts: boolean;
+  storageAlertPercent: number;
+  /** Battery use is counted per app, and a notification tells about one that drains it. */
+  batteryUse: boolean;
+  batteryAlerts: boolean;
+  /** Finished downloads are checked for viruses. */
+  checkDownloads: boolean;
+  /** Apps nobody uses are closed. Off until the user turns it on. */
+  autoClose: boolean;
+  autoCloseHours: number;
+  /** Ids of apps that are never closed. */
+  keptOpen: string[];
   tourDone: boolean;
 }
 
@@ -363,6 +384,60 @@ export interface ScreenTimeDto {
   isEnabled: boolean;
   /** One number per day for the last seven days, today last. */
   apps: { applicationId: string; seconds: number[] }[];
+}
+
+export type CheckKind = 'quick' | 'whole' | 'chosen';
+export type PlaceKind = 'runningApps' | 'folder' | 'installedApps' | 'appData' | 'windows' | 'usb' | 'drive' | 'chosen';
+export type PlaceState = 'waiting' | 'checking' | 'clean' | 'harmful' | 'partly';
+
+export interface CheckPlaceDto {
+  kind: PlaceKind;
+  /** Name of a folder, drive or chosen file. */
+  name: string;
+  state: PlaceState;
+  harmful: number;
+}
+
+export interface FindingDto {
+  id: number;
+  name: string;
+  /** Name of its folder. Never a full path. */
+  folder: string;
+  /** What Microsoft Defender calls it, e.g. "Trojan:Win32/Wacatac.B!ml". */
+  threat: string;
+  /** The harmful part is inside this file, such as an archive. */
+  isInside: boolean;
+}
+
+export interface SecurityDto {
+  check: {
+    kind: CheckKind;
+    places: CheckPlaceDto[];
+    isRunning: boolean;
+    wasStopped: boolean;
+    error: string | null;
+  } | null;
+  findings: FindingDto[];
+  lastCheck: { kind: CheckKind; atMs: number } | null;
+  /** null when Windows doesn't say. */
+  isLiveProtectionOn: boolean | null;
+}
+
+export interface AppBatteryUseDto {
+  /** null for Windows and everything that is not in the app list. */
+  applicationId: string | null;
+  name: string | null;
+  /** Hundredths of a percent of a full battery per day, today last. */
+  used: number[];
+  /** It has a window that can be asked to close. */
+  isOpen: boolean;
+}
+
+export interface BatteryUseDto {
+  isEnabled: boolean;
+  /** null on a PC without a battery. */
+  battery: { percent: number; pluggedIn: boolean; minutesLeft: number | null } | null;
+  apps: AppBatteryUseDto[];
 }
 
 export interface AppUpdateDto {

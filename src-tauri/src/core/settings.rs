@@ -8,9 +8,12 @@
 //! - No Tauri or Windows dependencies, so it is unit-testable on any platform.
 
 use crate::core::ApplicationLauncherService;
+use crate::core::auto_close::{DEFAULT_HOURS, HOURS};
 use crate::core::persistence::write_atomic;
+use crate::core::reminders::{DEFAULT_STORAGE_PERCENT, STORAGE_PERCENTS};
 use crate::core::web_search::SearchEngine;
 use crate::error::DomainError;
+use crate::security::InputGuard;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
@@ -98,6 +101,20 @@ pub struct Settings {
     pub update_alerts: bool,
     /// Look for updates of other apps, and tell about them in a Windows notification.
     pub app_update_alerts: bool,
+    /// Windows notification when a drive has less than this left.
+    pub storage_alerts: bool,
+    pub storage_alert_percent: u8,
+    /// Count which apps use the battery.
+    pub battery_use: bool,
+    /// Windows notification when one app drains the battery.
+    pub battery_alerts: bool,
+    /// Have Microsoft Defender check each finished download.
+    pub check_downloads: bool,
+    /// Close apps nobody uses. Off until the user turns it on.
+    pub auto_close: bool,
+    pub auto_close_hours: u8,
+    /// Ids of apps that are never closed.
+    pub kept_open: Vec<String>,
     /// The welcome tour was seen or skipped.
     pub tour_done: bool,
 }
@@ -124,6 +141,7 @@ pub struct IgnoredProgram {
 }
 
 pub const MAX_IGNORED_PROGRAMS: usize = 200;
+pub const MAX_KEPT_OPEN: usize = 200;
 
 /// Lower-case file name of a program, or `None` when `name` is not a plain `.exe` file name.
 pub fn normalize_program_name(name: &str) -> Option<String> {
@@ -162,6 +180,14 @@ impl Default for Settings {
             screen_time: true,
             update_alerts: true,
             app_update_alerts: true,
+            storage_alerts: true,
+            storage_alert_percent: DEFAULT_STORAGE_PERCENT,
+            battery_use: true,
+            battery_alerts: true,
+            check_downloads: true,
+            auto_close: false,
+            auto_close_hours: DEFAULT_HOURS,
+            kept_open: Vec::new(),
             tour_done: false,
         }
     }
@@ -266,6 +292,42 @@ pub fn settings_from_json(value: &Value) -> Settings {
     }
     if let Some(b) = obj.get("appUpdateAlerts").and_then(Value::as_bool) {
         s.app_update_alerts = b;
+    }
+    if let Some(b) = obj.get("storageAlerts").and_then(Value::as_bool) {
+        s.storage_alerts = b;
+    }
+    if let Some(b) = obj.get("batteryUse").and_then(Value::as_bool) {
+        s.battery_use = b;
+    }
+    if let Some(b) = obj.get("batteryAlerts").and_then(Value::as_bool) {
+        s.battery_alerts = b;
+    }
+    if let Some(b) = obj.get("checkDownloads").and_then(Value::as_bool) {
+        s.check_downloads = b;
+    }
+    if let Some(b) = obj.get("autoClose").and_then(Value::as_bool) {
+        s.auto_close = b;
+    }
+    let choice = |name: &str, choices: &[u8]| {
+        obj.get(name)
+            .and_then(Value::as_u64)
+            .and_then(|n| u8::try_from(n).ok())
+            .filter(|n| choices.contains(n))
+    };
+    if let Some(percent) = choice("storageAlertPercent", &STORAGE_PERCENTS) {
+        s.storage_alert_percent = percent;
+    }
+    if let Some(hours) = choice("autoCloseHours", &HOURS) {
+        s.auto_close_hours = hours;
+    }
+    if let Some(list) = obj.get("keptOpen").and_then(Value::as_array) {
+        s.kept_open = list
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|id| InputGuard::validate_application_id(id).is_ok())
+            .take(MAX_KEPT_OPEN)
+            .map(str::to_string)
+            .collect();
     }
     // People who used DeskPilot before there was a tour already know their way around.
     s.tour_done = obj.get("tourDone").and_then(Value::as_bool).unwrap_or(true);
@@ -939,6 +1001,45 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(read(serde_json::to_value(&off).unwrap()), [false; 4]);
+    }
+
+    #[test]
+    fn nothing_is_closed_until_the_user_turns_it_on() {
+        let read = |value: Value| settings_from_json(&json!({ "version": 1, "settings": value }));
+        let fresh = read(json!({}));
+        assert!(!fresh.auto_close);
+        assert_eq!(
+            (fresh.auto_close_hours, fresh.storage_alert_percent),
+            (4, 10)
+        );
+        assert!(fresh.storage_alerts && fresh.battery_use && fresh.battery_alerts);
+        assert!(fresh.check_downloads && fresh.kept_open.is_empty());
+
+        let app = format!("app_{}", "a".repeat(32));
+        let chosen = Settings {
+            storage_alerts: false,
+            storage_alert_percent: 5,
+            battery_use: false,
+            battery_alerts: false,
+            check_downloads: false,
+            auto_close: true,
+            auto_close_hours: 8,
+            kept_open: vec![app.clone()],
+            tour_done: true,
+            ..Settings::default()
+        };
+        assert_eq!(read(serde_json::to_value(&chosen).unwrap()), chosen);
+
+        let damaged = read(json!({
+            "autoClose": "yes", "autoCloseHours": 0, "storageAlertPercent": 300,
+            "keptOpen": ["C:\\x.exe", 5, app]
+        }));
+        assert!(!damaged.auto_close);
+        assert_eq!(
+            (damaged.auto_close_hours, damaged.storage_alert_percent),
+            (4, 10)
+        );
+        assert_eq!(damaged.kept_open.len(), 1);
     }
 
     #[test]

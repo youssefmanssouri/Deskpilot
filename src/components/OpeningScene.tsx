@@ -1,4 +1,4 @@
-import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isOpeningEnabled } from '../lib/appearance';
 import { usePipEnabled } from './pipRules';
 import './OpeningScene.css';
@@ -7,6 +7,8 @@ import './OpeningScene.css';
 const LONGEST_MS = 4000;
 /** The flight waits for the font and for the app's first busy moments, but never longer than this. */
 const START_WAIT_MS = 900;
+/** Windows can show a new window a moment after its page is ready. Later it was opened from the tray. */
+const SHOWN_LATE_MS = 10_000;
 /** Frames in a row that must come on time before the flight starts. */
 const CALM_FRAMES = 4;
 const CALM_FRAME_MS = 40;
@@ -69,6 +71,22 @@ export function OpeningScene() {
   const [isPlaying, setIsPlaying] = useState(shouldPlayOpening);
   const [flight, setFlight] = useState<Flight | null>(null);
   const lockup = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!document.hidden) return;
+    const shown = () => {
+      if (document.hidden) return;
+      stop();
+      setIsPlaying(shouldPlayOpening());
+    };
+    const stop = () => {
+      clearTimeout(tooLate);
+      document.removeEventListener('visibilitychange', shown);
+    };
+    const tooLate = setTimeout(stop, SHOWN_LATE_MS);
+    document.addEventListener('visibilitychange', shown);
+    return stop;
+  }, []);
 
   useLayoutEffect(() => {
     if (!isPlaying) return;
