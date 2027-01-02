@@ -50,6 +50,8 @@ pub use installed_apps::{
 };
 pub use local_time::{add_local_days, local_day};
 pub use music::{Music, MusicAction, control_music, current_music, music_picture};
+#[cfg(debug_assertions)]
+pub use notifications::test_log;
 pub use notifications::{Notification, can_notify_now, show_notification};
 pub use os_version::windows_is_french;
 pub use packaged_apps::{

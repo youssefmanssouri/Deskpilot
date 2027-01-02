@@ -268,15 +268,12 @@ fn close_unused<R: Runtime>(
     let can_warn = !platform::is_user_away() && platform::can_notify_now(&app.config().identifier);
     let hours = settings.auto_close_hours;
     #[cfg(debug_assertions)]
-    if let Ok(file) = std::env::var("DESKPILOT_TEST_LOG") {
+    {
         let apps: Vec<_> = open.iter().map(|a| (&a.name, a.is_in_use)).collect();
         let has_sound = sound.is_some();
-        let line = format!("can warn: {can_warn}; sound known: {has_sound}; in use: {apps:?}\n");
-        let _ = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(file)
-            .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+        platform::test_log(&format!(
+            "can warn: {can_warn}; sound known: {has_sound}; in use: {apps:?}"
+        ));
     }
     let step =
         app.state::<AutoCloseState>()
@@ -316,6 +313,8 @@ fn count_battery<R: Runtime>(
         store.add(platform::local_day(), &id, used);
     }
     let _ = store.save();
+    #[cfg(debug_assertions)]
+    platform::test_log(&format!("battery work: {by_app:?} of {total}"));
 }
 
 fn remind_about_battery<R: Runtime>(app: &AppHandle<R>, meter: &BatteryMeter) {

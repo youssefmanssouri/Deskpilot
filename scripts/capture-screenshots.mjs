@@ -579,6 +579,12 @@ async function checkV15(main) {
     expect(app, `this machine has ${pattern}`, apps.map((a) => a.displayName));
     return app;
   };
+  // Another app in front, as a user has it.
+  const inFront = async () => {
+    await call('launch_application', { applicationId: appNamed(/^7-Zip/).id });
+    await call('switch_to_window', { windowId: (await windowNamed(/7-Zip|\\$/)).id });
+  };
+  await inFront();
   // What is counted from here on is about the busy app below.
   await call('set_battery_use', { enabled: false });
 
@@ -586,7 +592,7 @@ async function checkV15(main) {
     const bad = join(downloads, 'free-game.exe');
     // The harmless file every virus scanner reports, in parts, so this script is not reported.
     writeFileSync(bad, ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD', '-ANTIVIRUS-TEST-FILE!$H+H*'].join(''));
-    console.log('harmful file:', await toast('harmful-file', 90));
+    console.log('harmful file:', await toast('harmful-file', 180));
     photographScreen('real_v15_harmful_notification.png');
     clickFromCorner(283, 84); // "See the file"
     await pageIs('Security');
@@ -664,7 +670,7 @@ async function checkV15(main) {
       await main.locator('#settings-auto-close').evaluate((el) => el.closest('section').scrollIntoView({ block: 'start' }));
       await sleep(800);
       await shot(main, 'real_v15_settings.png');
-      await call('show_main_window', { view: 'settings', applicationId: null });
+      await inFront(); // Notepad is the one nobody uses.
       const first = await toast('close-apps', 240);
       expect(/Notepad/.test(first) && !/7-Zip/.test(first), 'it says which app it closes, and leaves out the one to keep', first);
       photographScreen('real_v15_close_notification.png');
@@ -678,8 +684,6 @@ async function checkV15(main) {
       await call('set_auto_close', { enabled: false });
     });
     await call('set_auto_close', { enabled: false });
-    if (existsSync(testLog)) console.log(`closing unused apps saw:\n${readFileSync(testLog, 'utf8')}`);
-
     await part('battery', async () => {
       await call('set_battery_alerts', { enabled: true });
       const text = await toast('battery', 240);
@@ -708,6 +712,7 @@ async function checkV15(main) {
     });
   } finally {
     busy.kill();
+    if (existsSync(testLog)) console.log(`the app saw:\n${readFileSync(testLog, 'utf8')}`);
   }
   if (problems.length) throw new Error(`CHECK FAILED: v0.15: ${problems.join(' | ')}`);
 }

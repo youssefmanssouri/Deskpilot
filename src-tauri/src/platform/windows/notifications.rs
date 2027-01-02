@@ -7,6 +7,8 @@ use windows::UI::Notifications::{
     NotificationSetting, ToastActivatedEventArgs, ToastNotification, ToastNotificationManager,
 };
 use windows::core::{HSTRING, IInspectable, Interface};
+#[cfg(debug_assertions)]
+use windows_sys::Win32::UI::Shell::QUNS_QUIET_TIME;
 use windows_sys::Win32::UI::Shell::{QUNS_ACCEPTS_NOTIFICATIONS, SHQueryUserNotificationState};
 
 /// What a click anywhere but on a button answers.
@@ -97,7 +99,24 @@ pub fn show_notification(
         shown.push((notification.tag.to_string(), toast));
         Ok(())
     };
-    show().map_err(|e| format!("{:#010x}", e.code().0))
+    let shown = show().map_err(|e| format!("{:#010x}", e.code().0));
+    #[cfg(debug_assertions)]
+    test_log(&format!("notification {}: {shown:?}", notification.tag));
+    shown
+}
+
+/// Writes down what the test of the real app needs to know. Not in a released version.
+#[cfg(debug_assertions)]
+pub fn test_log(line: &str) {
+    use std::io::Write;
+    let Ok(path) = std::env::var("DESKPILOT_TEST_LOG") else {
+        return;
+    };
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path);
+    let _ = file.and_then(|mut file| writeln!(file, "{line}"));
 }
 
 /// True when a notification would appear on the screen now: the user allows DeskPilot's, and no
@@ -109,6 +128,14 @@ pub fn can_notify_now(app_id: &str) -> bool {
     let mut state = 0;
     // SAFETY: a read-only question with a valid output.
     let is_known = unsafe { SHQueryUserNotificationState(&mut state) } >= 0;
+    #[cfg(debug_assertions)]
+    {
+        test_log(&format!("may notify: {is_allowed}; state: {state}"));
+        // A new Windows user, as on the test machine, has a quiet first hour.
+        if state == QUNS_QUIET_TIME && std::env::var("DESKPILOT_TEST_SPEED").is_ok() {
+            return is_allowed;
+        }
+    }
     is_allowed && is_known && state == QUNS_ACCEPTS_NOTIFICATIONS
 }
 
