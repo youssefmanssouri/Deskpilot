@@ -33,7 +33,8 @@ export function usePipEnabled(): boolean {
       listeners.add(notify);
       return () => listeners.delete(notify);
     },
-    () => enabled
+    () => enabled,
+    () => true
   );
 }
 

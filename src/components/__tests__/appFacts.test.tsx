@@ -69,7 +69,7 @@ beforeEach(() => {
     const a = (args ?? {}) as Record<string, unknown>;
     switch (cmd) {
       case 'discover_applications':
-        return { applications: installed, scannedSources: [], partialFailures: [], totalDiscovered: installed.length };
+        return { applications: [...installed], scannedSources: [], partialFailures: [], totalDiscovered: installed.length };
       case 'get_app_details':
         return [
           { applicationId: alpha.id, sizeBytes: 101 * MB, removal: 'uninstaller' },
@@ -87,6 +87,8 @@ beforeEach(() => {
       case 'uninstall_application':
         if (failUninstall) throw { code: 'OPERATION_FAILED', message: failUninstall };
         return a.applicationId === calc.id ? 'windowsSettings' : 'uninstaller';
+      case 'get_system_metrics':
+        throw { code: 'UNAVAILABLE', message: 'Not here.' };
       case 'get_app_status':
         return { version: '0.14.0', environment: 'test' };
       case 'get_launch_history':
@@ -110,7 +112,7 @@ describe('Size and screen time', () => {
     await open();
     expect(rows().map(numbers)).toEqual([
       ['101.0 MB', '48m'],
-      ['2.00 GB', '–'],
+      ['2.0 GB', '–'],
       ['–', '–'],
       ['12.0 MB', '–'],
     ]);

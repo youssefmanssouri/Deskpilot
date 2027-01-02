@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyAppearance } from '../../lib/appearance';
@@ -76,9 +75,7 @@ describe('OpeningScene', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     open();
     expect(stage()).toBe('playing');
-    const styles = readFileSync('src/App.css', 'utf8');
-    const still = styles.slice(styles.indexOf('@media (prefers-reduced-motion: reduce)'));
-    expect(still.slice(0, still.indexOf('animation-duration'))).not.toMatch(/^\s*\*/m);
+    // That its animations really run then is checked in the real app (capture-screenshots.mjs).
   });
 
   it('is not shown when it is switched off in Settings', () => {
