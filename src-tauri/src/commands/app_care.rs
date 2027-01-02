@@ -29,6 +29,7 @@ const COUNT_EVERY_SECONDS: u64 = 60;
 const LOOK_AT_DRIVES_EVERY: u32 = 10;
 const FREE_UP: &str = "free-up";
 const SEE_BATTERY: &str = "see-battery";
+const CLOSE_TAG: &str = "close-apps";
 const CLOSE_NOW: &str = "close-now";
 const KEEP_OPEN: &str = "keep-open";
 
@@ -202,7 +203,7 @@ fn close_notification(apps: &[AppName], hours: u8, french: bool) -> Notification
         ),
     };
     Notification {
-        tag: "close-apps",
+        tag: CLOSE_TAG,
         title,
         text,
         button: (button.to_string(), CLOSE_NOW),
@@ -425,6 +426,10 @@ pub fn watch_apps<R: Runtime>(app: AppHandle<R>) {
                 before = Some(now);
             } else {
                 before = None;
+            }
+            // Closed, used again or switched off: the message must not stay and hide the next one.
+            if !app.state::<AutoCloseState>().lock().is_warning() {
+                platform::hide_notification(&app.config().identifier, CLOSE_TAG);
             }
             seconds = 0;
         }

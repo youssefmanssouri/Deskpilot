@@ -464,6 +464,10 @@ const notifications = () => powershell(`[Console]::OutputEncoding = [Text.Encodi
   $manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
   foreach ($toast in $manager::History.GetHistory('com.deskpilot.app')) { "$($toast.Tag): $(([xml]$toast.Content.GetXml()).toast.visual.InnerText)" }`).trim();
 
+/** Takes them off the screen too. Windows shows one at a time, so an old one hides the next. */
+const clearNotifications = () => powershell(`$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+  $manager::History.Clear('com.deskpilot.app')`);
+
 /** Sizes, screen time, the notification about app updates, and the Uninstall button. */
 async function checkV14(main) {
   const { call, expect, windowNamed } = toolsFor(main);
@@ -626,6 +630,8 @@ async function checkV15(main) {
     await shot(main, 'real_v15_security_clean.png');
     // The other file it reports here would put its own notification over the next one.
     await call('set_check_downloads', { enabled: false });
+    clearNotifications();
+    await sleep(3000);
   });
 
   await part('storage', async () => {
@@ -659,6 +665,9 @@ async function checkV15(main) {
     await part('unused', async () => {
       const notepad = appNamed(/^Notepad$/);
       const zip = appNamed(/^7-Zip/);
+      // Opened by earlier checks. Without this it gets a warning of its own.
+      const chrome = apps.find((a) => a.displayName === 'Google Chrome');
+      if (chrome) await call('set_app_kept_open', { applicationId: chrome.id, kept: true });
       await call('launch_application', { applicationId: zip.id });
       await windowNamed(/7-Zip|\\$/);
       await call('launch_application', { applicationId: notepad.id });
@@ -683,6 +692,8 @@ async function checkV15(main) {
       console.log('asked again:', await toast('close-apps', 240));
       await settle('Notepad to be closed', 100, async () => !(await isOpen(/Notepad/)));
       expect(await isOpen(/7-Zip|\\ \(/), 'an unused app is closed, and the one to keep stays open', await titles());
+      await settle('the message about a closed app to go', 30, () => !notifications().includes('close-apps:'));
+      console.log('check passed: the message about a closed app goes by itself');
       await call('set_auto_close', { enabled: false });
     });
     await call('set_auto_close', { enabled: false });

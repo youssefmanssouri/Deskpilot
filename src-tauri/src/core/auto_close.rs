@@ -107,6 +107,11 @@ impl AutoClose {
         Step::Warn(self.warnings, due)
     }
 
+    /// The user was told about an app that is still to be closed.
+    pub fn is_warning(&self) -> bool {
+        self.warning.as_ref().is_some_and(|w| !w.apps.is_empty())
+    }
+
     /// "Close now". Empty when that warning is over.
     pub fn close_now(&mut self, number: u32) -> Vec<AppName> {
         self.take(number)
@@ -178,10 +183,12 @@ mod tests {
             Step::Warn(1, vec![name("a")])
         );
         assert_eq!(auto.look(9 * MINUTE, &open, 4, true), Step::Nothing);
+        assert!(auto.is_warning());
         assert_eq!(
             auto.look(MINUTE, &open, 4, true),
             Step::Close(vec![name("a")])
         );
+        assert!(!auto.is_warning());
         // It asked to save and is still there: not again for hours.
         assert_eq!(auto.look(HOUR, &open, 4, true), Step::Nothing);
     }
@@ -206,6 +213,7 @@ mod tests {
         let mut auto = nearly_due();
         auto.look(MINUTE, &open, 4, true);
         auto.touch("a");
+        assert!(!auto.is_warning());
         assert_eq!(auto.look(HOUR, &open, 4, true), Step::Nothing);
 
         let mut auto = nearly_due();
