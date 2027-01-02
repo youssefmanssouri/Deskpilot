@@ -6,12 +6,14 @@
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcessId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetShellWindow, GetWindow, GetWindowLongW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE, SetForegroundWindow,
-    ShowWindowAsync, SwitchToThisWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetForegroundWindow, GetShellWindow, GetWindow,
+    GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST,
+    IsIconic, IsWindowVisible, SW_RESTORE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow,
+    SetWindowPos, ShowWindowAsync, SwitchToThisWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 use windows_sys::core::BOOL;
 
@@ -125,6 +127,42 @@ pub fn switch_to_window(handle: usize, process_id: u32) -> bool {
         }
     }
     true
+}
+
+/// Brings DeskPilot's own window in front after a click on its notification. Windows counts that
+/// click as one on the notification, not on DeskPilot, so it refuses a plain request and then gives
+/// the focus back to the window that had it. Tries for about a second and returns whether it worked.
+pub fn bring_to_front(handle: usize) -> bool {
+    let hwnd = handle as HWND;
+    let mut in_front = 0;
+    for _ in 0..8 {
+        // SAFETY: plain window-manager requests; an invalid handle only makes them fail. The two
+        // threads share their input only for the request in between.
+        unsafe {
+            let front = GetForegroundWindow();
+            if front == hwnd {
+                in_front += 1;
+                if in_front == 3 {
+                    return true;
+                }
+            } else {
+                in_front = 0;
+                let own = GetCurrentThreadId();
+                let other = GetWindowThreadProcessId(front, std::ptr::null_mut());
+                let is_shared = other != 0 && AttachThreadInput(own, other, 1) != 0;
+                // Above the others first, so it can be seen even if it does not get the focus.
+                for place in [HWND_TOPMOST, HWND_NOTOPMOST] {
+                    SetWindowPos(hwnd, place, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+                }
+                SetForegroundWindow(hwnd);
+                if is_shared {
+                    AttachThreadInput(own, other, 0);
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+    false
 }
 
 #[cfg(test)]

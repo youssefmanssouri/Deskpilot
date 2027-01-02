@@ -7,9 +7,10 @@
 //   node scripts/test-update.mjs <output-dir>
 
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import { pressButton } from './press-button.mjs';
 
 const outDir = process.argv[2] ?? 'update-test';
 const PORT = 9223;
@@ -63,6 +64,37 @@ try {
   const shot = async (name) => writeFileSync(join(outDir, name), await page.screenshot());
   await shot('update_ready.png');
 
+  // Uninstall a real app with its own uninstaller, as a user would. This copy has the rights for it.
+  const screen = (name) => powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $p.Save('${join(outDir, name)}')`);
+  const program = join(process.env.ProgramFiles, '7-Zip', '7zFM.exe');
+  expect(existsSync(program), '7-Zip is installed before');
+  await page.getByRole('button', { name: /^Apps( \d+)?$/ }).click();
+  const zip = page.locator('.app-card--row').filter({ has: page.locator('.app-card-title', { hasText: /^7-Zip \d/ }) });
+  await zip.waitFor({ timeout: 90_000 });
+  const name = await zip.locator('.app-card-title').textContent();
+  await zip.click();
+  await page.getByTestId('application-inspector').getByRole('button', { name: /^Uninstall/ }).click({ timeout: 30_000 });
+  await page.getByRole('dialog').getByRole('button', { name: 'Uninstall', exact: true }).click();
+  const gone = page.getByText(`${name} was uninstalled.`);
+  const pressed = [];
+  try {
+    await until('7-Zip to be uninstalled', 45, async () => {
+      if (await gone.count()) return true;
+      const answer = pressButton('7-Zip .*Uninstall', 'Uninstall|Yes|OK|Close');
+      if (answer) pressed.push(answer);
+      return false;
+    });
+  } finally {
+    console.log('uninstaller:', pressed.join('; '));
+    screen('uninstalled_screen.png');
+  }
+  await sleep(1500);
+  expect(!existsSync(program), `${name} is really gone`);
+  expect((await zip.count()) === 0, 'and is not in the list any more');
+  await shot('uninstalled.png');
+
   // The same news as a Windows notification, which is for when another app is in front.
   // (The page can't tell: the debugger makes it believe that it always has the focus.)
   const setWindow = (show) => powershell(`$api = Add-Type -Name Window -Namespace Pilot -PassThru -MemberDefinition '
@@ -79,12 +111,11 @@ try {
     powershell(`$m = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
       foreach ($t in $m::History.GetHistory('com.deskpilot.app')) { ([xml]$t.Content.GetXml()).toast.visual.InnerText }`));
   expect(told.includes(`DeskPilot v${latest} is ready`), 'Windows shows the notification', told);
-  powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-    [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $p.Save('${join(outDir, 'update_notification.png')}')`);
+  screen('update_notification.png');
 
   setWindow(9);
 
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Update now' }).click();
   await page.getByRole('progressbar').waitFor({ timeout: 10_000 });
   await shot('update_progress.png').catch(() => console.log('the update was faster than the picture'));

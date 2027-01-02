@@ -24,7 +24,7 @@ pub mod updater;
 pub mod window_layout;
 pub mod winget;
 
-pub use app_windows::{OpenWindow, list_open_windows, switch_to_window};
+pub use app_windows::{OpenWindow, bring_to_front, list_open_windows, switch_to_window};
 pub use application_discovery::{RawDiscoveredEntry, WindowsApplicationScanner};
 pub use autostart::{
     WindowsRunKeyStore, disable_start_with_windows, enable_start_with_windows,

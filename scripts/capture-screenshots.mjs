@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFil
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
+import { pressButton } from './press-button.mjs';
 
 const [exe, outDir = 'screenshots'] = process.argv.slice(2);
 if (!exe) {
@@ -441,28 +442,13 @@ const photographScreen = (name) => powershell(`${FORMS}
   [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
   $picture.Save('${resolve(outDir, name)}')`);
 
-/** Presses a button in a window of another program, found by the names of both. */
-const pressButton = (windowName, buttons) => powershell(`
-  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-  $ui = [System.Windows.Automation.AutomationElement]
-  $all = [System.Windows.Automation.Condition]::TrueCondition
-  foreach ($window in $ui::RootElement.FindAll('Children', $all)) {
-    if ($window.Current.Name -notmatch '${windowName}') { continue }
-    $parts = @($window.FindAll('Descendants', $all))
-    $text = ($parts | ForEach-Object { $_.Current.Name }) -join ' | '
-    # Never restart the machine that runs this test.
-    $wanted = if ($text -match 'restart|reboot') { 'No|Later|Close' } else { '${buttons}' }
-    # Windows' own buttons, which are small windows of their own. That leaves out the X at the top.
-    $button = $parts | Where-Object { $_.Current.NativeWindowHandle -ne 0 -and $_.Current.IsEnabled -and $_.Current.Name -match "^&?($wanted)$" } | Select-Object -First 1
-    if ($button) {
-      $pressed = "pressed $($button.Current.Name) in $($window.Current.Name)"
-      $api = Add-Type -Name Press -Namespace Win -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);'
-      [void]$api::PostMessage([IntPtr]$button.Current.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)
-      $pressed
-      break
-    }
-    "no button to press in $($window.Current.Name): $text"
-  }`).trim();
+const frontWindow = () => powershell(`
+  $api = Add-Type -Name FrontTitle -Namespace Win -PassThru -MemberDefinition '
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int size);'
+  $text = New-Object System.Text.StringBuilder 300
+  [void]$api::GetWindowText($api::GetForegroundWindow(), $text, 300)
+  "$text"`).trim();
 
 /** A real mouse click, measured from the bottom right corner of the screen. */
 const clickFromCorner = (right, bottom) => powershell(`${FORMS}
@@ -478,7 +464,7 @@ const notifications = () => powershell(`[Console]::OutputEncoding = [Text.Encodi
   $manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
   foreach ($toast in $manager::History.GetHistory('com.deskpilot.app')) { "$($toast.Tag): $(([xml]$toast.Content.GetXml()).toast.visual.InnerText)" }`).trim();
 
-/** Sizes, screen time, the notification about app updates, and really uninstalling an app. */
+/** Sizes, screen time, the notification about app updates, and the Uninstall button. */
 async function checkV14(main) {
   const { call, expect, windowNamed } = toolsFor(main);
   const row = (name) => main.locator('[data-testid^="app-card-"]').filter({ has: main.locator('.app-card-title', { hasText: name }) }).first();
@@ -521,7 +507,10 @@ async function checkV14(main) {
   const chip = main.getByRole('button', { name: /^Updates/ });
   await settle('"See updates" to show the updates', 15, async () => (await chip.count()) === 1 && (await chip.getAttribute('aria-pressed')) === 'true');
   console.log('check passed: "See updates" on the notification shows the updates');
+  await sleep(2500); // Windows may give the focus back to the window that had it.
   photographScreen('real_v14_see_updates_screen.png');
+  const front = frontWindow();
+  expect(front === 'DeskPilot', 'and brings DeskPilot in front', front);
   expect(counted >= 10, 'the time an app is in front is counted', { before, counted });
 
   await sleep(800);
@@ -533,7 +522,7 @@ async function checkV14(main) {
   expect(sizes.filter((s) => /[MG]B$/.test(s)).length >= 5, 'the list shows sizes', sizes.slice(0, 30));
   await shot(main, 'real_v14_apps.png');
 
-  // Uninstall 7-Zip with its own uninstaller, as a user would.
+  // Open 7-Zip's own uninstaller, as a user would.
   powershell('Get-Process 7zFM -ErrorAction SilentlyContinue | Stop-Process');
   await row(zip.displayName).click();
   const details = main.getByTestId('application-inspector');
@@ -551,22 +540,11 @@ async function checkV14(main) {
   await sleep(1500);
   photographScreen('real_v14_uninstaller.png');
   expect(existsSync(program), 'nothing is removed before the user says so in the uninstaller', program);
-  const gone = main.getByText(`${zip.displayName} was uninstalled.`);
-  const pressed = [];
-  try {
-    await settle('7-Zip to be uninstalled', 40, async () => {
-      if (await gone.count()) return true;
-      const answer = pressButton('7-Zip|Windows Installer', 'Uninstall|Yes|OK|Close|Finish');
-      if (answer) pressed.push(answer);
-      return false;
-    });
-  } finally {
-    console.log('uninstaller:', pressed.join('; '));
-    photographScreen('real_v14_uninstalled_screen.png');
-  }
-  expect(!existsSync(program), '7-Zip is really gone', program);
-  expect((await row(zip.displayName).count()) === 0, 'the list has no 7-Zip any more', zip.displayName);
-  await shot(main, 'real_v14_uninstalled.png');
+  // This copy runs with limited rights and the runner asks for no permission, so 7-Zip can't be
+  // removed here. test-update.mjs does that. Here the user changes their mind.
+  const pressed = pressButton('7-Zip .*Uninstall', 'Cancel');
+  await main.getByText(`${zip.displayName} is still installed.`).waitFor({ state: 'attached', timeout: 20_000 });
+  expect(existsSync(program) && (await row(zip.displayName).count()) === 1, 'cancelling the uninstaller changes nothing, and DeskPilot says so', pressed);
 }
 
 /** Uses saved text, workspaces, notes, timers, window layouts and the other quick tools for real. */

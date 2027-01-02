@@ -128,6 +128,13 @@ fn show<R: Runtime>(
     let shown =
         platform::show_notification(&app.config().identifier, notification, move |choice| {
             let _ = tray::show_main_window(&handle);
+            if let Some(Ok(hwnd)) = handle
+                .get_webview_window(MAIN_WINDOW_LABEL)
+                .map(|w| w.hwnd())
+            {
+                let window = hwnd.0 as usize;
+                std::thread::spawn(move || platform::bring_to_front(window));
+            }
             let request = NavigateRequest {
                 view: view.to_string(),
                 application_id: None,
