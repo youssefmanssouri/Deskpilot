@@ -217,7 +217,12 @@ fn tell_about_apps<R: Runtime>(app: &AppHandle<R>) {
         .has_news(&updates, platform::local_day())
     {
         let notification = apps_notification(&updates, is_french(app));
-        show(app, &notification, "applications", Some(SHOW_APP_UPDATES_EVENT));
+        show(
+            app,
+            &notification,
+            "applications",
+            Some(SHOW_APP_UPDATES_EVENT),
+        );
     }
 }
 

@@ -126,7 +126,8 @@ pub fn is_live_protection_on() -> Option<bool> {
             return None;
         }
         let function = GetProcAddress(library, s!("WscGetSecurityProviderHealth"))?;
-        let function = std::mem::transmute::<unsafe extern "system" fn() -> isize, Health>(function);
+        let function =
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, Health>(function);
         function(ANTIVIRUS, &mut health)
     };
     // S_FALSE means that the service behind it doesn't run.

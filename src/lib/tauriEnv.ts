@@ -14,6 +14,8 @@ export const APP_UPDATES_CHANGED_EVENT = 'deskpilot://app-updates-changed';
 /** Buttons of the Windows notifications about updates. */
 export const SHOW_APP_UPDATES_EVENT = 'deskpilot://show-app-updates';
 export const UPDATE_NOW_EVENT = 'deskpilot://update-now';
+/** A virus check moved on, or a harmful file was found or removed. */
+export const SECURITY_CHANGED_EVENT = 'deskpilot://security-changed';
 export const TIMERS_CHANGED_EVENT = 'deskpilot://timers-changed';
 
 /**

@@ -230,7 +230,9 @@ fn run_check<R: Runtime>(app: &AppHandle<R>, run: u32, places: Vec<Place>) {
             break;
         }
         // Without one answer so far, the other places would not get one either.
-        if answers == 0 && let Some(error) = last_error.take() {
+        if answers == 0
+            && let Some(error) = last_error.take()
+        {
             store.finish(run, Some(IpcErrorDto::from(error).message), now_unix_ms());
             changed(app);
             return;

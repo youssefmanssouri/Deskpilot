@@ -1008,7 +1008,10 @@ mod tests {
         let read = |value: Value| settings_from_json(&json!({ "version": 1, "settings": value }));
         let fresh = read(json!({}));
         assert!(!fresh.auto_close);
-        assert_eq!((fresh.auto_close_hours, fresh.storage_alert_percent), (4, 10));
+        assert_eq!(
+            (fresh.auto_close_hours, fresh.storage_alert_percent),
+            (4, 10)
+        );
         assert!(fresh.storage_alerts && fresh.battery_use && fresh.battery_alerts);
         assert!(fresh.check_downloads && fresh.kept_open.is_empty());
 
@@ -1032,7 +1035,10 @@ mod tests {
             "keptOpen": ["C:\\x.exe", 5, app]
         }));
         assert!(!damaged.auto_close);
-        assert_eq!((damaged.auto_close_hours, damaged.storage_alert_percent), (4, 10));
+        assert_eq!(
+            (damaged.auto_close_hours, damaged.storage_alert_percent),
+            (4, 10)
+        );
         assert_eq!(damaged.kept_open.len(), 1);
     }
 

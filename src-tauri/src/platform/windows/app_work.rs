@@ -59,13 +59,8 @@ fn counters_of(process_id: u32) -> Option<Counters> {
         if process.is_null() {
             return None;
         }
-        let is_read = GetProcessTimes(
-            process,
-            &mut started,
-            &mut ended,
-            &mut kernel,
-            &mut user,
-        ) != 0
+        let is_read = GetProcessTimes(process, &mut started, &mut ended, &mut kernel, &mut user)
+            != 0
             && GetProcessIoCounters(process, &mut io) != 0;
         CloseHandle(process);
         is_read

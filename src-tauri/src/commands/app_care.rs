@@ -218,8 +218,7 @@ fn close_unused<R: Runtime>(
         })
         .collect();
     // Someone must be there to see the message.
-    let can_warn =
-        !platform::is_user_away() && platform::can_notify_now(&app.config().identifier);
+    let can_warn = !platform::is_user_away() && platform::can_notify_now(&app.config().identifier);
     let hours = settings.auto_close_hours;
     let step = app
         .state::<AutoCloseState>()
@@ -248,8 +247,8 @@ fn count_battery<R: Runtime>(
     let state = app.state::<AppState>();
     let mut by_app: HashMap<String, u64> = HashMap::new();
     for (process_id, work) in work.iter().filter(|(_, w)| w.cpu > 0) {
-        let id = platform::app_of_process(*process_id)
-            .and_then(|program| finder.find(&state, program));
+        let id =
+            platform::app_of_process(*process_id).and_then(|program| finder.find(&state, program));
         if let Some(id) = id {
             *by_app.entry(id).or_default() += work.cpu;
         }
@@ -285,7 +284,12 @@ fn remind_about_storage<R: Runtime>(app: &AppHandle<R>, percent: u8) {
     let drives = platform::WindowsSystemProvider::query_drives().unwrap_or_default();
     if let Some(drive) = fullest_drive(&drives, percent) {
         days.set_done(Reminder::Storage, today);
-        show(app, &storage_notification(drive, is_french(app)), "files", None);
+        show(
+            app,
+            &storage_notification(drive, is_french(app)),
+            "files",
+            None,
+        );
     }
 }
 
@@ -398,10 +402,7 @@ pub fn get_battery_use<R: Runtime>(app: AppHandle<R>) -> Result<BatteryUseDto, I
         plugged_in: b.plugged_in,
         minutes_left: b.minutes_left,
     });
-    let used = app
-        .state::<BatteryStore>()
-        .0
-        .week(platform::local_day());
+    let used = app.state::<BatteryStore>().0.week(platform::local_day());
     let open = if used.is_empty() {
         BTreeMap::new()
     } else {
@@ -439,10 +440,10 @@ pub fn close_application<R: Runtime>(
     if ask_app_to_close(&app, &application_id) > 0 {
         return Ok(());
     }
-    Err(DomainError::OperationFailed(
-        "This app has no window that can be closed now.".to_string(),
+    Err(
+        DomainError::OperationFailed("This app has no window that can be closed now.".to_string())
+            .into(),
     )
-    .into())
 }
 
 #[tauri::command]
@@ -461,7 +462,9 @@ pub fn set_storage_alert_percent<R: Runtime>(
     percent: u8,
 ) -> Result<SettingsDto, IpcErrorDto> {
     if !STORAGE_PERCENTS.contains(&percent) {
-        return Err(DomainError::InvalidInput("Choose one of the listed values.".to_string()).into());
+        return Err(
+            DomainError::InvalidInput("Choose one of the listed values.".to_string()).into(),
+        );
     }
     app.state::<SettingsStore>()
         .update(|s| s.storage_alert_percent = percent)?;
@@ -512,7 +515,9 @@ pub fn set_auto_close_hours<R: Runtime>(
     hours: u8,
 ) -> Result<SettingsDto, IpcErrorDto> {
     if !HOURS.contains(&hours) {
-        return Err(DomainError::InvalidInput("Choose one of the listed values.".to_string()).into());
+        return Err(
+            DomainError::InvalidInput("Choose one of the listed values.".to_string()).into(),
+        );
     }
     app.state::<SettingsStore>()
         .update(|s| s.auto_close_hours = hours)?;

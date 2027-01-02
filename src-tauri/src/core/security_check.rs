@@ -130,9 +130,7 @@ impl Place {
 }
 
 fn same_form(path: &Path) -> String {
-    path.to_string_lossy()
-        .trim_end_matches('\\')
-        .to_lowercase()
+    path.to_string_lossy().trim_end_matches('\\').to_lowercase()
 }
 
 /// Everything in `folder` that is not in `covered`, so no file is checked twice.
@@ -161,7 +159,14 @@ pub fn what_is_left(
 
 /// A download that is still running, by its name.
 pub fn is_unfinished_download(path: &Path) -> bool {
-    const ENDINGS: &[&str] = &["crdownload", "part", "partial", "tmp", "download", "opdownload"];
+    const ENDINGS: &[&str] = &[
+        "crdownload",
+        "part",
+        "partial",
+        "tmp",
+        "download",
+        "opdownload",
+    ];
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| ENDINGS.contains(&e.to_lowercase().as_str()))

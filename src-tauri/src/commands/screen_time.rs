@@ -83,7 +83,11 @@ pub fn watch_screen_time<R: Runtime>(app: AppHandle<R>) {
                 continue;
             };
             if let Some(id) = finder.find(&app.state::<AppState>(), front) {
-                store.add(platform::local_day(), &id, step.as_secs_f64().round() as u32);
+                store.add(
+                    platform::local_day(),
+                    &id,
+                    step.as_secs_f64().round() as u32,
+                );
             }
         }
     });
