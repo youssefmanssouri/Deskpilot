@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 
 /// The service in `services/ask-pip`.
 #[cfg(target_os = "windows")]
-const HOST: &str = "ask-pip.deskpilot.workers.dev";
+const HOST: &str = "ask-pip.ask-pip.workers.dev";
 #[cfg(target_os = "windows")]
 const MAX_ANSWER_BYTES: u64 = 16 * 1024;
 const MAX_QUESTION: usize = 500;
