@@ -244,6 +244,15 @@ export const deskpilotApi = {
     return invokeSafe<SettingsDto>('set_app_kept_open', { applicationId, kept });
   },
 
+  setAskPip(part: 'page' | 'online' | 'settings', enabled: boolean): Promise<SettingsDto> {
+    return invokeSafe<SettingsDto>('set_ask_pip', { part, enabled });
+  },
+
+  /** Only works while online answers are on. */
+  askPip(question: string, history: { role: 'user' | 'assistant'; text: string }[]): Promise<{ answer: string; view: NavigableView | null }> {
+    return invokeSafe<{ answer: string; view: NavigableView | null }>('ask_pip', { question, history });
+  },
+
   setOpeningAnimation(enabled: boolean): Promise<SettingsDto> {
     return invokeSafe<SettingsDto>('set_opening_animation', { enabled });
   },

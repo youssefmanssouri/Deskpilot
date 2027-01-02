@@ -11,6 +11,8 @@ import {
 import { ApplicationCard } from './ApplicationCard';
 import { ApplicationInspector } from './ApplicationInspector';
 import { HomeView, pushRecentEntry } from './HomeView';
+import { useAskPipChoice } from '../lib/askPip';
+import { AskPipView } from './AskPipView';
 import { BatteryView } from './BatteryView';
 import { FilesView } from './FilesView';
 import { SecurityView } from './SecurityView';
@@ -253,6 +255,7 @@ export function ApplicationCatalog({
   className = '',
 }: ApplicationCatalogProps) {
   const activeView = controlledActiveView ?? defaultView;
+  const askPipChoice = useAskPipChoice();
   const [applications, setApplications] = useState<ApplicationDto[]>(
     initialApplications ?? []
   );
@@ -659,6 +662,8 @@ export function ApplicationCatalog({
         />
       ) : activeView === 'security' ? (
         <SecurityView />
+      ) : activeView === 'ask-pip' ? (
+        <AskPipView isOnline={askPipChoice.isOnline} onShow={(view) => onViewChange?.(view)} />
       ) : activeView === 'battery' ? (
         <BatteryView />
       ) : activeView === 'system' ? (

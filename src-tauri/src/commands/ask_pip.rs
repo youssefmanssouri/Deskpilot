@@ -18,7 +18,7 @@ const MAX_QUESTION: usize = 500;
 const MAX_MESSAGE: usize = 1500;
 const MAX_HISTORY: usize = 6;
 /// Pages an answer may offer to open.
-const VIEWS: [&str; 8] = crate::core::launcher::NAVIGABLE_VIEWS;
+const VIEWS: [&str; 9] = crate::core::launcher::NAVIGABLE_VIEWS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

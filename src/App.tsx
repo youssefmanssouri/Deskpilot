@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState, useCallback } from 'react';
+import { useAskPipChoice } from './lib/askPip';
 import {
   deskpilotApi,
   type AppStatusDto,
@@ -82,6 +83,11 @@ export function getHeaderInfo(
         title: t('Security'),
         subtitle: t('Checks your files for viruses with Microsoft Defender.'),
       };
+    case 'ask-pip':
+      return {
+        title: t('Ask Pip'),
+        subtitle: t('Your questions about DeskPilot, answered.'),
+      };
     case 'battery':
       return {
         title: t('Battery'),
@@ -136,7 +142,7 @@ function AppContent() {
   // The quick launcher asks the main window to show a view or a specific app.
   useEffect(() => {
     return onTauriEvent<NavigateRequestDto>(NAVIGATE_EVENT, (req) => {
-      const views: CatalogView[] = ['home', 'applications', 'files', 'processes', 'system', 'security', 'battery', 'settings'];
+      const views: CatalogView[] = ['home', 'applications', 'files', 'processes', 'system', 'security', 'battery', 'ask-pip', 'settings'];
       if (!views.includes(req.view)) return;
       setActiveView(req.view);
       if (req.applicationId) {
@@ -156,6 +162,7 @@ function AppContent() {
       .then((use) => setHasBattery(Boolean(use?.battery)))
       .catch(() => {});
   }, []);
+  const askPipChoice = useAskPipChoice();
   const [updatesRequest, setUpdatesRequest] = useState(0);
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -480,6 +487,31 @@ function AppContent() {
                   <path d="M22 11v2M6 10v4M10 10v4" />
                 </svg>
                 <span className="app-nav-label">{t('Battery')}</span>
+              </button>
+            )}
+
+            {askPipChoice.isShown && (
+              <button
+                type="button"
+                className={`app-nav-button ${activeView === 'ask-pip' ? 'active' : ''}`}
+                onClick={() => setActiveView('ask-pip')}
+                aria-current={activeView === 'ask-pip' ? 'page' : undefined}
+                aria-label={t('Ask Pip')}
+              >
+                <svg
+                  className="app-nav-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z" />
+                  <path d="M9 12h.01M13 12h.01M17 12h.01" />
+                </svg>
+                <span className="app-nav-label">{t('Ask Pip')}</span>
               </button>
             )}
           </nav>

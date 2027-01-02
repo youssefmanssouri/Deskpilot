@@ -12,7 +12,7 @@ import { setSkyPreference, SKIES, useSkyPreference, type SkyPreference } from '.
 import { checkForUpdate, useUpdates } from '../lib/updates';
 import { openReleasePage, UpdateButton, updateSize } from './UpdateCard';
 import { LauncherToolsCard } from './LauncherToolsCard';
-import { AutoCloseCard, RemindersCard } from './CareCards';
+import { AskPipCard, AutoCloseCard, RemindersCard } from './CareCards';
 import { SavedTextCard, WebsitesCard, WorkspacesCard } from './LauncherItemCards';
 import { setPipEnabled, usePipEnabled } from './pipRules';
 import './SettingsView.css';
@@ -376,6 +376,7 @@ export function SettingsView({ onHistoryCleared }: SettingsViewProps) {
       </section>
 
       <AutoCloseCard settings={settings} onChange={setSettings} />
+      <AskPipCard settings={settings} onChange={setSettings} />
       <RemindersCard settings={settings} onChange={setSettings} />
 
       {/* Appearance */}
