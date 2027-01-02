@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn waits_for_what_the_program_started() {
         // The first process ends at once; the one it started runs a little longer.
-        let first = std::process::Command::new("cmd.exe")
+        let mut first = std::process::Command::new("cmd.exe")
             .args(["/c", "start", "/b", "ping", "-n", "4", "127.0.0.1"])
             .stdout(std::process::Stdio::null())
             .spawn()
@@ -315,6 +315,7 @@ mod tests {
         assert!(!open.wait(|| false));
         assert!(started.elapsed() > Duration::from_secs(2));
         assert!(started.elapsed() < Duration::from_secs(60));
+        first.wait().unwrap();
     }
 
     #[test]
